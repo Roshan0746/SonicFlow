@@ -142,6 +142,23 @@ fun MinimalPulseAppRoot(
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val suggestionsLoading by viewModel.suggestionsLoading.collectAsStateWithLifecycle()
     val suggestionsTitle by viewModel.suggestionsTitle.collectAsStateWithLifecycle()
+    val offlineOnly by viewModel.offlineOnly.collectAsStateWithLifecycle()
+    val offlineStorageCapMb by viewModel.offlineStorageCapMb.collectAsStateWithLifecycle()
+    val downloadOrigins by viewModel.downloadOrigins.collectAsStateWithLifecycle()
+    val failedDownloads by viewModel.failedDownloads.collectAsStateWithLifecycle()
+    val hiddenFolders by viewModel.hiddenFolders.collectAsStateWithLifecycle()
+
+    fun playTrackWithOfflineGuard(track: Track, newQueue: List<Track>? = null) {
+        if (offlineOnly && !track.isLocal && !track.isDownloaded) {
+            android.widget.Toast.makeText(
+                context,
+                "Offline-Only Mode is ON — download this track first",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        viewModel.queueManager.playTrack(track, newQueue)
+    }
 
     var showSpotifyDialog by remember { mutableStateOf(false) }
     var spotifyUrlInput by remember { mutableStateOf("") }
