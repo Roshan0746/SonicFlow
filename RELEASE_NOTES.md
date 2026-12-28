@@ -1,5 +1,6 @@
-## Pixel Player V50
+## Pixel Player V51
 
-### Settings Layout Fix
-- Fixed misplaced closing brace in `PixelSettingsScreen.kt` that nested Settings cards inside the top Google Sign-In card.
-- All Settings cards (`Account & Cloud Sync`, `Appearance`, `Smart Brain & Audio`, `App Updates`, `Advanced`) now render cleanly in their own vertical column.
+### Verified Google Sign-In & Auto Cloud Sync
+- Connected 1-Tap Google Sign-In directly to live EC2 `/sync/google-login` endpoint with real Google ID-token verification.
+- Playlists, listening history, and saved offline songs now auto-sync seamlessly across devices under your verified Gmail account.
+- Silent owner-only Beta OTA channel verified active (`prerelease: true` default for safe testing).

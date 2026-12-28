@@ -127,7 +127,7 @@ object CloudSyncClient {
             .put("name", cleanName)
             .toString()
         val req = Request.Builder()
-            .url("${baseUrl(context)}/api/sync/google-login")
+            .url("${baseUrl(context)}/sync/google-login")
             .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
             .build()
         try {
