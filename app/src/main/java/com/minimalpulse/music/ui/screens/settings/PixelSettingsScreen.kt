@@ -81,6 +81,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,7 +134,7 @@ fun PixelSettingsScreen(
     onOfflineStorageCapChange: (Int) -> Unit = {},
     syncSession: CloudSyncSession? = null,
     syncBusy: Boolean = false,
-    onCloudSignIn: (String, String) -> Unit = { _, _ -> },
+    onCloudSignIn: (String, String, String) -> Unit = { _, _, _ -> },
     onCloudPushNow: () -> Unit = {},
     onCloudPullNow: () -> Unit = {},
     onCloudLogout: () -> Unit = {},
@@ -175,7 +177,8 @@ fun PixelSettingsScreen(
     var pingStatus by remember { mutableStateOf("Not pinged yet") }
     var pingOk by remember { mutableStateOf<Boolean?>(null) }
     var pinging by remember { mutableStateOf(false) }
-    var syncUserInput by remember { mutableStateOf("") }
+    var syncNameInput by remember { mutableStateOf("") }
+    var syncPhoneInput by remember { mutableStateOf("") }
     var syncPinInput by remember { mutableStateOf("") }
     var advancedExpanded by remember { mutableStateOf(false) }
 
@@ -335,35 +338,50 @@ fun PixelSettingsScreen(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "Sign in with Username + PIN (auto-creates on first login). Syncs playlists, history & Day/Night taste across phones.",
+                        text = "Sign in with your Phone Number + 4-digit PIN (auto-creates on first login). Syncs playlists, history & Day/Night taste across phones.",
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = syncNameInput,
+                        onValueChange = { syncNameInput = it },
+                        singleLine = true,
+                        shape = PixelShapes.Input,
+                        label = { Text("Your Name (optional if returning)") },
+                        modifier = Modifier.fillMaxWidth()
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
-                            value = syncUserInput,
-                            onValueChange = { syncUserInput = it },
+                            value = syncPhoneInput,
+                            onValueChange = { input ->
+                                syncPhoneInput = input.filter { it.isDigit() || it == '+' || it == ' ' }.take(15)
+                            },
                             singleLine = true,
                             shape = PixelShapes.Input,
-                            label = { Text("Username") },
-                            modifier = Modifier.weight(1.35f)
+                            label = { Text("Phone Number") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            modifier = Modifier.weight(1.45f)
                         )
                         OutlinedTextField(
                             value = syncPinInput,
-                            onValueChange = { syncPinInput = it },
+                            onValueChange = { input ->
+                                syncPinInput = input.filter { it.isDigit() }.take(6)
+                            },
                             singleLine = true,
                             shape = PixelShapes.Input,
-                            label = { Text("PIN") },
+                            label = { Text("4-Digit PIN") },
                             visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    val phoneDigitsCount = syncPhoneInput.count { it.isDigit() }
                     Button(
-                        enabled = !syncBusy && syncUserInput.trim().length >= 2 && syncPinInput.trim().length >= 4,
-                        onClick = { onCloudSignIn(syncUserInput, syncPinInput) },
+                        enabled = !syncBusy && phoneDigitsCount >= 10 && syncPinInput.length >= 4,
+                        onClick = { onCloudSignIn(syncPhoneInput, syncNameInput, syncPinInput) },
                         shape = CircleShape,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -378,6 +396,12 @@ fun PixelSettingsScreen(
                         SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(syncSession.lastSyncedMs))
                     } else {
                         "Ready to sync"
+                    }
+                    val shownName = syncSession.displayName.takeIf { it.isNotBlank() } ?: "@${syncSession.username}"
+                    val subLine = if (syncSession.phone.isNotBlank()) {
+                        "${syncSession.phone} • $syncedText • $playlistCount playlist(s)"
+                    } else {
+                        "$syncedText • $playlistCount playlist(s)"
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -397,7 +421,7 @@ fun PixelSettingsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = syncSession.username.firstOrNull()?.uppercase() ?: "R",
+                                    text = shownName.firstOrNull()?.uppercase() ?: "R",
                                     fontSize = 19.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimary
@@ -405,13 +429,13 @@ fun PixelSettingsScreen(
                             }
                             Column {
                                 Text(
-                                    text = "@${syncSession.username}",
+                                    text = shownName,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "$syncedText • $playlistCount playlist(s)",
+                                    text = subLine,
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

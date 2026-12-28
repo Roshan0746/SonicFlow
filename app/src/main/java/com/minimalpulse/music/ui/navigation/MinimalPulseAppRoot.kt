@@ -346,7 +346,7 @@ fun MinimalPulseAppRoot(
                             onSeekTo = viewModel.queueManager::seekTo,
                             onPlayTrack = { track, _ -> playTrackWithOfflineGuard(track, null) },
                             onMoreClick = { track -> selectedTrackForMenu = track to null },
-                            userDisplayName = syncSession?.username
+                            userDisplayName = syncSession?.displayName?.takeIf { it.isNotBlank() } ?: syncSession?.username
                         )
 
                         AppTab.SEARCH -> SearchScreen(

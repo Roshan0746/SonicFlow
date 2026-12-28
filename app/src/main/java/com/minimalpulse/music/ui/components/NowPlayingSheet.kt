@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,6 +66,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -154,10 +157,11 @@ fun NowPlayingSheet(
     BackHandler(enabled = true, onBack = onCollapse)
 
     val artScaleState = animateFloatAsState(
-        targetValue = if (state.isPlaying) 1.0f else 0.90f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (state.isPlaying) 1.04f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
         label = "pixelArtScale"
     )
+    val swipeOffsetX = remember { Animatable(0f) }
     val durationMs = state.durationMs.coerceAtLeast(1L)
     val progress = (state.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
 
@@ -242,6 +246,85 @@ fun NowPlayingSheet(
                 )
             }
     ) {
+        val bgColor = MaterialTheme.colorScheme.background
+
+        // Full-Bleed Edge-to-Edge Album Art Backdrop (Cinematic Scrim)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.64f)
+                .align(Alignment.TopCenter)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!track.artworkUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = remember(track.artworkUrl) {
+                        ImageRequest.Builder(context)
+                            .data(track.artworkUrl)
+                            .crossfade(300)
+                            .build()
+                    },
+                    contentDescription = track.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val ox = swipeOffsetX.value
+                            val dragFactor = (abs(ox) / 700f).coerceIn(0f, 1f)
+                            val zoom = artScaleState.value * (1f - dragFactor * 0.04f)
+                            translationX = ox * 0.28f
+                            scaleX = zoom
+                            scaleY = zoom
+                            alpha = 1f - dragFactor * 0.20f
+                        }
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    modifier = Modifier.size(96.dp)
+                )
+            }
+
+            // Top legibility scrim for status bar, drag pill & top actions
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.36f)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Black.copy(alpha = 0.58f),
+                                0.55f to Color.Black.copy(alpha = 0.22f),
+                                1.0f to Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
+
+        // Seamless Full-Screen Cinematic Scrim blending artwork into Material You surface
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.28f to Color.Transparent,
+                            0.42f to bgColor.copy(alpha = 0.24f),
+                            0.52f to bgColor.copy(alpha = 0.72f),
+                            0.60f to bgColor.copy(alpha = 0.96f),
+                            0.66f to bgColor,
+                            1.0f to bgColor
+                        )
+                    )
+                )
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -250,16 +333,16 @@ fun NowPlayingSheet(
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Subtle drag handle pill for clear sheet affordance
+            // Subtle drag handle pill over artwork
             Box(
                 modifier = Modifier
                     .padding(bottom = 8.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f))
+                    .background(Color.White.copy(alpha = 0.55f))
             )
 
-            // Top bar
+            // Top bar with frosted dark glass pills for guaranteed contrast over full-bleed art
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -269,7 +352,7 @@ fun NowPlayingSheet(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(Color.Black.copy(alpha = 0.36f))
                         .bouncyPress(
                             scale = 0.90f,
                             haptic = HapticFeedbackType.TextHandleMove,
@@ -280,7 +363,7 @@ fun NowPlayingSheet(
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = "Collapse",
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = Color.White
                     )
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -289,7 +372,7 @@ fun NowPlayingSheet(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 1.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Color.White.copy(alpha = 0.78f)
                     )
                     val npStatus = if (state.sleepRemainingSec > 0) {
                         "Sleep in ${formatTime(state.sleepRemainingSec * 1000L)}"
@@ -315,7 +398,7 @@ fun NowPlayingSheet(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                baseColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f),
+                                baseColor = Color.White.copy(alpha = 0.78f),
                                 highlightColor = MaterialTheme.colorScheme.primary,
                                 durationMillis = 1800
                             )
@@ -324,7 +407,7 @@ fun NowPlayingSheet(
                                 text = labelText,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground
+                                color = Color.White
                             )
                         }
                     }
@@ -333,7 +416,7 @@ fun NowPlayingSheet(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(Color.Black.copy(alpha = 0.36f))
                         .bouncyPress(
                             scale = 0.90f,
                             haptic = HapticFeedbackType.TextHandleMove,
@@ -344,58 +427,16 @@ fun NowPlayingSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                         contentDescription = "Queue",
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = Color.White
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
-
-            // Subtle top gesture hint: swipe down on art for Taste Suggestions
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .bouncyPress(
-                        scale = 0.94f,
-                        haptic = HapticFeedbackType.TextHandleMove,
-                        onClick = onOpenSuggestions
-                    )
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = "Suggestions",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = "Suggestions",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Expressive Rounded Album Art with 120Hz Bouncy Swipe Left/Right to Skip
-            val swipeOffsetX = remember { Animatable(0f) }
-
+            // Open Full-Bleed Artwork Gesture Zone (Swipe Left/Right to Skip, Down for Suggestions, Up for Queue)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .graphicsLayer {
-                        val ox = swipeOffsetX.value
-                        val dragFactor = (abs(ox) / 600f).coerceIn(0f, 1f)
-                        val bounceScale = artScaleState.value * (1f - dragFactor * 0.08f)
-                        translationX = ox
-                        rotationZ = (ox / 48f).coerceIn(-10f, 10f)
-                        scaleX = bounceScale
-                        scaleY = bounceScale
-                        alpha = 1f - dragFactor * 0.25f
-                    }
+                    .weight(1f)
                     .pointerInput(track.id) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
@@ -405,11 +446,11 @@ fun NowPlayingSheet(
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     scope.launch {
                                         swipeOffsetX.animateTo(
-                                            targetValue = -size.width * 1.1f,
+                                            targetValue = -size.width * 0.65f,
                                             animationSpec = spring(stiffness = Spring.StiffnessMedium)
                                         )
                                         onSkipNext()
-                                        swipeOffsetX.snapTo(size.width * 0.45f)
+                                        swipeOffsetX.snapTo(size.width * 0.35f)
                                         swipeOffsetX.animateTo(
                                             targetValue = 0f,
                                             animationSpec = spring(
@@ -422,11 +463,11 @@ fun NowPlayingSheet(
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     scope.launch {
                                         swipeOffsetX.animateTo(
-                                            targetValue = size.width * 1.1f,
+                                            targetValue = size.width * 0.65f,
                                             animationSpec = spring(stiffness = Spring.StiffnessMedium)
                                         )
                                         onSkipPrevious()
-                                        swipeOffsetX.snapTo(-size.width * 0.45f)
+                                        swipeOffsetX.snapTo(-size.width * 0.35f)
                                         swipeOffsetX.animateTo(
                                             targetValue = 0f,
                                             animationSpec = spring(
@@ -481,62 +522,69 @@ fun NowPlayingSheet(
                             }
                         )
                     }
-                    .shadow(20.dp, PixelShapes.NowPlayingArt)
-                    .clip(PixelShapes.NowPlayingArt)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
             ) {
-                if (!track.artworkUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = remember(track.artworkUrl) {
-                            ImageRequest.Builder(context)
-                                .data(track.artworkUrl)
-                                .crossfade(280)
-                                .build()
-                        },
-                        contentDescription = track.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(72.dp)
-                    )
+                // Quick gesture pills tucked cleanly at the bottom of the artwork window
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.34f))
+                            .bouncyPress(
+                                scale = 0.94f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = onOpenSuggestions
+                            )
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Suggestions",
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Suggestions",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.34f))
+                            .bouncyPress(
+                                scale = 0.94f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = onOpenQueue
+                            )
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = "Queue",
+                            tint = Color.White.copy(alpha = 0.88f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Queue",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            // Subtle bottom gesture hint: swipe up on art for Queue
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .bouncyPress(
-                        scale = 0.94f,
-                        haptic = HapticFeedbackType.TextHandleMove,
-                        onClick = onOpenQueue
-                    )
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowUp,
-                    contentDescription = "Queue",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = "Queue",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                )
-            }
-
-            Spacer(modifier = Modifier.weight(1f))
 
             // Track Info + Offline Circle + Add to Playlist
             Row(

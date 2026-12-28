@@ -19,7 +19,9 @@ import org.json.JSONObject
 data class CloudSyncSession(
     val username: String,
     val token: String,
-    val lastSyncedMs: Long
+    val lastSyncedMs: Long,
+    val displayName: String = username,
+    val phone: String = ""
 )
 
 data class SyncResult(
@@ -31,12 +33,14 @@ data class SyncResult(
 )
 
 /**
- * Lightweight 2-user / multi-device cloud sync talking to FastAPI SQLite sync_router.py.
- * Reuses PixelBackupPayload so playlists & play history sync identically across devices.
+ * Lightweight multi-device cloud sync talking to FastAPI SQLite sync_router.py.
+ * Supports Phone Number + Name + 4-digit PIN (backwards-compatible with legacy sessions).
  */
 object CloudSyncClient {
     private const val PREFS_NAME = "pixel_player_cloud_sync"
     private const val KEY_USERNAME = "username"
+    private const val KEY_DISPLAY_NAME = "display_name"
+    private const val KEY_PHONE = "phone"
     private const val KEY_TOKEN = "token"
     private const val KEY_LAST_SYNC = "last_sync_ms"
 
@@ -50,26 +54,45 @@ object CloudSyncClient {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val user = prefs.getString(KEY_USERNAME, null)?.takeIf { it.isNotBlank() } ?: return null
         val token = prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() } ?: return null
+        val displayName = prefs.getString(KEY_DISPLAY_NAME, null)?.takeIf { it.isNotBlank() } ?: user
+        val phone = prefs.getString(KEY_PHONE, null).orEmpty()
         val last = prefs.getLong(KEY_LAST_SYNC, 0L)
-        return CloudSyncSession(username = user, token = token, lastSyncedMs = last)
+        return CloudSyncSession(
+            username = user,
+            token = token,
+            lastSyncedMs = last,
+            displayName = displayName,
+            phone = phone
+        )
     }
 
     fun logout(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
     }
 
-    private fun saveSession(context: Context, username: String, token: String, lastSyncedMs: Long) {
+    private fun saveSession(
+        context: Context,
+        username: String,
+        displayName: String,
+        phone: String,
+        token: String,
+        lastSyncedMs: Long
+    ) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_USERNAME, username)
+            .putString(KEY_DISPLAY_NAME, displayName)
+            .putString(KEY_PHONE, phone)
             .putString(KEY_TOKEN, token)
             .putLong(KEY_LAST_SYNC, lastSyncedMs)
             .apply()
     }
 
-    private fun updateLastSync(context: Context, ts: Long) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+    private fun updateLastSync(context: Context, ts: Long, displayName: String? = null, phone: String? = null) {
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putLong(KEY_LAST_SYNC, ts)
-            .apply()
+        if (!displayName.isNullOrBlank()) editor.putString(KEY_DISPLAY_NAME, displayName)
+        if (!phone.isNullOrBlank()) editor.putString(KEY_PHONE, phone)
+        editor.apply()
     }
 
     private fun baseUrl(context: Context): String {
@@ -79,18 +102,29 @@ object CloudSyncClient {
     suspend fun signInOrRegister(
         context: Context,
         okHttpClient: OkHttpClient,
-        username: String,
+        phone: String,
+        name: String,
         pin: String
     ): SyncResult = withContext(Dispatchers.IO) {
-        val cleanUser = username.trim().lowercase()
+        val rawDigits = phone.filter { it.isDigit() }
+        val cleanPhone = if (rawDigits.length == 12 && rawDigits.startsWith("91")) {
+            rawDigits.substring(2)
+        } else {
+            rawDigits
+        }
+        val cleanName = name.trim()
         val cleanPin = pin.trim()
-        if (cleanUser.length < 2 || cleanPin.length < 4) {
-            return@withContext SyncResult(false, "Username (2+ chars) & PIN (4+ chars) required")
+        if (cleanPhone.length < 10) {
+            return@withContext SyncResult(false, "Enter a valid 10-digit phone number")
+        }
+        if (cleanPin.length < 4) {
+            return@withContext SyncResult(false, "4-digit PIN is required")
         }
 
         runCatching {
             val bodyJson = JSONObject()
-                .put("username", cleanUser)
+                .put("phone", cleanPhone)
+                .put("name", cleanName)
                 .put("pin", cleanPin)
                 .toString()
             val req = Request.Builder()
@@ -106,13 +140,18 @@ object CloudSyncClient {
                 }
                 val parsed = JSONObject(raw)
                 val token = parsed.optString("token")
-                val resolvedUser = parsed.optString("username", cleanUser)
+                val resolvedUser = parsed.optString("username", "phone_$cleanPhone")
+                val resolvedName = parsed.optString("display_name", "")
+                    .takeIf { it.isNotBlank() }
+                    ?: cleanName.takeIf { it.isNotBlank() }
+                    ?: cleanPhone
+                val resolvedPhone = parsed.optString("phone", cleanPhone)
                 val isNew = parsed.optBoolean("is_new", false)
                 if (token.isBlank()) return@use SyncResult(false, "Invalid server response")
-                saveSession(context, resolvedUser, token, 0L)
+                saveSession(context, resolvedUser, resolvedName, resolvedPhone, token, 0L)
                 SyncResult(
                     ok = true,
-                    message = if (isNew) "Account created: $resolvedUser" else "Signed in as $resolvedUser",
+                    message = if (isNew) "Account created: $resolvedName" else "Welcome back, $resolvedName",
                     isNewUser = isNew
                 )
             }
@@ -192,7 +231,12 @@ object CloudSyncClient {
                 val parsed = JSONObject(raw)
                 val payloadJson = parsed.optString("payload_json", "")
                 val updatedAt = parsed.optLong("updated_at_ms", 0L)
+                val remoteName = parsed.optString("display_name", "").takeIf { it.isNotBlank() }
+                val remotePhone = parsed.optString("phone", "").takeIf { it.isNotBlank() }
                 if (payloadJson.isBlank() || payloadJson == "null") {
+                    if (remoteName != null || remotePhone != null) {
+                        updateLastSync(context, session.lastSyncedMs, remoteName, remotePhone)
+                    }
                     return@use SyncResult(true, "No cloud backup yet", playlistsCount = 0, historyCount = 0)
                 }
 
@@ -205,7 +249,12 @@ object CloudSyncClient {
                     histPrefs.edit().putString("history_json", json.encodeToString(payload.history)).apply()
                 }
                 payload.tasteProfile?.let { TasteProfileStore.mergeRemote(context, it) }
-                updateLastSync(context, if (updatedAt > 0L) updatedAt else System.currentTimeMillis())
+                updateLastSync(
+                    context,
+                    if (updatedAt > 0L) updatedAt else System.currentTimeMillis(),
+                    remoteName,
+                    remotePhone
+                )
 
                 SyncResult(
                     ok = true,

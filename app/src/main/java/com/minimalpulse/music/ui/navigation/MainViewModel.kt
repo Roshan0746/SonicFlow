@@ -257,11 +257,11 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun signInCloudSync(username: String, pin: String) {
+    fun signInCloudSync(phone: String, name: String, pin: String) {
         if (_syncBusy.value) return
         viewModelScope.launch {
             _syncBusy.value = true
-            val res = CloudSyncClient.signInOrRegister(appContext, okHttpClient, username, pin)
+            val res = CloudSyncClient.signInOrRegister(appContext, okHttpClient, phone, name, pin)
             if (res.ok) {
                 _syncSession.value = CloudSyncClient.getSession(appContext)
                 if (res.isNewUser) {
