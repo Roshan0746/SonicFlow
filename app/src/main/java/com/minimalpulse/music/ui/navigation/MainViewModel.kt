@@ -5,6 +5,9 @@ import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.minimalpulse.music.core.prefs.PlayHistoryEntry
+import com.minimalpulse.music.core.prefs.DownloadOrigin
+import com.minimalpulse.music.core.prefs.FailedDownloadEntry
+import com.minimalpulse.music.core.prefs.OfflineMetaStore
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.PlaylistStore
 import com.minimalpulse.music.core.prefs.UserPlaylist

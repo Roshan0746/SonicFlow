@@ -38,7 +38,7 @@ object DownloadBatchTracker {
 
     fun reportResult(context: Context, batchId: String?, success: Boolean): Boolean {
         if (batchId.isNullOrBlank()) return false
-        val snapshot: Triple<Int, Int, Int>?
+        val snapshot: Triple<Int, Int, Int>
         val finished: Boolean
         synchronized(lock) {
             if (activeBatchId != batchId || totalCount < 2) return false
