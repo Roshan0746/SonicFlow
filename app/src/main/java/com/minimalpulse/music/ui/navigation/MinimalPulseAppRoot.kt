@@ -535,7 +535,7 @@ fun MinimalPulseAppRoot(
                     if (suggestions.isEmpty()) viewModel.refreshSuggestions(liveCurrentTrack ?: playerState.currentTrack)
                 },
                 onAddToPlaylist = { trackForPlaylistDialog = liveCurrentTrack ?: playerState.currentTrack },
-                onOpenMenu = { selectedTrackForMenu = liveCurrentTrack ?: playerState.currentTrack },
+                onOpenMenu = { (liveCurrentTrack ?: playerState.currentTrack)?.let { selectedTrackForMenu = it to null } },
                 onDownloadClick = {
                     val target = liveCurrentTrack ?: playerState.currentTrack
                     if (target != null) {
@@ -586,7 +586,7 @@ fun MinimalPulseAppRoot(
                         shuffled.firstOrNull()?.let { first -> playTrackWithOfflineGuard(first, shuffled) }
                     },
                     onDownloadAll = { list -> viewModel.downloadAlbumOffline(list) },
-                    onMoreClick = { selectedTrackForMenu = it }
+                    onMoreClick = { selectedTrackForMenu = it to null }
                 )
             }
         }
