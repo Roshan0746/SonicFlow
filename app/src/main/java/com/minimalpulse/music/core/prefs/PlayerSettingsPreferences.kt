@@ -28,10 +28,33 @@ object PlayerSettingsPreferences {
     private const val KEY_AUTO_SAVE_30S = "auto_save_30s"
     private const val KEY_AUTO_OFFLINE_WIFI = "auto_offline_wifi_only"
     private const val KEY_SMART_AUTOPLAY = "smart_autoplay_enabled"
-    private const val KEY_AUDIO_QUALITY = "audio_quality"  
+    private const val KEY_AUDIO_QUALITY = "audio_quality"
+    private const val KEY_OFFLINE_ONLY = "offline_only_mode"
+    private const val KEY_OFFLINE_STORAGE_CAP_MB = "offline_storage_cap_mb"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun isOfflineOnlyEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_OFFLINE_ONLY, false)
+
+    fun setOfflineOnlyEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_OFFLINE_ONLY, enabled).apply()
+    }
+
+    /**
+     * Offline storage cap in MB: 2048 (2 GB), 5120 (5 GB), 10240 (10 GB), or 0 (Unlimited).
+     */
+    fun getOfflineStorageCapMb(context: Context): Int =
+        prefs(context).getInt(KEY_OFFLINE_STORAGE_CAP_MB, 0).coerceAtLeast(0)
+
+    fun setOfflineStorageCapMb(context: Context, capMb: Int) {
+        val normalized = when (capMb) {
+            2048, 5120, 10240, 0 -> capMb
+            else -> if (capMb <= 0) 0 else capMb
+        }
+        prefs(context).edit().putInt(KEY_OFFLINE_STORAGE_CAP_MB, normalized).apply()
+    }
 
     fun isExternalEqEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_EXTERNAL_EQ, true)

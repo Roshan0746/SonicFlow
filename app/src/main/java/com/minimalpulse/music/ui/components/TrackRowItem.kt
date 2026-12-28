@@ -66,7 +66,8 @@ fun TrackRowItem(
     isCurrentTrack: Boolean,
     onPlayClick: () -> Unit,
     onMoreClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    offlineOriginBadge: String? = null
 ) {
     val context = LocalContext.current
     val titleColor by animateColorAsState(
@@ -170,7 +171,7 @@ fun TrackRowItem(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = isDownloaded,
                     enter = scaleIn(
                         initialScale = 0.65f,
@@ -184,6 +185,27 @@ fun TrackRowItem(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(13.dp)
                     )
+                }
+                if (isDownloaded && !offlineOriginBadge.isNullOrBlank()) {
+                    val isPinnedBadge = offlineOriginBadge.equals("Pinned", ignoreCase = true)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(
+                                if (isPinnedBadge) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = offlineOriginBadge,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isPinnedBadge) MaterialTheme.colorScheme.onPrimaryContainer
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
                 }
                 if (isDownloading) {
                     ShimmerText(
@@ -228,7 +250,7 @@ fun TrackRowItem(
         }
 
         // Crisp live circular download indicator with one-shot spring pop
-        AnimatedVisibility(
+        androidx.compose.animation.AnimatedVisibility(
             visible = isDownloading,
             enter = scaleIn(
                 initialScale = 0.65f,

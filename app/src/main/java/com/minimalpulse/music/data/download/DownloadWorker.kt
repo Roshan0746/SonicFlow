@@ -12,9 +12,12 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.minimalpulse.music.MinimalPulseApp
+import com.minimalpulse.music.core.prefs.DownloadOrigin
+import com.minimalpulse.music.core.prefs.OfflineMetaStore
 import com.minimalpulse.music.data.local.dao.MusicDao
 import com.minimalpulse.music.data.remote.YouTubeInnerTubeClient
 import com.minimalpulse.music.domain.model.DownloadStatus
+import com.minimalpulse.music.domain.model.Track
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -50,24 +53,48 @@ class DownloadWorker @AssistedInject constructor(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val trackId = inputData.getString(KEY_TRACK_ID) ?: return@withContext Result.failure()
         val title = inputData.getString(KEY_TITLE) ?: "Track"
+        val artist = inputData.getString(KEY_ARTIST).orEmpty()
+        val album = inputData.getString(KEY_ALBUM).orEmpty()
+        val artworkUrl = inputData.getString(KEY_ARTWORK_URL)
+        val durationMs = inputData.getLong(KEY_DURATION_MS, 0L)
         val rawStreamUrl = inputData.getString(KEY_STREAM_URL) ?: return@withContext Result.failure()
+        val batchId = inputData.getString(KEY_BATCH_ID)
+        val inBatch = DownloadBatchTracker.isBatchActive(batchId)
+        val origin = runCatching {
+            inputData.getString(KEY_ORIGIN)?.let { DownloadOrigin.valueOf(it) }
+        }.getOrNull() ?: DownloadOrigin.PINNED
+        val trackSnapshot = Track(
+            id = trackId,
+            title = title,
+            artist = artist,
+            album = album,
+            durationMs = durationMs,
+            artworkUrl = artworkUrl,
+            streamUrl = rawStreamUrl
+        )
         val notificationId = (trackId.hashCode() and 0x7FFFFFFF).coerceAtLeast(1001)
         val safeName = trackId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
 
-        val initialNotification = buildProgressNotification(
-            title = title,
-            percent = 0,
-            bytesDownloaded = 0L,
-            totalBytes = -1L,
-            speedBytesPerSec = 0.0
-        )
-        postForegroundSafely(notificationId, initialNotification)
+        if (!inBatch) {
+            val initialNotification = buildProgressNotification(
+                title = title,
+                percent = 0,
+                bytesDownloaded = 0L,
+                totalBytes = -1L,
+                speedBytesPerSec = 0.0
+            )
+            postForegroundSafely(notificationId, initialNotification)
+        }
 
         val resolvedYt = if (rawStreamUrl.startsWith("yt://")) {
             YouTubeInnerTubeClient.resolveStream(okHttpClient, rawStreamUrl)
                 ?: run {
                     NotificationManagerCompat.from(applicationContext).cancel(notificationId)
                     musicDao.updateDownloadState(trackId, DownloadStatus.FAILED.name, 0f)
+                    OfflineMetaStore.recordFailure(applicationContext, trackSnapshot, "Stream unavailable")
+                    if (!DownloadBatchTracker.reportResult(applicationContext, batchId, success = false)) {
+                        postFailureNotification(notificationId + 100_000, title)
+                    }
                     return@withContext Result.failure()
                 }
         } else {
@@ -133,15 +160,17 @@ class DownloadWorker @AssistedInject constructor(
                         progress = uiProgress
                     )
                     setProgress(workDataOf(KEY_PROGRESS to uiProgress))
-                    val progressNotification = buildProgressNotification(
-                        title = title,
-                        percent = percent,
-                        bytesDownloaded = downloaded,
-                        totalBytes = totalBytes,
-                        speedBytesPerSec = speedNow
-                    )
-                    runCatching {
-                        NotificationManagerCompat.from(applicationContext).notify(notificationId, progressNotification)
+                    if (!inBatch) {
+                        val progressNotification = buildProgressNotification(
+                            title = title,
+                            percent = percent,
+                            bytesDownloaded = downloaded,
+                            totalBytes = totalBytes,
+                            speedBytesPerSec = speedNow
+                        )
+                        runCatching {
+                            NotificationManagerCompat.from(applicationContext).notify(notificationId, progressNotification)
+                        }
                     }
                 }
             }
@@ -426,7 +455,13 @@ class DownloadWorker @AssistedInject constructor(
     companion object {
         const val KEY_TRACK_ID = "track_id"
         const val KEY_TITLE = "title"
+        const val KEY_ARTIST = "artist"
+        const val KEY_ALBUM = "album"
+        const val KEY_ARTWORK_URL = "artwork_url"
+        const val KEY_DURATION_MS = "duration_ms"
         const val KEY_STREAM_URL = "stream_url"
+        const val KEY_ORIGIN = "origin"
+        const val KEY_BATCH_ID = "batch_id"
         const val KEY_PROGRESS = "progress"
     }
 }

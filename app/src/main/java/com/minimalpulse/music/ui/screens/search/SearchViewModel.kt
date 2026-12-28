@@ -1,10 +1,13 @@
 package com.minimalpulse.music.ui.screens.search
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.data.repository.MusicRepository
 import com.minimalpulse.music.domain.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,6 +36,7 @@ data class SearchUiState(
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class SearchViewModel @Inject constructor(
+    @ApplicationContext private val appContext: Context,
     private val repository: MusicRepository
 ) : ViewModel() {
 
@@ -57,8 +61,14 @@ class SearchViewModel @Inject constructor(
                         return@collect
                     }
 
+                    val offlineOnly = PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)
                     _uiState.update { it.copy(isSearching = true) }
-                    val ranked = repository.fuzzySearch(clean, includeOnline = true)
+                    val rawRanked = repository.fuzzySearch(clean, includeOnline = !offlineOnly)
+                    val ranked = if (offlineOnly) {
+                        rawRanked.filter { it.isLocal || it.isDownloaded }
+                    } else {
+                        rawRanked
+                    }
 
                     // Ignore stale response if user kept typing while request was in flight
                     if (_query.value.trim() != clean) return@collect

@@ -620,6 +620,56 @@ fun PixelSettingsScreen(
         // 4. AUTO-OFFLINE & LIBRARY
         SettingsCard(title = "AUTO-OFFLINE & LIBRARY") {
             SettingsSwitchRow(
+                title = "Offline-Only Mode",
+                subtitle = "Play only local & downloaded songs",
+                checked = offlineOnly,
+                onCheckedChange = onOfflineOnlyChange
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            val usedLabel = if (usedOfflineBytes >= 1024L * 1024L * 1024L) {
+                String.format(Locale.US, "%.2f GB used", usedOfflineBytes / (1024.0 * 1024.0 * 1024.0))
+            } else {
+                String.format(Locale.US, "%.1f MB used", usedOfflineBytes / (1024.0 * 1024.0))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Smart Storage Cap",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = usedLabel,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                )
+            }
+            val capOptions = listOf(2048 to "2 GB", 5120 to "5 GB", 10240 to "10 GB", 0 to "Unlimited")
+            val selectedCapIdx = capOptions.indexOfFirst { it.first == offlineStorageCapMb }.let { if (it >= 0) it else 3 }
+            SlidingPillSelector(
+                labels = capOptions.map { it.second },
+                selectedIndex = selectedCapIdx,
+                containerShape = PixelShapes.RowArt,
+                onSelect = { idx ->
+                    capOptions.getOrNull(idx)?.first?.let(onOfflineStorageCapChange)
+                }
+            )
+            Text(
+                text = "Auto-cleans oldest un-played Auto tracks at cap • Pinned & local stay safe",
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            SettingsSwitchRow(
                 title = "Auto-download playlist songs",
                 subtitle = "Save online tracks when added to playlist",
                 checked = autoDlPlaylist,

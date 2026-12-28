@@ -68,6 +68,74 @@ class MainViewModel @Inject constructor(
     private val _suggestionsTitle = MutableStateFlow("Made for you")
     val suggestionsTitle: StateFlow<String> = _suggestionsTitle.asStateFlow()
 
+    private val _offlineOnly = MutableStateFlow(PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext))
+    val offlineOnly: StateFlow<Boolean> = _offlineOnly.asStateFlow()
+
+    private val _offlineStorageCapMb = MutableStateFlow(PlayerSettingsPreferences.getOfflineStorageCapMb(appContext))
+    val offlineStorageCapMb: StateFlow<Int> = _offlineStorageCapMb.asStateFlow()
+
+    private val _downloadOrigins = MutableStateFlow(OfflineMetaStore.loadOrigins(appContext))
+    val downloadOrigins: StateFlow<Map<String, DownloadOrigin>> = _downloadOrigins.asStateFlow()
+
+    private val _failedDownloads = MutableStateFlow(OfflineMetaStore.loadFailedDownloads(appContext))
+    val failedDownloads: StateFlow<List<FailedDownloadEntry>> = _failedDownloads.asStateFlow()
+
+    private val _hiddenFolders = MutableStateFlow(OfflineMetaStore.loadHiddenFolders(appContext))
+    val hiddenFolders: StateFlow<Set<String>> = _hiddenFolders.asStateFlow()
+
+    fun refreshOfflineMeta() {
+        _downloadOrigins.value = OfflineMetaStore.loadOrigins(appContext)
+        _failedDownloads.value = OfflineMetaStore.loadFailedDownloads(appContext)
+        _hiddenFolders.value = OfflineMetaStore.loadHiddenFolders(appContext)
+    }
+
+    fun setOfflineOnlyEnabled(enabled: Boolean) {
+        PlayerSettingsPreferences.setOfflineOnlyEnabled(appContext, enabled)
+        _offlineOnly.value = enabled
+        Toast.makeText(
+            appContext,
+            if (enabled) "Offline-Only Mode ON" else "Offline-Only Mode OFF",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun setOfflineStorageCapMb(capMb: Int) {
+        PlayerSettingsPreferences.setOfflineStorageCapMb(appContext, capMb)
+        _offlineStorageCapMb.value = capMb
+        if (capMb > 0) {
+            viewModelScope.launch {
+                val evicted = repository.enforceStorageCap(appContext)
+                refreshOfflineMeta()
+                if (evicted > 0) {
+                    Toast.makeText(
+                        appContext,
+                        "Cleaned $evicted oldest auto-offline track(s)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+    }
+
+    fun togglePinOffline(trackId: String) {
+        val (next, updatedMap) = OfflineMetaStore.togglePin(appContext, trackId)
+        _downloadOrigins.value = updatedMap
+        Toast.makeText(
+            appContext,
+            if (next == DownloadOrigin.PINNED) "Pinned offline (protected)" else "Set to Auto-offline",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun toggleHideFolder(folderName: String) {
+        _hiddenFolders.value = OfflineMetaStore.toggleFolderHidden(appContext, folderName)
+    }
+
+    fun clearFailedDownloads() {
+        OfflineMetaStore.clearFailures(appContext)
+        _failedDownloads.value = emptyList()
+    }
+
     fun refreshSuggestions(seedTrack: Track? = null) {
         if (_suggestionsLoading.value) return
         val seed = seedTrack ?: playerState.value.currentTrack ?: allTracks.value.firstOrNull()
@@ -212,7 +280,7 @@ class MainViewModel @Inject constructor(
                     if (added) {
                         matchedCount += 1
                         if (canAutoDl && !best.isLocal && !best.isDownloaded) {
-                            repository.downloadTrack(best)
+                            repository.downloadTrack(best, DownloadOrigin.AUTO)
                         }
                     }
                 }
@@ -333,12 +401,24 @@ class MainViewModel @Inject constructor(
         queueManager.onAutoOfflineTrigger = { track ->
             val enabled = PlayerSettingsPreferences.isAutoSave30sEnabled(appContext)
             val wifiOnly = PlayerSettingsPreferences.isAutoOfflineWifiOnly(appContext)
-            if (enabled && (!wifiOnly || PlayerSettingsPreferences.isOnWifi(appContext))) {
-                viewModelScope.launch { repository.downloadTrack(track) }
+            val offlineOnly = PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)
+            if (!offlineOnly && enabled && (!wifiOnly || PlayerSettingsPreferences.isOnWifi(appContext))) {
+                viewModelScope.launch {
+                    repository.downloadTrack(track, DownloadOrigin.AUTO)
+                    refreshOfflineMeta()
+                }
             }
         }
         viewModelScope.launch {
-            repository.refreshTrendingOnline()
+            downloadedTracks.collect { refreshOfflineMeta() }
+        }
+        viewModelScope.launch {
+            allTracks.collect { _failedDownloads.value = OfflineMetaStore.loadFailedDownloads(appContext) }
+        }
+        viewModelScope.launch {
+            if (!PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)) {
+                repository.refreshTrendingOnline()
+            }
         }
     }
 
@@ -366,11 +446,12 @@ class MainViewModel @Inject constructor(
             val (updated, _) = PlaylistStore.addTrack(appContext, newId, track)
             _playlists.value = updated
             if (!track.isLocal && !track.isDownloaded &&
-                PlayerSettingsPreferences.isAutoDownloadPlaylistEnabled(appContext)
+                PlayerSettingsPreferences.isAutoDownloadPlaylistEnabled(appContext) &&
+                !PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)
             ) {
                 val wifiOnly = PlayerSettingsPreferences.isAutoOfflineWifiOnly(appContext)
                 if (!wifiOnly || PlayerSettingsPreferences.isOnWifi(appContext)) {
-                    viewModelScope.launch { repository.downloadTrack(track) }
+                    viewModelScope.launch { repository.downloadTrack(track, DownloadOrigin.AUTO) }
                 }
             }
             Toast.makeText(appContext, "Added to \"$clean\"", Toast.LENGTH_SHORT).show()
@@ -403,11 +484,12 @@ class MainViewModel @Inject constructor(
         val (updated, added) = PlaylistStore.addTrack(appContext, playlistId, track)
         _playlists.value = updated
         if (added && !track.isLocal && !track.isDownloaded &&
-            PlayerSettingsPreferences.isAutoDownloadPlaylistEnabled(appContext)
+            PlayerSettingsPreferences.isAutoDownloadPlaylistEnabled(appContext) &&
+            !PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)
         ) {
             val wifiOnly = PlayerSettingsPreferences.isAutoOfflineWifiOnly(appContext)
             if (!wifiOnly || PlayerSettingsPreferences.isOnWifi(appContext)) {
-                viewModelScope.launch { repository.downloadTrack(track) }
+                viewModelScope.launch { repository.downloadTrack(track, DownloadOrigin.AUTO) }
             }
         }
         val msg = if (added) "Added to playlist" else "Already in playlist"
@@ -424,18 +506,20 @@ class MainViewModel @Inject constructor(
     fun downloadAllOffline(tracks: List<Track>) {
         val pending = tracks.filter {
             !it.isLocal &&
+                !it.isDownloaded &&
                 it.downloadStatus != DownloadStatus.DOWNLOADED &&
                 it.downloadStatus != DownloadStatus.QUEUED &&
                 it.downloadStatus != DownloadStatus.DOWNLOADING
-        }
+        }.distinctBy { it.id }
         if (pending.isEmpty()) {
             Toast.makeText(appContext, "All tracks are already offline", Toast.LENGTH_SHORT).show()
             return
         }
         viewModelScope.launch {
-            pending.forEach { track -> repository.downloadTrack(track) }
+            repository.downloadBatch(pending, DownloadOrigin.PINNED)
+            refreshOfflineMeta()
         }
-        Toast.makeText(appContext, "Downloading ${pending.size} tracks offline", Toast.LENGTH_SHORT).show()
+        Toast.makeText(appContext, "Downloading ${pending.size} track(s) offline", Toast.LENGTH_SHORT).show()
     }
 
     fun onDownloadAction(track: Track) {
@@ -443,16 +527,28 @@ class MainViewModel @Inject constructor(
             when (track.downloadStatus) {
                 DownloadStatus.DOWNLOADED -> repository.deleteDownload(track.id)
                 DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> repository.cancelDownload(track.id)
-                DownloadStatus.NOT_DOWNLOADED, DownloadStatus.FAILED -> repository.downloadTrack(track)
+                DownloadStatus.NOT_DOWNLOADED, DownloadStatus.FAILED -> repository.downloadTrack(track, DownloadOrigin.PINNED)
             }
+            refreshOfflineMeta()
         }
     }
 
     fun retryFailedDownloads() {
-        val failed = allTracks.value.filter { !it.isLocal && it.downloadStatus == DownloadStatus.FAILED }
-        if (failed.isEmpty()) return
+        val liveMap = allTracks.value.associateBy { it.id }
+        val metaFailed = OfflineMetaStore.loadFailedDownloads(appContext).map { it.toDomain(liveMap) }
+        val roomFailed = allTracks.value.filter { !it.isLocal && it.downloadStatus == DownloadStatus.FAILED }
+        val failed = (metaFailed + roomFailed)
+            .distinctBy { it.id }
+            .filter { !it.isLocal && !it.isDownloaded }
+        if (failed.isEmpty()) {
+            clearFailedDownloads()
+            return
+        }
+        OfflineMetaStore.clearFailures(appContext)
+        _failedDownloads.value = emptyList()
         viewModelScope.launch {
-            failed.forEach { repository.downloadTrack(it) }
+            repository.downloadBatch(failed, DownloadOrigin.PINNED)
+            refreshOfflineMeta()
         }
         Toast.makeText(appContext, "Retrying ${failed.size} failed download(s)", Toast.LENGTH_SHORT).show()
     }
@@ -462,6 +558,8 @@ class MainViewModel @Inject constructor(
         if (saved.isEmpty()) return
         viewModelScope.launch {
             saved.forEach { repository.deleteDownload(it.id) }
+            OfflineMetaStore.clearOrigins(appContext)
+            refreshOfflineMeta()
         }
         Toast.makeText(appContext, "Cleared ${saved.size} offline tracks", Toast.LENGTH_SHORT).show()
     }
@@ -482,6 +580,20 @@ class MainViewModel @Inject constructor(
 
 
     private suspend fun pickSmartAutoplayTrack(seedTrack: Track, existingQueueIds: Set<String>): Track? {
+        if (PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)) {
+            val offlinePool = (downloadedTracks.value + localTracks.value)
+                .distinctBy { it.id }
+                .filter { it.id !in existingQueueIds && it.id != seedTrack.id }
+            if (offlinePool.isEmpty()) return null
+            return offlinePool
+                .map { candidate ->
+                    val score = TasteProfileStore.scoreCandidate(appContext, candidate, 0)
+                    candidate to score
+                }
+                .maxByOrNull { it.second }
+                ?.first
+        }
+
         val seedVideoId = if (seedTrack.id.startsWith("yt:")) {
             seedTrack.id.removePrefix("yt:")
         } else {

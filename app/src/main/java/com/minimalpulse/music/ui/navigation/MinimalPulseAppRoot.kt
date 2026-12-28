@@ -321,14 +321,14 @@ fun MinimalPulseAppRoot(
                             onExpandPlayer = { isPlayerExpanded = true },
                             onTogglePlayPause = viewModel.queueManager::togglePlayPause,
                             onSeekTo = viewModel.queueManager::seekTo,
-                            onPlayTrack = { track, _ -> viewModel.queueManager.playTrack(track) },
+                            onPlayTrack = { track, _ -> playTrackWithOfflineGuard(track, null) },
                             onMoreClick = { track -> selectedTrackForMenu = track to null }
                         )
 
                         AppTab.SEARCH -> SearchScreen(
                             currentTrackId = playerState.currentTrack?.id,
                             liveTracks = allTracks,
-                            onPlayTrack = { track, _ -> viewModel.queueManager.playTrack(track) },
+                            onPlayTrack = { track, _ -> playTrackWithOfflineGuard(track, null) },
                             onMoreClick = { track -> selectedTrackForMenu = track to null }
                         )
 
@@ -338,7 +338,14 @@ fun MinimalPulseAppRoot(
                             localTracks = libraryLocalTracks,
                             playlists = playlists,
                             currentTrackId = playerState.currentTrack?.id,
-                            onPlayTrack = { track, list -> viewModel.queueManager.playTrack(track, list) },
+                            offlineOnly = offlineOnly,
+                            downloadOrigins = downloadOrigins,
+                            failedDownloads = failedDownloads,
+                            hiddenFolders = hiddenFolders,
+                            onToggleOfflineOnly = { viewModel.setOfflineOnlyEnabled(!offlineOnly) },
+                            onToggleHideFolder = viewModel::toggleHideFolder,
+                            onClearFailedDownloads = viewModel::clearFailedDownloads,
+                            onPlayTrack = { track, list -> playTrackWithOfflineGuard(track, list) },
                             onMoreClick = { track, playlistId -> selectedTrackForMenu = track to playlistId },
                             onDownloadAllOffline = viewModel::downloadAllOffline,
                             onRetryFailedDownloads = viewModel::retryFailedDownloads,
@@ -435,6 +442,10 @@ fun MinimalPulseAppRoot(
                 onAutoMatchArtChange = { autoMatchArt = it },
                 onHideShortClipsChange = { hideShortClips = it },
                 onAutoSave30sChange = { autoSave30sEnabled = it },
+                offlineOnly = offlineOnly,
+                onOfflineOnlyChange = viewModel::setOfflineOnlyEnabled,
+                offlineStorageCapMb = offlineStorageCapMb,
+                onOfflineStorageCapChange = viewModel::setOfflineStorageCapMb,
                 syncSession = syncSession,
                 syncBusy = syncBusy,
                 onCloudSignIn = viewModel::signInCloudSync,
@@ -525,7 +536,7 @@ fun MinimalPulseAppRoot(
                 currentTrackId = playerState.currentTrack?.id,
                 onDismiss = { showSuggestionsSheet = false },
                 onRefresh = { viewModel.refreshSuggestions(playerState.currentTrack) },
-                onPlayTrack = { track -> viewModel.queueManager.playTrack(track) },
+                onPlayTrack = { track -> playTrackWithOfflineGuard(track, null) },
                 onMoreClick = { track -> selectedTrackForMenu = track to null }
             )
         }
@@ -550,6 +561,7 @@ fun MinimalPulseAppRoot(
             TrackOptionsBottomSheet(
                 track = menuTrack,
                 isInsidePlaylist = menuPlaylistId != null,
+                isPinnedOffline = downloadOrigins[menuTrack.id] == DownloadOrigin.PINNED,
                 onDismiss = { selectedTrackForMenu = null },
                 onPlayNext = { viewModel.queueManager.playNext(menuTrack) },
                 onAddToQueue = { viewModel.queueManager.addToQueue(menuTrack) },
@@ -558,6 +570,7 @@ fun MinimalPulseAppRoot(
                     { viewModel.removeTrackFromPlaylist(plId, menuTrack.id) }
                 },
                 onDownloadAction = { viewModel.onDownloadAction(menuTrack) },
+                onTogglePinOffline = { viewModel.togglePinOffline(menuTrack.id) },
                 onGoToQueue = { showQueueSheet = true },
                 onEditTags = {
                     editTitleText = menuTrack.title

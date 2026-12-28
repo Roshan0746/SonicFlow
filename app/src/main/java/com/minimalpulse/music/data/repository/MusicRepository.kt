@@ -146,7 +146,18 @@ class MusicRepository @Inject constructor(
         }
     }
 
-    suspend fun downloadTrack(track: Track) = downloadManager.enqueueDownload(track)
+    suspend fun downloadTrack(
+        track: Track,
+        origin: com.minimalpulse.music.core.prefs.DownloadOrigin = com.minimalpulse.music.core.prefs.DownloadOrigin.PINNED
+    ) = downloadManager.enqueueDownload(track, origin = origin)
+
+    suspend fun downloadBatch(
+        tracks: List<Track>,
+        origin: com.minimalpulse.music.core.prefs.DownloadOrigin = com.minimalpulse.music.core.prefs.DownloadOrigin.PINNED
+    ): Int = downloadManager.enqueueBatch(tracks, origin = origin)
+
+    suspend fun enforceStorageCap(context: android.content.Context): Int =
+        com.minimalpulse.music.data.download.OfflineStorageCleaner.enforceCapIfNeeded(context, musicDao)
 
     suspend fun cancelDownload(trackId: String) = downloadManager.cancelDownload(trackId)
 

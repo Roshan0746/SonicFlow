@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.BottomSheetDefaults
@@ -78,12 +79,14 @@ import kotlinx.coroutines.launch
 fun TrackOptionsBottomSheet(
     track: Track,
     isInsidePlaylist: Boolean,
+    isPinnedOffline: Boolean = false,
     onDismiss: () -> Unit,
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onDownloadAction: () -> Unit,
+    onTogglePinOffline: (() -> Unit)? = null,
     onGoToQueue: () -> Unit,
     onEditTags: () -> Unit,
     onShowInfo: () -> Unit,
@@ -305,6 +308,15 @@ fun TrackOptionsBottomSheet(
                             fontFeatureSettings = "tnum"
                         ),
                         color = if (isDownloaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                if (isDownloaded && onTogglePinOffline != null) {
+                    OptionSheetRow(
+                        icon = Icons.Rounded.PushPin,
+                        label = if (isPinnedOffline) "Unpin (allow Auto-cleanup)" else "Pin Offline (protect)",
+                        tint = if (isPinnedOffline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = { dismissAndRun(true, onTogglePinOffline) }
                     )
                 }
             }
