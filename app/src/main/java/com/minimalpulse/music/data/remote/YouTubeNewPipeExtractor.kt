@@ -28,6 +28,9 @@ object YouTubeNewPipeExtractor {
     @Volatile
     var lastError: String? = null
 
+    @Volatile
+    var preferredQuality: String = "HIGH"
+
     private fun ensureInitialized(okHttpClient: OkHttpClient) {
         if (initialized) return
         synchronized(this) {
@@ -53,16 +56,31 @@ object YouTubeNewPipeExtractor {
                 return null
             }
 
-            // Prefer widely supported M4A (AAC-LC) first, then Opus WebM, then highest bitrate
-            val bestM4a = audioStreams
-                .filter { it.format == MediaFormat.M4A }
-                .maxByOrNull { it.averageBitrate }
-            val bestWebm = audioStreams
-                .filter { it.format == MediaFormat.WEBMA || it.format == MediaFormat.WEBMA_OPUS }
-                .maxByOrNull { it.averageBitrate }
-            val bestAny = audioStreams.maxByOrNull { it.averageBitrate }
+            // Honor user Audio Quality preference (HIGH / MEDIUM / LOW), preferring M4A or Opus WebM
+            val preferredPool = audioStreams
+                .filter {
+                    it.format == MediaFormat.M4A ||
+                        it.format == MediaFormat.WEBMA ||
+                        it.format == MediaFormat.WEBMA_OPUS
+                }
+                .ifEmpty { audioStreams }
 
-            val chosen = bestM4a ?: bestWebm ?: bestAny ?: return null
+            val chosen = when (preferredQuality.uppercase()) {
+                "LOW" -> preferredPool.minByOrNull { it.averageBitrate.takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
+                "MEDIUM" -> preferredPool.minByOrNull {
+                    val br = it.averageBitrate.takeIf { b -> b > 0 } ?: 96
+                    kotlin.math.abs(br - 96)
+                }
+                else -> {
+                    val bestM4a = audioStreams
+                        .filter { it.format == MediaFormat.M4A }
+                        .maxByOrNull { it.averageBitrate }
+                    val bestWebm = audioStreams
+                        .filter { it.format == MediaFormat.WEBMA || it.format == MediaFormat.WEBMA_OPUS }
+                        .maxByOrNull { it.averageBitrate }
+                    bestM4a ?: bestWebm ?: audioStreams.maxByOrNull { it.averageBitrate }
+                }
+            } ?: return null
             lastError = null
             YouTubeInnerTubeClient.ResolvedStream(
                 url = chosen.content,

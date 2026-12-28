@@ -41,6 +41,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +65,7 @@ import com.minimalpulse.music.core.audio.AudioEffectSessionHelper
 import com.minimalpulse.music.core.backup.BackupHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.sync.CloudSyncSession
+import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
 import com.minimalpulse.music.ui.theme.PixelPalette
 import com.minimalpulse.music.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -102,6 +104,7 @@ fun PixelSettingsScreen(
     onCloudPullNow: () -> Unit = {},
     onCloudLogout: () -> Unit = {},
     onResetTasteProfile: () -> Unit = {},
+    onClearAllOffline: () -> Unit = {},
     onBackupRestored: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -113,6 +116,9 @@ fun PixelSettingsScreen(
     var externalEqEnabled by remember { mutableStateOf(PlayerSettingsPreferences.isExternalEqEnabled(context)) }
     var gaplessEnabled by remember { mutableStateOf(PlayerSettingsPreferences.isGaplessEnabled(context)) }
     var hideShortClips by remember { mutableStateOf(PlayerSettingsPreferences.isHideShortClipsEnabled(context)) }
+    var audioQuality by remember { mutableStateOf(PlayerSettingsPreferences.getAudioQuality(context)) }
+    var showClearOfflineStep1 by remember { mutableStateOf(false) }
+    var showClearOfflineStep2 by remember { mutableStateOf(false) }
     var btAutoResume by remember { mutableStateOf(PlayerSettingsPreferences.isBluetoothAutoResumeEnabled(context)) }
     var autoDlPlaylist by remember { mutableStateOf(PlayerSettingsPreferences.isAutoDownloadPlaylistEnabled(context)) }
     var autoSave30s by remember { mutableStateOf(PlayerSettingsPreferences.isAutoSave30sEnabled(context)) }
@@ -569,6 +575,37 @@ fun PixelSettingsScreen(
                     onHideShortClipsChange(it)
                 }
             )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showClearOfflineStep1 = true }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Clear All Offline Downloads",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        text = "Double-confirmation protected • Local files safe",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = "Clear",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
 
         // 5. PLAYBACK & SLEEP TIMER
@@ -599,6 +636,62 @@ fun PixelSettingsScreen(
                         Text(
                             text = if (min == 0) "Off" else "${min}m",
                             fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (active) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Audio quality (YouTube)",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = when (audioQuality) {
+                        "LOW" -> "~48–64 kbps"
+                        "MEDIUM" -> "~96 kbps"
+                        else -> "Best available"
+                    },
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("HIGH" to "High", "MEDIUM" to "Medium", "LOW" to "Low").forEach { (key, label) ->
+                    val active = audioQuality == key
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (active) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            .clickable {
+                                audioQuality = key
+                                PlayerSettingsPreferences.setAudioQuality(context, key)
+                                YouTubeNewPipeExtractor.preferredQuality = key
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (active) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onSurface
@@ -781,6 +874,51 @@ fun PixelSettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    if (showClearOfflineStep1) {
+        AlertDialog(
+            onDismissRequest = { showClearOfflineStep1 = false },
+            title = { Text("Clear offline downloads?") },
+            text = {
+                Text("This will delete all downloaded online songs from this phone. Your local device music and playlists won't be deleted.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearOfflineStep1 = false
+                        showClearOfflineStep2 = true
+                    }
+                ) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearOfflineStep1 = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showClearOfflineStep2) {
+        AlertDialog(
+            onDismissRequest = { showClearOfflineStep2 = false },
+            title = { Text("Final confirmation") },
+            text = {
+                Text("Are you 100% sure? All downloaded offline audio files will be permanently removed and you'll need to re-download them.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearOfflineStep2 = false
+                        onClearAllOffline()
+                        Toast.makeText(context, "Offline downloads cleared", Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    Text("Delete All", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearOfflineStep2 = false }) { Text("Keep Songs") }
+            }
+        )
     }
 }
 

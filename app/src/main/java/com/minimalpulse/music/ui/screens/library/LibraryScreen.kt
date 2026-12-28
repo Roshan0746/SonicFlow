@@ -325,16 +325,7 @@ fun LibraryScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (downloadedTracks.any { !it.isLocal }) {
-                                    TextButton(
-                                        onClick = { showClearOfflineDialog = true },
-                                        colors = ButtonDefaults.textButtonColors(
-                                            contentColor = MaterialTheme.colorScheme.error
-                                        )
-                                    ) {
-                                        Text("Clear All", fontWeight = FontWeight.Bold)
-                                    }
-                                }
+
                             }
 
                             Spacer(Modifier.height(10.dp))

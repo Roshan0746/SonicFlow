@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.minimalpulse.music.core.permission.AudioPermissionManager
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
+import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
 import com.minimalpulse.music.core.spotify.SpotifyImportHelper
 import com.minimalpulse.music.ui.components.MiniPlayerBar
 import com.minimalpulse.music.ui.components.NowPlayingSheet
@@ -195,6 +196,10 @@ fun MinimalPulseAppRoot(
     LaunchedEffect(playerState.currentTrack?.id) {
         val cur = playerState.currentTrack
         if (cur != null) viewModel.refreshSuggestions(cur)
+    }
+
+    LaunchedEffect(Unit) {
+        YouTubeNewPipeExtractor.preferredQuality = PlayerSettingsPreferences.getAudioQuality(context)
     }
 
     LaunchedEffect(isPlayerExpanded) {
@@ -354,6 +359,7 @@ fun MinimalPulseAppRoot(
                 onCloudPullNow = viewModel::pullCloudSyncNow,
                 onCloudLogout = viewModel::logoutCloudSync,
                 onResetTasteProfile = viewModel::resetTasteProfile,
+                onClearAllOffline = viewModel::clearAllOfflineDownloads,
                 onBackupRestored = viewModel::reloadAfterRestore,
                 onBack = { showSettingsScreen = false }
             )

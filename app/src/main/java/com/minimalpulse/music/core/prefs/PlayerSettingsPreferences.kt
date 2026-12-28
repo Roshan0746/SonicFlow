@@ -27,7 +27,8 @@ object PlayerSettingsPreferences {
     private const val KEY_AUTO_DL_PLAYLIST = "auto_dl_playlist"
     private const val KEY_AUTO_SAVE_30S = "auto_save_30s"
     private const val KEY_AUTO_OFFLINE_WIFI = "auto_offline_wifi_only"
-    private const val KEY_SMART_AUTOPLAY = "smart_autoplay_enabled"  
+    private const val KEY_SMART_AUTOPLAY = "smart_autoplay_enabled"
+    private const val KEY_AUDIO_QUALITY = "audio_quality"  
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -101,6 +102,18 @@ object PlayerSettingsPreferences {
 
     fun setSmartAutoplayEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_SMART_AUTOPLAY, enabled).apply()
+    }
+
+    fun getAudioQuality(context: Context): String =
+        prefs(context).getString(KEY_AUDIO_QUALITY, "HIGH") ?: "HIGH"
+
+    fun setAudioQuality(context: Context, quality: String) {
+        val normalized = when (quality.uppercase()) {
+            "LOW" -> "LOW"
+            "MEDIUM" -> "MEDIUM"
+            else -> "HIGH"
+        }
+        prefs(context).edit().putString(KEY_AUDIO_QUALITY, normalized).apply()
     }
 
     fun isOnWifi(context: Context): Boolean {
