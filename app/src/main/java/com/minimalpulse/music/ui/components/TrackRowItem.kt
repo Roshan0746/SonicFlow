@@ -1,11 +1,16 @@
 package com.minimalpulse.music.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -23,31 +29,36 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.minimalpulse.music.domain.model.DownloadStatus
 import com.minimalpulse.music.domain.model.Track
+import com.minimalpulse.music.ui.theme.PixelShapes
 
 /**
  * Clean Spotify-style track list item:
- * - Tap row: Play now (strict manual queue)
- * - Live circular progress ring + percentage right on the row while downloading offline
- * - Trailing 3-dot (⋮): Opens TrackOptionsBottomSheet
+ * - Tap row: Play now (strict manual queue, silent haptic to avoid scroll/tap buzz)
+ * - Smooth one-shot spring pop on download ring & CheckCircle completion
+ * - High-contrast dark scrim overlay for current playing track in both Light & Dark modes
+ * - Trailing 3-dot button: Opens TrackOptionsBottomSheet
  */
 @Composable
 fun TrackRowItem(
@@ -57,20 +68,22 @@ fun TrackRowItem(
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     val titleColor by animateColorAsState(
         targetValue = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(180),
         label = "trackTitleColor"
     )
-    val artScale by animateFloatAsState(
+    val artScaleState = animateFloatAsState(
         targetValue = if (isCurrentTrack) 1.04f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
         label = "trackArtScale"
     )
     val isDownloading = !track.isLocal && (
         track.downloadStatus == DownloadStatus.QUEUED ||
             track.downloadStatus == DownloadStatus.DOWNLOADING
     )
+    val isDownloaded = !track.isLocal && track.downloadStatus == DownloadStatus.DOWNLOADED
     val downloadPct = (track.downloadProgress * 100f).toInt().coerceIn(0, 100)
     val animatedProgress by animateFloatAsState(
         targetValue = track.downloadProgress.coerceIn(0.05f, 1f),
@@ -81,21 +94,30 @@ fun TrackRowItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onPlayClick)
+            .bouncyPress(scale = 0.985f, onClick = onPlayClick)
             .padding(start = 16.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(50.dp)
-                .scale(artScale)
-                .clip(RoundedCornerShape(10.dp))
+                .graphicsLayer {
+                    val s = artScaleState.value
+                    scaleX = s
+                    scaleY = s
+                }
+                .clip(PixelShapes.RowArt)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             if (!track.artworkUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = track.artworkUrl,
+                    model = remember(track.artworkUrl) {
+                        ImageRequest.Builder(context)
+                            .data(track.artworkUrl)
+                            .crossfade(220)
+                            .build()
+                    },
                     contentDescription = track.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize()
@@ -109,17 +131,21 @@ fun TrackRowItem(
                 )
             }
 
-            if (isCurrentTrack) {
+            AnimatedVisibility(
+                visible = isCurrentTrack,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(140))
+            ) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+                        .background(Color.Black.copy(alpha = 0.42f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.GraphicEq,
                         contentDescription = "Playing",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -144,7 +170,14 @@ fun TrackRowItem(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                if (!track.isLocal && track.downloadStatus == DownloadStatus.DOWNLOADED) {
+                AnimatedVisibility(
+                    visible = isDownloaded,
+                    enter = scaleIn(
+                        initialScale = 0.65f,
+                        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+                    ) + fadeIn(tween(160)),
+                    exit = scaleOut(targetScale = 0.65f) + fadeOut(tween(120))
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = "Downloaded offline",
@@ -194,8 +227,15 @@ fun TrackRowItem(
             }
         }
 
-        // Crisp live circular download indicator right beside the 3-dot button
-        if (isDownloading) {
+        // Crisp live circular download indicator with one-shot spring pop
+        AnimatedVisibility(
+            visible = isDownloading,
+            enter = scaleIn(
+                initialScale = 0.65f,
+                animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+            ) + fadeIn(tween(160)),
+            exit = scaleOut(targetScale = 0.65f) + fadeOut(tween(120))
+        ) {
             Box(
                 modifier = Modifier
                     .padding(end = 4.dp)
@@ -215,17 +255,23 @@ fun TrackRowItem(
                         fontSize = 7.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1
+                        maxLines = 1,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                     )
                 }
             }
         }
 
-        IconButton(
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onMoreClick()
-            }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .bouncyPress(
+                    scale = 0.88f,
+                    haptic = HapticFeedbackType.TextHandleMove,
+                    onClick = onMoreClick
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.MoreVert,

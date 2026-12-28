@@ -1,5 +1,14 @@
 package com.minimalpulse.music.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -27,15 +37,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.minimalpulse.music.BuildConfig
 import com.minimalpulse.music.core.update.OtaUpdateInfo
+import com.minimalpulse.music.ui.theme.PixelShapes
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -49,17 +65,43 @@ fun OtaUpdateDialog(
     onUpdateClick: () -> Unit
 ) {
     val effectiveTotal = if (totalBytes > 0L) totalBytes else info.sizeBytes
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "otaProgress"
+    )
+
+    val enterScale = remember { Animatable(0.90f) }
+    val enterAlpha = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch {
+            enterScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+        launch {
+            enterAlpha.animateTo(targetValue = 1f, animationSpec = tween(180))
+        }
+    }
+
     Dialog(onDismissRequest = { if (!isDownloading) onDismiss() }) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = PixelShapes.Dialog,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                    val s = enterScale.value
+                    scaleX = s
+                    scaleY = s
+                    alpha = enterAlpha.value
+                }
                 .border(
                     width = 1.dp,
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                    shape = RoundedCornerShape(28.dp)
+                    shape = PixelShapes.Dialog
                 )
         ) {
             Column(
@@ -73,7 +115,7 @@ fun OtaUpdateDialog(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(PixelShapes.Input)
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
@@ -105,7 +147,8 @@ fun OtaUpdateDialog(
                                     text = "v${BuildConfig.VERSION_NAME}",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                                 )
                             }
                             Text(
@@ -124,7 +167,8 @@ fun OtaUpdateDialog(
                                     text = info.versionName,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                                 )
                             }
                         }
@@ -159,7 +203,7 @@ fun OtaUpdateDialog(
                 if (isDownloading) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         LinearProgressIndicator(
-                            progress = { progress },
+                            progress = { animatedProgress },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(8.dp)
@@ -173,7 +217,8 @@ fun OtaUpdateDialog(
                                 text = "Downloading… ${(progress * 100).toInt()}%",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
                             )
                             Text(
                                 text = if (effectiveTotal > 0L) {
@@ -182,7 +227,8 @@ fun OtaUpdateDialog(
                                     formatOtaMb(downloadedBytes)
                                 },
                                 fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
                             )
                         }
                     }
@@ -211,10 +257,27 @@ fun OtaUpdateDialog(
                         onClick = onUpdateClick,
                         shape = CircleShape
                     ) {
-                        Text(
-                            text = if (isDownloading) "Updating…" else "Download & Update",
-                            fontWeight = FontWeight.Bold
-                        )
+                        AnimatedContent(
+                            targetState = isDownloading,
+                            transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                            label = "otaBtnLabel"
+                        ) { busy ->
+                            if (busy) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Text("Updating…", fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Text("Download & Update", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }

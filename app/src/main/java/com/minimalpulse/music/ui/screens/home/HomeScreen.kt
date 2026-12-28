@@ -1,7 +1,15 @@
 package com.minimalpulse.music.ui.screens.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,23 +35,36 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import com.minimalpulse.music.domain.model.PlayerUiState
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.minimalpulse.music.core.prefs.PlayHistoryEntry
 import com.minimalpulse.music.core.prefs.PlayHistoryStore
+import com.minimalpulse.music.domain.model.PlayerUiState
 import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.ui.components.MorphingPlayPauseButton
 import com.minimalpulse.music.ui.components.PermissionBannerCard
 import com.minimalpulse.music.ui.components.TrackRowItem
 import com.minimalpulse.music.ui.components.WavySeekbar
+import com.minimalpulse.music.ui.components.bouncyPress
+import com.minimalpulse.music.ui.components.horizontalFadeEdge
+import com.minimalpulse.music.ui.theme.PixelShapes
 
 @Composable
 fun HomeScreen(
@@ -65,9 +87,36 @@ fun HomeScreen(
     onPlayTrack: (Track, List<Track>) -> Unit,
     onMoreClick: (Track) -> Unit
 ) {
+    val context = LocalContext.current
     val activeTrack = playerState.currentTrack ?: tracks.firstOrNull()
     val durationMs = playerState.durationMs.coerceAtLeast(1L)
     val progress = (playerState.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+
+    // Memoize expensive list derivations so 250ms playback ticks never rebuild them
+    val liveMap = remember(tracks) { tracks.associateBy { it.id } }
+    val mostPlayed = remember(playHistory) {
+        playHistory
+            .filter { it.playCount >= 1 }
+            .sortedByDescending { it.playCount }
+            .take(8)
+    }
+    val jumpList: List<Pair<Track, String?>> = remember(playHistory, liveMap, tracks) {
+        if (playHistory.isNotEmpty()) {
+            playHistory.take(25).map { entry ->
+                entry.toDomain(liveMap) to PlayHistoryStore.formatRelativeTime(entry.lastPlayedAtMs)
+            }
+        } else {
+            tracks.map { it to null }
+        }
+    }
+
+    val heroArtScaleState = animateFloatAsState(
+        targetValue = if (playerState.isPlaying) 1f else 0.94f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "homeHeroArtScale"
+    )
+    var isHeroScrubbing by remember { mutableStateOf(false) }
+    var heroScrubFraction by remember { mutableFloatStateOf(progress) }
 
     LazyColumn(
         modifier = Modifier
@@ -77,7 +126,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Pixel Expressive Greeting Header + Settings Avatar
-        item {
+        item(key = "home_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -101,7 +150,11 @@ fun HomeScreen(
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
-                        .clickable(onClick = onOpenThemeSettings),
+                        .bouncyPress(
+                            scale = 0.90f,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            onClick = onOpenThemeSettings
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -115,7 +168,7 @@ fun HomeScreen(
         }
 
         if (suggestions.isNotEmpty()) {
-            item {
+            item(key = "home_suggestions") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column {
                         Text(
@@ -137,19 +190,33 @@ fun HomeScreen(
                             Column(
                                 modifier = Modifier
                                     .width(126.dp)
-                                    .clickable { onPlayTrack(sug, suggestions) },
+                                    .animateItem(
+                                        fadeInSpec = tween(180),
+                                        placementSpec = spring(0.82f, Spring.StiffnessMediumLow),
+                                        fadeOutSpec = tween(120)
+                                    )
+                                    .clip(PixelShapes.CardArt)
+                                    .bouncyPress(
+                                        scale = 0.96f,
+                                        onClick = { onPlayTrack(sug, suggestions) }
+                                    ),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(126.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(PixelShapes.CardArt)
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (!sug.artworkUrl.isNullOrBlank()) {
                                         AsyncImage(
-                                            model = sug.artworkUrl,
+                                            model = remember(sug.artworkUrl) {
+                                                ImageRequest.Builder(context)
+                                                    .data(sug.artworkUrl)
+                                                    .crossfade(240)
+                                                    .build()
+                                            },
                                             contentDescription = sug.title,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
@@ -200,14 +267,17 @@ fun HomeScreen(
         }
 
         // Clean Pill Search Shortcut
-        item {
+        item(key = "home_search_pill") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(onClick = onOpenSearch)
+                    .bouncyPress(
+                        scale = 0.975f,
+                        onClick = onOpenSearch
+                    )
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -229,13 +299,16 @@ fun HomeScreen(
 
         // Hero M3 Expressive Now Playing Card with Wavy Seekbar + Morphing Play/Pause
         if (activeTrack != null) {
-            item {
+            item(key = "home_hero_player") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
+                        .clip(PixelShapes.HeroCard)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable(onClick = onExpandPlayer)
+                        .bouncyPress(
+                            scale = 0.975f,
+                            onClick = onExpandPlayer
+                        )
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -247,13 +320,23 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .size(62.dp)
-                                .clip(RoundedCornerShape(18.dp))
+                                .graphicsLayer {
+                                    val s = heroArtScaleState.value
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                                .clip(PixelShapes.HeroArt)
                                 .background(MaterialTheme.colorScheme.surface),
                             contentAlignment = Alignment.Center
                         ) {
                             if (!activeTrack.artworkUrl.isNullOrBlank()) {
                                 AsyncImage(
-                                    model = activeTrack.artworkUrl,
+                                    model = remember(activeTrack.artworkUrl) {
+                                        ImageRequest.Builder(context)
+                                            .data(activeTrack.artworkUrl)
+                                            .crossfade(260)
+                                            .build()
+                                    },
                                     contentDescription = activeTrack.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -274,7 +357,19 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = if (playerState.isPlaying) {
+                                    Modifier
+                                        .horizontalFadeEdge(10.dp)
+                                        .basicMarquee(
+                                            iterations = Int.MAX_VALUE,
+                                            initialDelayMillis = 1200,
+                                            repeatDelayMillis = 2200,
+                                            velocity = 34.dp
+                                        )
+                                } else {
+                                    Modifier
+                                }
                             )
                             Text(
                                 text = activeTrack.artist,
@@ -305,15 +400,24 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val shownPosMs = if (isHeroScrubbing) (heroScrubFraction * durationMs).toLong() else playerState.positionMs
                         Text(
-                            text = formatMs(playerState.positionMs),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = formatMs(shownPosMs),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFeatureSettings = "tnum",
+                                fontWeight = if (isHeroScrubbing) FontWeight.Bold else FontWeight.SemiBold
+                            ),
+                            color = if (isHeroScrubbing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         WavySeekbar(
                             progress = progress,
                             isPlaying = playerState.isPlaying,
                             onSeek = { frac -> onSeekTo((frac * durationMs).toLong()) },
+                            progressProvider = { progress },
+                            onScrubbingChange = { scrubbing, frac ->
+                                isHeroScrubbing = scrubbing
+                                heroScrubFraction = frac
+                            },
                             modifier = Modifier.weight(1f)
                         )
                         Text(
@@ -326,8 +430,8 @@ fun HomeScreen(
             }
         }
 
-        // 2-Col M3 Tonal Quick Shortcut Cards
-        item {
+        // 2-Col M3 Tonal Quick Shortcut Cards (font-scale safe heightIn)
+        item(key = "home_shortcuts") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -335,10 +439,14 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(82.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .heightIn(min = 82.dp)
+                        .clip(PixelShapes.Card)
                         .background(MaterialTheme.colorScheme.primaryContainer)
-                        .clickable(onClick = onOpenOfflineTab)
+                        .bouncyPress(
+                            scale = 0.96f,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            onClick = onOpenOfflineTab
+                        )
                         .padding(14.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -348,21 +456,33 @@ fun HomeScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                     )
-                    Text(
-                        text = "$offlineCount tracks",
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                    AnimatedContent(
+                        targetState = offlineCount,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        label = "offlineCountAnim"
+                    ) { count ->
+                        Text(
+                            text = "$count tracks",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
                 }
 
+                val queuedCount = (playerState.queue.size - playerState.currentIndex - 1).coerceAtLeast(0)
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(82.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .heightIn(min = 82.dp)
+                        .clip(PixelShapes.Card)
                         .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .clickable(onClick = onOpenQueue)
+                        .bouncyPress(
+                            scale = 0.96f,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            onClick = onOpenQueue
+                        )
                         .padding(14.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -372,18 +492,25 @@ fun HomeScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                     )
-                    Text(
-                        text = "${(playerState.queue.size - playerState.currentIndex - 1).coerceAtLeast(0)} queued",
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                    AnimatedContent(
+                        targetState = queuedCount,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        label = "queuedCountAnim"
+                    ) { count ->
+                        Text(
+                            text = "$count queued",
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
                 }
             }
         }
 
         if (needsAudioPermission) {
-            item {
+            item(key = "home_permission") {
                 PermissionBannerCard(
                     onGrantClick = onRequestPermission,
                     onOpenSettingsClick = onOpenSettings
@@ -391,14 +518,8 @@ fun HomeScreen(
             }
         }
 
-        val liveMap = tracks.associateBy { it.id }
-        val mostPlayed = playHistory
-            .filter { it.playCount >= 1 }
-            .sortedByDescending { it.playCount }
-            .take(8)
-
         if (mostPlayed.isNotEmpty()) {
-            item {
+            item(key = "home_most_played_title") {
                 Text(
                     text = "Most played",
                     style = MaterialTheme.typography.titleLarge,
@@ -406,32 +527,45 @@ fun HomeScreen(
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
-            item {
+            item(key = "home_most_played_row") {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     items(mostPlayed, key = { "mp_${it.track.id}" }) { entry ->
-                        val t = entry.toDomain(liveMap)
+                        val t = remember(entry, liveMap) { entry.toDomain(liveMap) }
                         Column(
                             modifier = Modifier
                                 .width(114.dp)
-                                .clip(RoundedCornerShape(18.dp))
+                                .animateItem(
+                                    fadeInSpec = tween(180),
+                                    placementSpec = spring(0.82f, Spring.StiffnessMediumLow),
+                                    fadeOutSpec = tween(120)
+                                )
+                                .clip(PixelShapes.MediumCard)
                                 .background(MaterialTheme.colorScheme.surface)
-                                .clickable { onPlayTrack(t, tracks) }
+                                .bouncyPress(
+                                    scale = 0.96f,
+                                    onClick = { onPlayTrack(t, tracks) }
+                                )
                                 .padding(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(82.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(PixelShapes.RowArt)
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (!t.artworkUrl.isNullOrBlank()) {
                                     AsyncImage(
-                                        model = t.artworkUrl,
+                                        model = remember(t.artworkUrl) {
+                                            ImageRequest.Builder(context)
+                                                .data(t.artworkUrl)
+                                                .crossfade(220)
+                                                .build()
+                                        },
                                         contentDescription = t.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
@@ -458,7 +592,8 @@ fun HomeScreen(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                             )
                         }
                     }
@@ -466,7 +601,7 @@ fun HomeScreen(
             }
         }
 
-        item {
+        item(key = "home_jump_title") {
             Text(
                 text = "Jump back in",
                 style = MaterialTheme.typography.titleLarge,
@@ -475,20 +610,12 @@ fun HomeScreen(
             )
         }
 
-        val jumpList: List<Pair<Track, String?>> = if (playHistory.isNotEmpty()) {
-            playHistory.take(25).map { entry ->
-                entry.toDomain(liveMap) to PlayHistoryStore.formatRelativeTime(entry.lastPlayedAtMs)
-            }
-        } else {
-            tracks.map { it to null }
-        }
-
         if (jumpList.isEmpty()) {
-            item {
+            item(key = "home_empty") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(PixelShapes.Card)
                         .background(MaterialTheme.colorScheme.surface)
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
@@ -502,16 +629,20 @@ fun HomeScreen(
             }
         } else {
             items(jumpList, key = { "j_${it.first.id}" }) { (rawTrack, relTime) ->
-                val displayTrack = if (relTime != null) {
-                    rawTrack.copy(artist = "${rawTrack.artist}  •  $relTime")
-                } else {
-                    rawTrack
+                val displayTrack = remember(rawTrack, relTime) {
+                    if (relTime != null) rawTrack.copy(artist = "${rawTrack.artist}  •  $relTime")
+                    else rawTrack
                 }
                 TrackRowItem(
                     track = displayTrack,
                     isCurrentTrack = rawTrack.id == playerState.currentTrack?.id,
                     onPlayClick = { onPlayTrack(rawTrack, tracks) },
-                    onMoreClick = { onMoreClick(rawTrack) }
+                    onMoreClick = { onMoreClick(rawTrack) },
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(180),
+                        placementSpec = spring(0.82f, Spring.StiffnessMediumLow),
+                        fadeOutSpec = tween(120)
+                    )
                 )
             }
         }

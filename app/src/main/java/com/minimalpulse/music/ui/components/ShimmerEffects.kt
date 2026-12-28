@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,58 +20,74 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.minimalpulse.music.ui.theme.PixelShapes
 
 /**
- * Lightweight 120Hz Telegram-style animated gradient shimmer text.
- * Used sparingly for active states (downloading %, buffering/live status).
+ * 120Hz draw-phase shimmer text.
+ * Reads animated shift strictly inside drawWithContent (zero recompositions per frame).
+ * Defaults highlight to onSurface for clean legibility in both Light and Dark modes.
  */
 @Composable
 fun ShimmerText(
     text: String,
     style: TextStyle,
     baseColor: Color = MaterialTheme.colorScheme.primary,
-    highlightColor: Color = Color.White.copy(alpha = 0.85f),
+    highlightColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
     maxLines: Int = 1,
     durationMillis: Int = 1500,
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "shimmerText")
-    val progress by transition.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
+    val progressState = transition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = durationMillis, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmerOffset"
     )
-    val startX = progress * 360f
-    val brush = Brush.linearGradient(
-        colors = listOf(baseColor, highlightColor, baseColor),
-        start = Offset(startX, 0f),
-        end = Offset(startX + 180f, 40f)
-    )
+
     Text(
         text = text,
-        style = style.copy(brush = brush),
+        style = style.copy(color = baseColor),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                val band = (size.width * 0.45f).coerceAtLeast(120f)
+                val startX = progressState.value * size.width
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(baseColor, highlightColor, baseColor),
+                        start = Offset(startX, 0f),
+                        end = Offset(startX + band, size.height)
+                    ),
+                    blendMode = BlendMode.SrcAtop
+                )
+            }
     )
 }
 
 /**
- * Smooth shimmer skeleton list shown while Search results load.
+ * 120Hz draw-phase shimmer skeleton list shown while Search/Suggestions load.
  */
 @Composable
 fun SearchShimmerList(
@@ -80,9 +95,9 @@ fun SearchShimmerList(
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "shimmerSkeleton")
-    val shift by transition.animateFloat(
-        initialValue = -300f,
-        targetValue = 900f,
+    val shiftState: State<Float> = transition.animateFloat(
+        initialValue = -0.45f,
+        targetValue = 1.45f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1250, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
@@ -90,12 +105,19 @@ fun SearchShimmerList(
         label = "skeletonShift"
     )
     val base = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-    val glow = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f)
-    val brush = Brush.linearGradient(
-        colors = listOf(base, glow, base),
-        start = Offset(shift, 0f),
-        end = Offset(shift + 320f, 0f)
-    )
+    val glow = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.95f)
+
+    val shimmerBoxModifier = Modifier.drawBehind {
+        val band = (size.width * 0.7f).coerceAtLeast(220f)
+        val x = shiftState.value * (size.width + band) - band * 0.5f
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(base, glow, base),
+                start = Offset(x, 0f),
+                end = Offset(x + band, 0f)
+            )
+        )
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         repeat(count) {
@@ -108,8 +130,8 @@ fun SearchShimmerList(
                 Box(
                     modifier = Modifier
                         .size(50.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(brush)
+                        .clip(PixelShapes.RowArt)
+                        .then(shimmerBoxModifier)
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(
@@ -121,14 +143,14 @@ fun SearchShimmerList(
                             .fillMaxWidth(0.68f)
                             .height(14.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(brush)
+                            .then(shimmerBoxModifier)
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.42f)
                             .height(11.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(brush)
+                            .then(shimmerBoxModifier)
                     )
                 }
             }

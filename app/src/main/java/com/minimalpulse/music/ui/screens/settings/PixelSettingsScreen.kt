@@ -4,16 +4,30 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,12 +42,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,12 +57,11 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,22 +72,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.minimalpulse.music.core.audio.AudioEffectSessionHelper
-import com.minimalpulse.music.core.update.OtaUpdateInfo
-import com.minimalpulse.music.ui.components.OtaUpdateDialog
-import com.minimalpulse.music.core.update.OtaUpdateHelper
 import com.minimalpulse.music.BuildConfig
 import com.minimalpulse.music.core.backup.BackupHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.sync.CloudSyncSession
+import com.minimalpulse.music.core.update.OtaUpdateHelper
+import com.minimalpulse.music.core.update.OtaUpdateInfo
 import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
+import com.minimalpulse.music.ui.components.OtaUpdateDialog
+import com.minimalpulse.music.ui.components.bouncyPress
 import com.minimalpulse.music.ui.theme.PixelPalette
+import com.minimalpulse.music.ui.theme.PixelShapes
 import com.minimalpulse.music.ui.theme.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,7 +106,7 @@ import kotlin.math.roundToInt
 /**
  * Redesigned Pixel Player Settings (M3 Expressive + Geist):
  * - Hero Account & Cloud Sync card right at the top
- * - 4 tightly grouped cards (Appearance, Smart Brain & Audio, Auto-Offline & Library, Playback & Timer)
+ * - Tightly grouped tonal cards with sliding pill selectors & calibrated haptics
  * - Collapsible Advanced card (Backend Server URL + JSON Backup)
  */
 @Composable
@@ -116,6 +136,7 @@ fun PixelSettingsScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
 
@@ -180,6 +201,18 @@ fun PixelSettingsScreen(
 
     BackHandler(enabled = true, onBack = onBack)
 
+    val syncDotColor by animateColorAsState(
+        targetValue = if (syncSession != null) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+        animationSpec = tween(220),
+        label = "syncDotColor"
+    )
+    val chevronRotationState = animateFloatAsState(
+        targetValue = if (advancedExpanded) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
+        label = "advancedChevronRot"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -205,7 +238,11 @@ fun PixelSettingsScreen(
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable(onClick = onBack),
+                        .bouncyPress(
+                            scale = 0.90f,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            onClick = onBack
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -244,13 +281,13 @@ fun PixelSettingsScreen(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .background(syncDotColor)
                     )
                     Text(
                         text = if (syncSession != null) "Synced" else "Local",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = syncDotColor
                     )
                 }
             }
@@ -260,7 +297,7 @@ fun PixelSettingsScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
+                .clip(PixelShapes.HeroCard)
                 .background(
                     Brush.linearGradient(
                         listOf(
@@ -272,7 +309,7 @@ fun PixelSettingsScreen(
                 .border(
                     width = 1.dp,
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(26.dp)
+                    shape = PixelShapes.HeroCard
                 )
                 .padding(15.dp)
         ) {
@@ -298,7 +335,7 @@ fun PixelSettingsScreen(
                             value = syncUserInput,
                             onValueChange = { syncUserInput = it },
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = PixelShapes.Input,
                             label = { Text("Username") },
                             modifier = Modifier.weight(1.35f)
                         )
@@ -306,7 +343,7 @@ fun PixelSettingsScreen(
                             value = syncPinInput,
                             onValueChange = { syncPinInput = it },
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = PixelShapes.Input,
                             label = { Text("PIN") },
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.weight(1f)
@@ -343,7 +380,7 @@ fun PixelSettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(PixelShapes.CardArt)
                                     .background(MaterialTheme.colorScheme.primary),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -366,7 +403,8 @@ fun PixelSettingsScreen(
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                                 )
                             }
                         }
@@ -374,7 +412,10 @@ fun PixelSettingsScreen(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
-                                .clickable(onClick = onCloudLogout)
+                                .bouncyPress(
+                                    scale = 0.92f,
+                                    onClick = onCloudLogout
+                                )
                                 .padding(horizontal = 11.dp, vertical = 6.dp)
                         ) {
                             Text(
@@ -392,7 +433,10 @@ fun PixelSettingsScreen(
                     ) {
                         Button(
                             enabled = !syncBusy,
-                            onClick = onCloudPushNow,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCloudPushNow()
+                            },
                             shape = CircleShape,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -404,7 +448,10 @@ fun PixelSettingsScreen(
                         }
                         Button(
                             enabled = !syncBusy,
-                            onClick = onCloudPullNow,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCloudPullNow()
+                            },
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -428,36 +475,16 @@ fun PixelSettingsScreen(
             title = "APPEARANCE",
             trailing = palette.label.uppercase(Locale.getDefault())
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                ThemeMode.entries.forEach { mode ->
-                    val selected = mode == themeMode
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                            .clickable { onThemeModeChange(mode) }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = mode.label,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+            SlidingPillSelector(
+                labels = ThemeMode.entries.map { it.label },
+                selectedIndex = ThemeMode.entries.indexOf(themeMode).coerceAtLeast(0),
+                containerShape = CircleShape,
+                onSelect = { idx ->
+                    ThemeMode.entries.getOrNull(idx)?.let(onThemeModeChange)
                 }
-            }
+            )
 
+            // Fixed 42.dp touch slots so scaling active swatch causes ZERO layout jitter
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -467,22 +494,64 @@ fun PixelSettingsScreen(
             ) {
                 PixelPalette.entries.forEach { p ->
                     val active = p == palette
+                    val swatchScaleState = animateFloatAsState(
+                        targetValue = if (active) 1f else 0.80f,
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+                        label = "swatchScale"
+                    )
+                    val borderWidth by animateDpAsState(
+                        targetValue = if (active) 2.5.dp else 0.dp,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "swatchBorder"
+                    )
+                    val checkAlphaState = animateFloatAsState(
+                        targetValue = if (active) 1f else 0f,
+                        animationSpec = tween(160),
+                        label = "swatchCheckAlpha"
+                    )
                     Box(
                         modifier = Modifier
-                            .size(if (active) 38.dp else 32.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(p.swatchPrimary, p.swatchContainer)))
-                            .border(
-                                width = if (active) 2.5.dp else 0.dp,
-                                color = if (active) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                shape = CircleShape
+                            .bouncyPress(
+                                scale = 0.90f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                showRipple = false,
+                                onClick = { onPaletteChange(p) }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .graphicsLayer {
+                                    val s = swatchScaleState.value
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                                .clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(p.swatchPrimary, p.swatchContainer)))
+                                .border(
+                                    width = borderWidth,
+                                    color = if (active) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = if (active) "${p.label} selected" else null,
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer { alpha = checkAlphaState.value }
                             )
-                            .clickable { onPaletteChange(p) }
-                    )
+                        }
+                    }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             SettingsSwitchRow(
                 title = "Auto-Match Album Art",
@@ -508,7 +577,10 @@ fun PixelSettingsScreen(
         SettingsCard(
             title = "SMART BRAIN & AUDIO",
             trailing = "Reset taste",
-            onTrailingClick = onResetTasteProfile
+            onTrailingClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onResetTasteProfile()
+            }
         ) {
             SettingsSwitchRow(
                 title = "Smart Autoplay (YT Radio)",
@@ -520,7 +592,7 @@ fun PixelSettingsScreen(
                 }
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             SettingsSwitchRow(
                 title = "Poweramp EQ / Audio Effects",
@@ -532,7 +604,7 @@ fun PixelSettingsScreen(
                 }
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             SettingsSwitchRow(
                 title = "Bluetooth Auto-Resume",
@@ -576,7 +648,7 @@ fun PixelSettingsScreen(
                 }
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             SettingsSwitchRow(
                 title = "Hide short clips (< 30s)",
@@ -589,11 +661,12 @@ fun PixelSettingsScreen(
                 }
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(PixelShapes.Input)
                     .clickable { showClearOfflineStep1 = true }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -634,15 +707,28 @@ fun PixelSettingsScreen(
                 options.forEach { min ->
                     val active = (min == 0 && sleepRemainingSec == 0) ||
                         (min > 0 && ((sleepRemainingSec + 59) / 60) == min)
+                    val bg by animateColorAsState(
+                        targetValue = if (active) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                        animationSpec = tween(180),
+                        label = "sleepPillBg"
+                    )
+                    val fg by animateColorAsState(
+                        targetValue = if (active) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurface,
+                        animationSpec = tween(180),
+                        label = "sleepPillFg"
+                    )
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (active) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant
+                            .clip(PixelShapes.RowArt)
+                            .background(bg)
+                            .bouncyPress(
+                                scale = 0.94f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = { onSetSleepTimerMinutes(min) }
                             )
-                            .clickable { onSetSleepTimerMinutes(min) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -650,14 +736,14 @@ fun PixelSettingsScreen(
                             text = if (min == 0) "Off" else "${min}m",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (active) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurface
+                            color = fg,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
                         )
                     }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -670,50 +756,39 @@ fun PixelSettingsScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = when (audioQuality) {
+                AnimatedContent(
+                    targetState = when (audioQuality) {
                         "LOW" -> "~48–64 kbps"
                         "MEDIUM" -> "~96 kbps"
                         else -> "Best available"
                     },
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                listOf("HIGH" to "High", "MEDIUM" to "Medium", "LOW" to "Low").forEach { (key, label) ->
-                    val active = audioQuality == key
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (active) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant
-                            )
-                            .clickable {
-                                audioQuality = key
-                                PlayerSettingsPreferences.setAudioQuality(context, key)
-                                YouTubeNewPipeExtractor.preferredQuality = key
-                            }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (active) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                    label = "qualityHint"
+                ) { hint ->
+                    Text(
+                        text = hint,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                    )
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+            val qualityOptions = listOf("HIGH" to "High", "MEDIUM" to "Medium", "LOW" to "Low")
+            val selectedQualityIdx = qualityOptions.indexOfFirst { it.first == audioQuality }.coerceAtLeast(0)
+            SlidingPillSelector(
+                labels = qualityOptions.map { it.second },
+                selectedIndex = selectedQualityIdx,
+                containerShape = PixelShapes.RowArt,
+                onSelect = { idx ->
+                    val chosenKey = qualityOptions[idx].first
+                    audioQuality = chosenKey
+                    PlayerSettingsPreferences.setAudioQuality(context, chosenKey)
+                    YouTubeNewPipeExtractor.preferredQuality = chosenKey
+                }
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             SettingsSwitchRow(
                 title = "Gapless + Crossfade",
@@ -724,35 +799,50 @@ fun PixelSettingsScreen(
                     PlayerSettingsPreferences.setGaplessEnabled(context, it)
                 }
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+            AnimatedVisibility(
+                visible = gaplessEnabled,
+                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                exit = shrinkVertically(spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium)) + fadeOut(tween(120))
             ) {
-                Text(
-                    text = "Crossfade duration",
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "${crossfadeSec}s",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Crossfade duration",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "${crossfadeSec}s",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
+                    Slider(
+                        value = crossfadeSec.toFloat(),
+                        onValueChange = { raw ->
+                            val rounded = raw.roundToInt()
+                            if (rounded != crossfadeSec) {
+                                crossfadeSec = rounded
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        onValueChangeFinished = {
+                            PlayerSettingsPreferences.setCrossfadeSec(context, crossfadeSec)
+                        },
+                        valueRange = 0f..12f,
+                        steps = 11,
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary
+                        )
+                    )
+                }
             }
-            Slider(
-                value = crossfadeSec.toFloat(),
-                onValueChange = { crossfadeSec = it.roundToInt() },
-                onValueChangeFinished = {
-                    PlayerSettingsPreferences.setCrossfadeSec(context, crossfadeSec)
-                },
-                valueRange = 0f..12f,
-                steps = 11,
-                colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary
-                )
-            )
         }
 
         // 5b. APP UPDATES (GitHub Releases OTA)
@@ -783,34 +873,54 @@ fun PixelSettingsScreen(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
-                        .clickable(enabled = !otaChecking && !otaDownloading) {
-                            otaChecking = true
-                            scope.launch {
-                                val res = OtaUpdateHelper.checkForUpdate()
-                                otaChecking = false
-                                res.onSuccess { info ->
-                                    if (info != null) {
-                                        otaUpdateInfo = info
-                                    } else {
-                                        Toast.makeText(context, "You're on the latest version!", Toast.LENGTH_SHORT).show()
+                        .bouncyPress(
+                            scale = 0.92f,
+                            enabled = !otaChecking && !otaDownloading,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            onClick = {
+                                otaChecking = true
+                                scope.launch {
+                                    val res = OtaUpdateHelper.checkForUpdate()
+                                    otaChecking = false
+                                    res.onSuccess { info ->
+                                        if (info != null) {
+                                            otaUpdateInfo = info
+                                        } else {
+                                            Toast.makeText(context, "You're on the latest version!", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }.onFailure { err ->
+                                        Toast.makeText(
+                                            context,
+                                            "Update check failed: ${err.message ?: "network error"}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
-                                }.onFailure { err ->
-                                    Toast.makeText(
-                                        context,
-                                        "Update check failed: ${err.message ?: "network error"}",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
                                 }
                             }
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = if (otaChecking) "..." else "Check",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                    AnimatedContent(
+                        targetState = otaChecking,
+                        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
+                        label = "otaCheckBtn"
+                    ) { checking ->
+                        if (checking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        } else {
+                            Text(
+                                text = "Check",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -819,12 +929,12 @@ fun PixelSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
+                .clip(PixelShapes.Card)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .border(
                     width = 1.dp,
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                    shape = RoundedCornerShape(24.dp)
+                    shape = PixelShapes.Card
                 )
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -832,7 +942,11 @@ fun PixelSettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { advancedExpanded = !advancedExpanded },
+                    .clip(PixelShapes.Input)
+                    .clickable {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        advancedExpanded = !advancedExpanded
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -852,20 +966,27 @@ fun PixelSettingsScreen(
                     )
                 }
                 Icon(
-                    imageVector = if (advancedExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = "Expand advanced",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer {
+                        rotationZ = chevronRotationState.value
+                    }
                 )
             }
 
-            AnimatedVisibility(visible = advancedExpanded) {
+            AnimatedVisibility(
+                visible = advancedExpanded,
+                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                exit = shrinkVertically(spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium)) + fadeOut(tween(120))
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     OutlinedTextField(
                         value = backendUrl,
                         onValueChange = { backendUrl = it },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = PixelShapes.Input,
                         label = { Text("API Base URL") },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -913,7 +1034,7 @@ fun PixelSettingsScreen(
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -984,6 +1105,8 @@ fun PixelSettingsScreen(
     if (showClearOfflineStep1) {
         AlertDialog(
             onDismissRequest = { showClearOfflineStep1 = false },
+            shape = PixelShapes.Dialog,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Clear offline downloads?") },
             text = {
                 Text("This will delete all downloaded online songs from this phone. Your local device music and playlists won't be deleted.")
@@ -1005,6 +1128,8 @@ fun PixelSettingsScreen(
     if (showClearOfflineStep2) {
         AlertDialog(
             onDismissRequest = { showClearOfflineStep2 = false },
+            shape = PixelShapes.Dialog,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Final confirmation") },
             text = {
                 Text("Are you 100% sure? All downloaded offline audio files will be permanently removed and you'll need to re-download them.")
@@ -1012,6 +1137,7 @@ fun PixelSettingsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         showClearOfflineStep2 = false
                         onClearAllOffline()
                         Toast.makeText(context, "Offline downloads cleared", Toast.LENGTH_SHORT).show()
@@ -1027,6 +1153,82 @@ fun PixelSettingsScreen(
     }
 }
 
+/**
+ * 120Hz sliding pill selector using BoxWithConstraints + graphicsLayer translationX.
+ */
+@Composable
+private fun SlidingPillSelector(
+    labels: List<String>,
+    selectedIndex: Int,
+    containerShape: Shape,
+    onSelect: (Int) -> Unit
+) {
+    if (labels.isEmpty()) return
+    val clampedIdx = selectedIndex.coerceIn(0, labels.lastIndex)
+    val thumbProgressState = animateFloatAsState(
+        targetValue = clampedIdx.toFloat(),
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
+        label = "slidingPillIndex"
+    )
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(containerShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(3.dp)
+    ) {
+        val count = labels.size
+        val slotWidth = maxWidth / count
+
+        // Sliding active pill translated strictly in graphicsLayer
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(slotWidth)
+                .graphicsLayer {
+                    translationX = thumbProgressState.value * slotWidth.toPx()
+                }
+                .clip(containerShape)
+                .background(MaterialTheme.colorScheme.primary)
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            labels.forEachIndexed { idx, label ->
+                val selected = idx == clampedIdx
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurface,
+                    animationSpec = tween(160),
+                    label = "pillLabelColor"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(containerShape)
+                        .bouncyPress(
+                            scale = 0.94f,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            showRipple = false,
+                            onClick = { onSelect(idx) }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textColor,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SettingsCard(
     title: String,
@@ -1037,12 +1239,12 @@ private fun SettingsCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(PixelShapes.Card)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(24.dp)
+                shape = PixelShapes.Card
             )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1065,6 +1267,7 @@ private fun SettingsCard(
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     modifier = if (onTrailingClick != null) {
                         Modifier
                             .clip(CircleShape)
@@ -1088,8 +1291,19 @@ private fun SettingsSwitchRow(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(PixelShapes.Input)
+            .clickable(
+                enabled = enabled,
+                role = Role.Switch
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1111,7 +1325,7 @@ private fun SettingsSwitchRow(
         Spacer(modifier = Modifier.width(10.dp))
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null, // Handled cleanly by whole-row clickable with Role.Switch
             enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,

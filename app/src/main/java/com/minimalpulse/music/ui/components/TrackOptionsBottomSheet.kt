@@ -1,5 +1,15 @@
 package com.minimalpulse.music.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,20 +23,20 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.FormatListBulleted
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -36,6 +46,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,17 +56,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.minimalpulse.music.domain.model.DownloadStatus
 import com.minimalpulse.music.domain.model.Track
+import com.minimalpulse.music.ui.theme.PixelShapes
+import kotlinx.coroutines.launch
 
 /**
  * Clean Spotify-inspired, Material 3 Expressive track options bottom sheet
- * triggered from the trailing 3-dot (⋮) button on any track row.
+ * triggered from the trailing 3-dot button on any track row.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,14 +91,35 @@ fun TrackOptionsBottomSheet(
     onShare: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val dismissAndRun: (Boolean, () -> Unit) -> Unit = { useHaptic, action ->
+        if (useHaptic) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        scope.launch {
+            sheetState.hide()
+        }.invokeOnCompletion {
+            if (!sheetState.isVisible) {
+                onDismiss()
+                action()
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = PixelShapes.Sheet,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
+            )
+        }
     ) {
         Column(
             modifier = Modifier
@@ -98,13 +137,18 @@ fun TrackOptionsBottomSheet(
                 Box(
                     modifier = Modifier
                         .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(PixelShapes.RowArt)
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!track.artworkUrl.isNullOrBlank()) {
                         AsyncImage(
-                            model = track.artworkUrl,
+                            model = remember(track.artworkUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(track.artworkUrl)
+                                    .crossfade(220)
+                                    .build()
+                            },
                             contentDescription = track.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.matchParentSize()
@@ -155,72 +199,58 @@ fun TrackOptionsBottomSheet(
 
             Spacer(Modifier.height(4.dp))
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
             Spacer(Modifier.height(8.dp))
 
-            // 1. Play Next
             OptionSheetRow(
-                icon = Icons.Rounded.PlaylistPlay,
+                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
                 label = "Play Next",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDismiss()
-                    onPlayNext()
-                }
+                onClick = { dismissAndRun(true, onPlayNext) }
             )
 
-            // 2. Add to Queue
             OptionSheetRow(
-                icon = Icons.Rounded.QueueMusic,
+                icon = Icons.AutoMirrored.Rounded.QueueMusic,
                 label = "Add to Queue",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDismiss()
-                    onAddToQueue()
-                }
+                onClick = { dismissAndRun(true, onAddToQueue) }
             )
 
-            // 3. Add to Playlist
             OptionSheetRow(
                 icon = Icons.Rounded.AddCircleOutline,
                 label = "Add to playlist",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDismiss()
-                    onAddToPlaylist()
-                }
+                onClick = { dismissAndRun(true, onAddToPlaylist) }
             )
 
-            // 4. Remove from this playlist (only when inside a playlist)
             if (isInsidePlaylist && onRemoveFromPlaylist != null) {
+                // Keep destructive menu row silent; confirmation dialog handles LongPress if needed
                 OptionSheetRow(
                     icon = Icons.Rounded.RemoveCircleOutline,
                     label = "Remove from this playlist",
                     tint = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onDismiss()
-                        onRemoveFromPlaylist()
-                    }
+                    onClick = { dismissAndRun(false, onRemoveFromPlaylist) }
                 )
             }
 
-            // 5. Save Offline / Cancel / Remove Offline (online tracks only)
             if (!track.isLocal) {
                 val isDownloading = track.downloadStatus == DownloadStatus.QUEUED ||
                     track.downloadStatus == DownloadStatus.DOWNLOADING
                 val isDownloaded = track.downloadStatus == DownloadStatus.DOWNLOADED
+                val animatedProgress by animateFloatAsState(
+                    targetValue = track.downloadProgress.coerceIn(0.05f, 1f),
+                    animationSpec = spring(stiffness = Spring.StiffnessLow),
+                    label = "sheetDownloadProgress"
+                )
+                val dlVisualState = when {
+                    isDownloading -> 1
+                    isDownloaded -> 2
+                    else -> 0
+                }
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDismiss()
-                            onDownloadAction()
-                        }
+                        .clickable { dismissAndRun(true, onDownloadAction) }
                         .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -228,25 +258,37 @@ fun TrackOptionsBottomSheet(
                         modifier = Modifier.size(26.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        when {
-                            isDownloading -> CircularProgressIndicator(
-                                progress = { track.downloadProgress.coerceIn(0.05f, 1f) },
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            isDownloaded -> Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            else -> Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp)
-                            )
+                        AnimatedContent(
+                            targetState = dlVisualState,
+                            transitionSpec = {
+                                (fadeIn(tween(150)) + scaleIn(
+                                    initialScale = 0.72f,
+                                    animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
+                                )) togetherWith (fadeOut(tween(100)) + scaleOut(targetScale = 0.72f))
+                            },
+                            label = "sheetDownloadIcon"
+                        ) { state ->
+                            when (state) {
+                                1 -> CircularProgressIndicator(
+                                    progress = { animatedProgress },
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                                )
+                                2 -> Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                else -> Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
                         }
                     }
 
@@ -258,67 +300,45 @@ fun TrackOptionsBottomSheet(
                             isDownloaded -> "Remove offline download"
                             else -> "Save offline"
                         },
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum"
+                        ),
                         color = if (isDownloaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
-            // 6. Go to Queue
             OptionSheetRow(
-                icon = Icons.Rounded.FormatListBulleted,
+                icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
                 label = "Go to Queue",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDismiss()
-                    onGoToQueue()
-                }
+                onClick = { dismissAndRun(true, onGoToQueue) }
             )
 
-            // 7. Edit title & artist (especially useful for local songs)
             OptionSheetRow(
                 icon = Icons.Rounded.Edit,
                 label = "Edit title & artist",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDismiss()
-                    onEditTags()
-                }
+                onClick = { dismissAndRun(true, onEditTags) }
             )
 
-            // 8. Track info & audio specs
             OptionSheetRow(
                 icon = Icons.Rounded.Info,
                 label = "Track info & audio specs",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDismiss()
-                    onShowInfo()
-                }
+                onClick = { dismissAndRun(true, onShowInfo) }
             )
 
-            // 9. Share
             OptionSheetRow(
                 icon = Icons.Rounded.Share,
                 label = "Share",
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDismiss()
-                    onShare()
-                }
+                onClick = { dismissAndRun(true, onShare) }
             )
 
-            // 10. Delete from device (local songs only — Android 11+ MediaStore prompt)
             if (track.isLocal) {
                 OptionSheetRow(
                     icon = Icons.Rounded.DeleteForever,
                     label = "Delete from device",
                     tint = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onDismiss()
-                        onDeleteFromDevice()
-                    }
+                    onClick = { dismissAndRun(false, onDeleteFromDevice) }
                 )
             }
         }

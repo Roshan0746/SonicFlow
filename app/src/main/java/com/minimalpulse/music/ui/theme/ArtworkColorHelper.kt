@@ -5,29 +5,48 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.URL
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 /**
- * Lightweight zero-dependency dominant hue extractor.
+ * Lightweight dominant hue extractor with LRU caching and bounded network timeouts.
  * Samples a downscaled album-art bitmap and maps its dominant vibrant hue
  * to the closest Material You PixelPalette.
  */
 object ArtworkColorHelper {
 
+    private val paletteCache = LruCache<String, PixelPalette>(64)
+
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(6, TimeUnit.SECONDS)
+            .build()
+    }
+
     suspend fun extractBestPalette(context: Context, artworkUrl: String?): PixelPalette? =
         withContext(Dispatchers.IO) {
             if (artworkUrl.isNullOrBlank()) return@withContext null
+            paletteCache.get(artworkUrl)?.let { return@withContext it }
+
             val bitmap = runCatching {
-                val stream = if (artworkUrl.startsWith("content://") || artworkUrl.startsWith("file://")) {
-                    context.contentResolver.openInputStream(Uri.parse(artworkUrl))
+                val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+                if (artworkUrl.startsWith("content://") || artworkUrl.startsWith("file://")) {
+                    context.contentResolver.openInputStream(Uri.parse(artworkUrl))?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, opts)
+                    }
                 } else {
-                    URL(artworkUrl).openStream()
-                } ?: return@withContext null
-                stream.use {
-                    val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
-                    BitmapFactory.decodeStream(it, null, opts)
+                    val req = Request.Builder().url(artworkUrl).build()
+                    httpClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use null
+                        resp.body?.byteStream()?.use { stream ->
+                            BitmapFactory.decodeStream(stream, null, opts)
+                        }
+                    }
                 }
             }.getOrNull() ?: return@withContext null
 
@@ -61,18 +80,28 @@ object ArtworkColorHelper {
             if (scaled != bitmap) scaled.recycle()
             bitmap.recycle()
 
-            if (totalWeight <= 0.1) return@withContext PixelPalette.SAGE
-
-            var deg = Math.toDegrees(kotlin.math.atan2(sumSin, sumCos))
-            if (deg < 0) deg += 360.0
-
-            val available = PixelPalette.entries
-            // Map hue angle cleanly to our curated Material You palettes
-            when {
-                deg < 48.0 || deg >= 325.0 -> available.firstOrNull { it.name.contains("CORAL") || it.name.contains("ROSE") || it.name.contains("SUNSET") || it.name.contains("AMBER") } ?: available.first()
-                deg < 175.0 -> available.firstOrNull { it.name.contains("SAGE") || it.name.contains("FOREST") || it.name.contains("MINT") } ?: available.first()
-                deg < 255.0 -> available.firstOrNull { it.name.contains("OCEAN") || it.name.contains("BLUE") || it.name.contains("SLATE") } ?: available.first()
-                else -> available.firstOrNull { it.name.contains("LAVENDER") || it.name.contains("VIOLET") || it.name.contains("PLUM") } ?: available.first()
+            val resolved = if (totalWeight <= 0.1) {
+                PixelPalette.SAGE
+            } else {
+                var deg = Math.toDegrees(kotlin.math.atan2(sumSin, sumCos))
+                if (deg < 0) deg += 360.0
+                val available = PixelPalette.entries
+                when {
+                    deg < 48.0 || deg >= 325.0 -> available.firstOrNull {
+                        it.name.contains("CORAL") || it.name.contains("ROSE") || it.name.contains("SUNSET") || it.name.contains("AMBER")
+                    } ?: available.first()
+                    deg < 175.0 -> available.firstOrNull {
+                        it.name.contains("SAGE") || it.name.contains("FOREST") || it.name.contains("MINT")
+                    } ?: available.first()
+                    deg < 255.0 -> available.firstOrNull {
+                        it.name.contains("OCEAN") || it.name.contains("BLUE") || it.name.contains("SLATE")
+                    } ?: available.first()
+                    else -> available.firstOrNull {
+                        it.name.contains("LAVENDER") || it.name.contains("VIOLET") || it.name.contains("PLUM")
+                    } ?: available.first()
+                }
             }
+            paletteCache.put(artworkUrl, resolved)
+            resolved
         }
 }

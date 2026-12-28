@@ -2,8 +2,16 @@ package com.minimalpulse.music.ui.screens.search
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -40,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,16 +55,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.ui.components.SearchShimmerList
 import com.minimalpulse.music.ui.components.TrackRowItem
+import com.minimalpulse.music.ui.components.bouncyPress
 import kotlinx.coroutines.delay
+
+private enum class SearchViewState {
+    IDLE,
+    LOADING,
+    EMPTY,
+    RESULTS
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -70,8 +87,8 @@ fun SearchScreen(
     onMoreClick: (Track) -> Unit,
     viewModel: SearchViewModel = hiltViewModel()
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val recentSearches by viewModel.recentSearches.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
     val initialQuery = remember { viewModel.query.value }
 
     // Local synchronous TextFieldValue prevents Compose cursor-jump glitches while typing fast
@@ -82,9 +99,9 @@ fun SearchScreen(
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    // Auto-open keyboard immediately when entering Search screen
+    // Wait for directional tab transition to nearly settle before popping IME keyboard
     LaunchedEffect(Unit) {
-        delay(80L)
+        delay(180L)
         runCatching { focusRequester.requestFocus() }
         keyboardController?.show()
     }
@@ -93,6 +110,31 @@ fun SearchScreen(
     BackHandler(enabled = fieldValue.text.isNotEmpty()) {
         fieldValue = TextFieldValue("")
         viewModel.clearQuery()
+    }
+
+    val liveMap = remember(liveTracks) { liveTracks.associateBy { it.id } }
+    val filteredResults = remember(state.results, state.sourceFilter) {
+        state.results.filter { t ->
+            when (state.sourceFilter) {
+                SearchSourceFilter.ALL -> true
+                SearchSourceFilter.YT -> t.id.startsWith("yt:")
+                SearchSourceFilter.SAAVN -> t.id.startsWith("js:") || (!t.isLocal && !t.id.startsWith("yt:") && !t.id.startsWith("aud:"))
+                SearchSourceFilter.AUDIUS -> t.id.startsWith("aud:")
+            }
+        }
+    }
+
+    val viewState = when {
+        fieldValue.text.isBlank() -> SearchViewState.IDLE
+        state.isSearching && state.results.isEmpty() -> SearchViewState.LOADING
+        filteredResults.isEmpty() && !state.isSearching -> SearchViewState.EMPTY
+        else -> SearchViewState.RESULTS
+    }
+
+    val trailingMode = when {
+        state.isSearching -> 1
+        fieldValue.text.isNotEmpty() -> 2
+        else -> 0
     }
 
     Column(
@@ -129,24 +171,40 @@ fun SearchScreen(
                 )
             },
             trailingIcon = {
-                if (state.isSearching) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else if (fieldValue.text.isNotEmpty()) {
-                    IconButton(onClick = {
-                        fieldValue = TextFieldValue("")
-                        viewModel.clearQuery()
-                        runCatching { focusRequester.requestFocus() }
-                        keyboardController?.show()
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear search",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                AnimatedContent(
+                    targetState = trailingMode,
+                    transitionSpec = {
+                        (fadeIn(tween(130)) + scaleIn(
+                            initialScale = 0.72f,
+                            animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
+                        )) togetherWith (fadeOut(tween(100)) + scaleOut(targetScale = 0.72f))
+                    },
+                    label = "searchTrailingIcon"
+                ) { mode ->
+                    when (mode) {
+                        1 -> Box(
+                            modifier = Modifier.size(40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        2 -> IconButton(onClick = {
+                            fieldValue = TextFieldValue("")
+                            viewModel.clearQuery()
+                            runCatching { focusRequester.requestFocus() }
+                            keyboardController?.show()
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear search",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        else -> Spacer(Modifier.size(40.dp))
                     }
                 }
             },
@@ -181,22 +239,34 @@ fun SearchScreen(
             ) {
                 items(SearchSourceFilter.entries, key = { it.name }) { filter ->
                     val selected = state.sourceFilter == filter
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                        animationSpec = tween(160),
+                        label = "searchFilterBg"
+                    )
+                    val pillText by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(160),
+                        label = "searchFilterText"
+                    )
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant
+                            .background(pillBg)
+                            .bouncyPress(
+                                scale = 0.94f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = { viewModel.setSourceFilter(filter) }
                             )
-                            .clickable { viewModel.setSourceFilter(filter) }
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = filter.label,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = pillText
                         )
                     }
                 }
@@ -206,102 +276,115 @@ fun SearchScreen(
         Spacer(Modifier.height(10.dp))
 
         AnimatedContent(
-            targetState = fieldValue.text.isBlank(),
+            targetState = viewState,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             label = "searchContentTransition"
-        ) { isQueryBlank ->
-            if (isQueryBlank) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    if (recentSearches.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Recent",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            TextButton(onClick = viewModel::clearRecentSearches) {
-                                Text("Clear", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ) { target ->
+            when (target) {
+                SearchViewState.IDLE -> {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        if (recentSearches.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Recent",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(onClick = viewModel::clearRecentSearches) {
+                                    Text("Clear", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
-                        }
 
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            recentSearches.forEach { term ->
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .clickable {
-                                            fieldValue = TextFieldValue(
-                                                text = term,
-                                                selection = TextRange(term.length)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                recentSearches.forEach { term ->
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .bouncyPress(
+                                                scale = 0.95f,
+                                                onClick = {
+                                                    fieldValue = TextFieldValue(
+                                                        text = term,
+                                                        selection = TextRange(term.length)
+                                                    )
+                                                    viewModel.onQueryChange(term)
+                                                }
                                             )
-                                            viewModel.onQueryChange(term)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.History,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = term,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.History,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = term,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            } else if (state.isSearching && state.results.isEmpty()) {
-                SearchShimmerList(count = 7)
-            } else if (state.results.isEmpty() && !state.isSearching) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No matching tracks found",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                SearchViewState.LOADING -> {
+                    SearchShimmerList(count = 7)
                 }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(bottom = 140.dp)
-                ) {
-                    val liveMap = liveTracks.associateBy { it.id }
-                    items(items = state.results.filter { t ->
-                                when (state.sourceFilter) {
-                                    SearchSourceFilter.ALL -> true
-                                    SearchSourceFilter.YT -> t.id.startsWith("yt:")
-                                    SearchSourceFilter.SAAVN -> t.id.startsWith("js:") || (!t.isLocal && !t.id.startsWith("yt:") && !t.id.startsWith("aud:"))
-                                    SearchSourceFilter.AUDIUS -> t.id.startsWith("aud:")
-                                }
-                            }, key = { it.id }) { rawTrack ->
-                        val track = liveMap[rawTrack.id] ?: rawTrack
-                        TrackRowItem(
-                            track = track,
-                            isCurrentTrack = track.id == currentTrackId,
-                            onPlayClick = {
-                                keyboardController?.hide()
-                                viewModel.onSearchSubmitted(fieldValue.text)
-                                onPlayTrack(track, state.results)
-                            },
-                            onMoreClick = { onMoreClick(track) }
+                SearchViewState.EMPTY -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 56.dp, start = 24.dp, end = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.size(32.dp)
                         )
+                        Text(
+                            text = "No matching tracks found",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                SearchViewState.RESULTS -> {
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = 140.dp)
+                    ) {
+                        items(items = filteredResults, key = { it.id }) { rawTrack ->
+                            val track = liveMap[rawTrack.id] ?: rawTrack
+                            TrackRowItem(
+                                track = track,
+                                isCurrentTrack = track.id == currentTrackId,
+                                onPlayClick = {
+                                    keyboardController?.hide()
+                                    viewModel.onSearchSubmitted(fieldValue.text)
+                                    onPlayTrack(track, state.results)
+                                },
+                                onMoreClick = { onMoreClick(track) },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(180),
+                                    placementSpec = spring(0.82f, Spring.StiffnessMediumLow),
+                                    fadeOutSpec = tween(120)
+                                )
+                            )
+                        }
                     }
                 }
             }

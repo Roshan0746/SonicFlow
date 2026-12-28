@@ -6,17 +6,19 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.widget.Toast
-import androidx.activity.result.IntentSenderRequest
-import com.minimalpulse.music.core.audio.TrackMetadataHelper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -36,14 +38,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -53,36 +55,41 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.minimalpulse.music.core.audio.TrackMetadataHelper
 import com.minimalpulse.music.core.permission.AudioPermissionManager
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
-import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
-import com.minimalpulse.music.ui.components.OtaUpdateDialog
-import com.minimalpulse.music.core.update.OtaUpdateInfo
-import com.minimalpulse.music.core.update.OtaUpdateHelper
 import com.minimalpulse.music.core.spotify.SpotifyImportHelper
+import com.minimalpulse.music.core.update.OtaUpdateHelper
+import com.minimalpulse.music.core.update.OtaUpdateInfo
+import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
+import com.minimalpulse.music.domain.model.DownloadStatus
+import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.ui.components.MiniPlayerBar
 import com.minimalpulse.music.ui.components.NowPlayingSheet
-import com.minimalpulse.music.domain.model.Track
+import com.minimalpulse.music.ui.components.OtaUpdateDialog
 import com.minimalpulse.music.ui.components.QueueBottomSheet
 import com.minimalpulse.music.ui.components.SuggestionsBottomSheet
 import com.minimalpulse.music.ui.components.TrackOptionsBottomSheet
@@ -91,9 +98,11 @@ import com.minimalpulse.music.ui.screens.library.LibraryScreen
 import com.minimalpulse.music.ui.screens.search.SearchScreen
 import com.minimalpulse.music.ui.screens.settings.PixelSettingsScreen
 import com.minimalpulse.music.ui.theme.ArtworkColorHelper
+import com.minimalpulse.music.ui.theme.ExpressiveEase
 import com.minimalpulse.music.ui.theme.PixelPalette
+import com.minimalpulse.music.ui.theme.PixelShapes
 import com.minimalpulse.music.ui.theme.ThemeMode
-import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 enum class AppTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Rounded.Home),
@@ -110,22 +119,29 @@ fun MinimalPulseAppRoot(
     onConsumeIncomingShare: () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit,
     onPaletteChange: (PixelPalette) -> Unit,
+    onAutoPaletteChange: (PixelPalette) -> Unit = onPaletteChange,
     onOledChange: (Boolean) -> Unit,
     viewModel: MainViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val playerState by viewModel.playerState.collectAsState()
-    val allTracks by viewModel.allTracks.collectAsState()
-    val downloadedTracks by viewModel.downloadedTracks.collectAsState()
-    val localTracks by viewModel.localTracks.collectAsState()
-    val playlists by viewModel.playlists.collectAsState()
-    val playHistory by viewModel.playHistory.collectAsState()
-    val syncSession by viewModel.syncSession.collectAsState()
-    val syncBusy by viewModel.syncBusy.collectAsState()
-    val spotifyImportState by viewModel.spotifyImportStatus.collectAsState()
+
+    val playerState by viewModel.playerState.collectAsStateWithLifecycle()
+    val allTracks by viewModel.allTracks.collectAsStateWithLifecycle()
+    val downloadedTracks by viewModel.downloadedTracks.collectAsStateWithLifecycle()
+    val localTracks by viewModel.localTracks.collectAsStateWithLifecycle()
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val playHistory by viewModel.playHistory.collectAsStateWithLifecycle()
+    val syncSession by viewModel.syncSession.collectAsStateWithLifecycle()
+    val syncBusy by viewModel.syncBusy.collectAsStateWithLifecycle()
+    val spotifyImportState by viewModel.spotifyImportStatus.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
+    val suggestionsLoading by viewModel.suggestionsLoading.collectAsStateWithLifecycle()
+    val suggestionsTitle by viewModel.suggestionsTitle.collectAsStateWithLifecycle()
+
     var showSpotifyDialog by remember { mutableStateOf(false) }
     var spotifyUrlInput by remember { mutableStateOf("") }
 
@@ -149,6 +165,7 @@ fun MinimalPulseAppRoot(
 
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
+    val npDragDismissProgress = remember { mutableFloatStateOf(0f) }
     var autoOtaInfo by remember { mutableStateOf<OtaUpdateInfo?>(null) }
     var autoOtaDownloading by remember { mutableStateOf(false) }
     var autoOtaProgress by remember { mutableFloatStateOf(0f) }
@@ -156,9 +173,6 @@ fun MinimalPulseAppRoot(
     var autoOtaTotal by remember { mutableLongStateOf(0L) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showSuggestionsSheet by remember { mutableStateOf(false) }
-    val suggestions by viewModel.suggestions.collectAsState()
-    val suggestionsLoading by viewModel.suggestionsLoading.collectAsState()
-    val suggestionsTitle by viewModel.suggestionsTitle.collectAsState()
     var showSettingsScreen by remember { mutableStateOf(false) }
     var selectedTrackForMenu by remember { mutableStateOf<Pair<Track, String?>?>(null) }
     var trackForPlaylistDialog by remember { mutableStateOf<Track?>(null) }
@@ -169,6 +183,15 @@ fun MinimalPulseAppRoot(
     var trackPendingDelete by remember { mutableStateOf<Track?>(null) }
     var hideShortClips by remember { mutableStateOf(PlayerSettingsPreferences.isHideShortClipsEnabled(context)) }
     var autoSave30sEnabled by remember { mutableStateOf(PlayerSettingsPreferences.isAutoSave30sEnabled(context)) }
+
+    val homeTracks = remember(allTracks, hideShortClips) {
+        if (hideShortClips) allTracks.filter { !it.isLocal || it.durationMs == 0L || it.durationMs >= 30_000L }
+        else allTracks
+    }
+    val libraryLocalTracks = remember(localTracks, hideShortClips) {
+        if (hideShortClips) localTracks.filter { it.durationMs == 0L || it.durationMs >= 30_000L }
+        else localTracks
+    }
 
     val deleteRequestLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
@@ -185,14 +208,14 @@ fun MinimalPulseAppRoot(
         mutableStateOf(AudioPermissionManager.hasAudioPermission(context))
     }
 
-    // Real dominant hue extraction from playing album art when Auto-Match Album Art is ON
+    // Real dominant hue extraction from playing album art (uses smooth 500ms theme shift)
     val activeArtworkUrl = playerState.currentTrack?.artworkUrl
     val activeTrackId = playerState.currentTrack?.id
     LaunchedEffect(activeTrackId, activeArtworkUrl, autoMatchArt) {
         if (autoMatchArt && !activeArtworkUrl.isNullOrBlank()) {
             val extracted = ArtworkColorHelper.extractBestPalette(context, activeArtworkUrl)
             if (extracted != null && extracted != palette) {
-                onPaletteChange(extracted)
+                onAutoPaletteChange(extracted)
             }
         }
     }
@@ -223,6 +246,7 @@ fun MinimalPulseAppRoot(
 
     LaunchedEffect(isPlayerExpanded) {
         if (isPlayerExpanded) {
+            npDragDismissProgress.floatValue = 0f
             focusManager.clearFocus()
             keyboardController?.hide()
         }
@@ -234,14 +258,20 @@ fun MinimalPulseAppRoot(
         }
     }
 
-    BackHandler(enabled = !isPlayerExpanded && !showQueueSheet && !showSettingsScreen && currentTab != AppTab.HOME) {
+    val noOverlayOpen = !isPlayerExpanded && !showQueueSheet && !showSuggestionsSheet && !showSettingsScreen
+    BackHandler(enabled = noOverlayOpen && currentTab != AppTab.HOME) {
         currentTab = AppTab.HOME
     }
-
-    // Option 1: Back on Home minimizes cleanly to background (never destroys Activity)
-    BackHandler(enabled = !isPlayerExpanded && !showQueueSheet && !showSettingsScreen && currentTab == AppTab.HOME) {
+    BackHandler(enabled = noOverlayOpen && currentTab == AppTab.HOME) {
         (context as? Activity)?.moveTaskToBack(true)
     }
+
+    // Subtle background parallax & dim when PixelSettingsScreen slides in
+    val settingsParallaxState = animateFloatAsState(
+        targetValue = if (showSettingsScreen) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+        label = "settingsParallax"
+    )
 
     Box(
         modifier = Modifier
@@ -251,20 +281,29 @@ fun MinimalPulseAppRoot(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    val p = settingsParallaxState.value
+                    translationX = -p * size.width * 0.14f
+                    alpha = 1f - 0.08f * p
+                }
                 .statusBarsPadding()
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 AnimatedContent(
                     targetState = currentTab,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = {
+                        val forward = targetState.ordinal > initialState.ordinal
+                        (slideInHorizontally(tween(220, easing = ExpressiveEase)) { w -> if (forward) w / 12 else -w / 12 } +
+                            fadeIn(tween(200, easing = ExpressiveEase)) +
+                            scaleIn(initialScale = 0.985f, animationSpec = tween(200, easing = ExpressiveEase))) togetherWith
+                            (slideOutHorizontally(tween(140, easing = ExpressiveEase)) { w -> if (forward) -w / 12 else w / 12 } +
+                                fadeOut(tween(120)))
+                    },
                     label = "tabTransition"
                 ) { tab ->
                     when (tab) {
                         AppTab.HOME -> HomeScreen(
-                            tracks = remember(allTracks, hideShortClips) {
-                                if (hideShortClips) allTracks.filter { !it.isLocal || it.durationMs == 0L || it.durationMs >= 30_000L }
-                                else allTracks
-                            },
+                            tracks = homeTracks,
                             playHistory = playHistory,
                             suggestions = suggestions,
                             suggestionsTitle = suggestionsTitle,
@@ -282,7 +321,6 @@ fun MinimalPulseAppRoot(
                             onExpandPlayer = { isPlayerExpanded = true },
                             onTogglePlayPause = viewModel.queueManager::togglePlayPause,
                             onSeekTo = viewModel.queueManager::seekTo,
-                            // Strict manual queue: tapping a song only plays that selected song
                             onPlayTrack = { track, _ -> viewModel.queueManager.playTrack(track) },
                             onMoreClick = { track -> selectedTrackForMenu = track to null }
                         )
@@ -290,7 +328,6 @@ fun MinimalPulseAppRoot(
                         AppTab.SEARCH -> SearchScreen(
                             currentTrackId = playerState.currentTrack?.id,
                             liveTracks = allTracks,
-                            // Strict manual queue: no random bulk search results dumped into queue
                             onPlayTrack = { track, _ -> viewModel.queueManager.playTrack(track) },
                             onMoreClick = { track -> selectedTrackForMenu = track to null }
                         )
@@ -298,10 +335,7 @@ fun MinimalPulseAppRoot(
                         AppTab.LIBRARY -> LibraryScreen(
                             allTracks = allTracks,
                             downloadedTracks = downloadedTracks,
-                            localTracks = remember(localTracks, hideShortClips) {
-                                if (hideShortClips) localTracks.filter { it.durationMs == 0L || it.durationMs >= 30_000L }
-                                else localTracks
-                            },
+                            localTracks = libraryLocalTracks,
                             playlists = playlists,
                             currentTrackId = playerState.currentTrack?.id,
                             onPlayTrack = { track, list -> viewModel.queueManager.playTrack(track, list) },
@@ -318,15 +352,15 @@ fun MinimalPulseAppRoot(
                     }
                 }
 
-                if (currentTab != AppTab.HOME) {
-                    MiniPlayerBar(
-                        state = playerState,
-                        onExpand = { isPlayerExpanded = true },
-                        onTogglePlayPause = viewModel.queueManager::togglePlayPause,
-                        onOpenQueue = { showQueueSheet = true },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
-                }
+                // Always composed so MiniPlayerBar's internal AnimatedVisibility animates smoothly on tab switches
+                MiniPlayerBar(
+                    state = playerState,
+                    visible = currentTab != AppTab.HOME && playerState.currentTrack != null,
+                    onExpand = { isPlayerExpanded = true },
+                    onTogglePlayPause = viewModel.queueManager::togglePlayPause,
+                    onOpenQueue = { showQueueSheet = true },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
 
             NavigationBar(
@@ -334,11 +368,37 @@ fun MinimalPulseAppRoot(
                 modifier = Modifier.navigationBarsPadding()
             ) {
                 AppTab.entries.forEach { tab ->
+                    val selected = currentTab == tab
+                    val iconPopState = animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1f,
+                        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+                        label = "navIconPop"
+                    )
                     NavigationBarItem(
-                        selected = currentTab == tab,
-                        onClick = { currentTab = tab },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
+                        selected = selected,
+                        onClick = {
+                            if (currentTab != tab) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentTab = tab
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                modifier = Modifier.graphicsLayer {
+                                    val s = iconPopState.value
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             selectedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -351,11 +411,15 @@ fun MinimalPulseAppRoot(
             }
         }
 
-        // Full Settings screen triggered from top-right Profile icon (no 5th bottom nav tab)
+        // Full Settings screen triggered from top-right Profile icon (strictly 3 bottom tabs)
         AnimatedVisibility(
             visible = showSettingsScreen,
-            enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
-            exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut()
+            enter = slideInHorizontally(
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
+            ) { it } + fadeIn(tween(180)),
+            exit = slideOutHorizontally(
+                animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium)
+            ) { it } + fadeOut(tween(140))
         ) {
             PixelSettingsScreen(
                 themeMode = themeMode,
@@ -384,22 +448,49 @@ fun MinimalPulseAppRoot(
             )
         }
 
+        // Animated backdrop scrim behind NowPlayingSheet (fades smoothly during drag-to-dismiss)
+        AnimatedVisibility(
+            visible = isPlayerExpanded && playerState.currentTrack != null,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = (1f - npDragDismissProgress.floatValue).coerceIn(0f, 1f)
+                    }
+                    .background(Color.Black.copy(alpha = 0.45f))
+            )
+        }
+
         AnimatedVisibility(
             visible = isPlayerExpanded && playerState.currentTrack != null,
             enter = slideInVertically(
                 initialOffsetY = { it },
                 animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-            ) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+            ) + fadeIn(tween(180)),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessMedium)
+            ) + fadeOut(tween(180))
         ) {
-            val liveCurrentTrack = playerState.currentTrack?.let { cur ->
-                allTracks.firstOrNull { it.id == cur.id } ?: cur
+            val liveCurrentTrack = remember(playerState.currentTrack, allTracks) {
+                playerState.currentTrack?.let { cur ->
+                    allTracks.firstOrNull { it.id == cur.id } ?: cur
+                }
             }
             NowPlayingSheet(
                 state = playerState,
                 liveTrack = liveCurrentTrack,
                 autoSave30sEnabled = autoSave30sEnabled,
-                onCollapse = { isPlayerExpanded = false },
+                onCollapse = {
+                    npDragDismissProgress.floatValue = 0f
+                    isPlayerExpanded = false
+                },
+                onDragDismissProgress = { frac ->
+                    npDragDismissProgress.floatValue = frac
+                },
                 onTogglePlayPause = viewModel.queueManager::togglePlayPause,
                 onSeekTo = viewModel.queueManager::seekTo,
                 onSkipNext = viewModel.queueManager::skipNext,
@@ -416,7 +507,7 @@ fun MinimalPulseAppRoot(
                     val target = liveCurrentTrack ?: playerState.currentTrack
                     if (target != null) {
                         when (target.downloadStatus) {
-                            com.minimalpulse.music.domain.model.DownloadStatus.DOWNLOADED -> {
+                            DownloadStatus.DOWNLOADED -> {
                                 Toast.makeText(context, "Saved offline", Toast.LENGTH_SHORT).show()
                             }
                             else -> viewModel.onDownloadAction(target)
@@ -443,6 +534,7 @@ fun MinimalPulseAppRoot(
             QueueBottomSheet(
                 queue = playerState.queue,
                 currentIndex = playerState.currentIndex,
+                isPlaying = playerState.isPlaying,
                 onDismiss = { showQueueSheet = false },
                 onSelectIndex = viewModel.queueManager::playQueueIndex,
                 onMoveItem = viewModel.queueManager::moveQueueItem,
@@ -493,40 +585,42 @@ fun MinimalPulseAppRoot(
         }
 
         autoOtaInfo?.let { info ->
-        OtaUpdateDialog(
-            info = info,
-            isDownloading = autoOtaDownloading,
-            progress = autoOtaProgress,
-            downloadedBytes = autoOtaDownloaded,
-            totalBytes = autoOtaTotal,
-            onDismiss = { autoOtaInfo = null },
-            onUpdateClick = {
-                autoOtaDownloading = true
-                autoOtaProgress = 0f
-                autoOtaDownloaded = 0L
-                autoOtaTotal = info.sizeBytes
-                coroutineScope.launch {
-                    val res = OtaUpdateHelper.downloadAndInstall(context, info.apkUrl) { pct, dl, tot ->
-                        autoOtaProgress = pct
-                        autoOtaDownloaded = dl
-                        autoOtaTotal = tot
-                    }
-                    autoOtaDownloading = false
-                    res.onFailure { err ->
-                        Toast.makeText(
-                            context,
-                            "OTA failed: ${err.message ?: "error"}",
-                            Toast.LENGTH_LONG
-                        ).show()
+            OtaUpdateDialog(
+                info = info,
+                isDownloading = autoOtaDownloading,
+                progress = autoOtaProgress,
+                downloadedBytes = autoOtaDownloaded,
+                totalBytes = autoOtaTotal,
+                onDismiss = { autoOtaInfo = null },
+                onUpdateClick = {
+                    autoOtaDownloading = true
+                    autoOtaProgress = 0f
+                    autoOtaDownloaded = 0L
+                    autoOtaTotal = info.sizeBytes
+                    coroutineScope.launch {
+                        val res = OtaUpdateHelper.downloadAndInstall(context, info.apkUrl) { pct, dl, tot ->
+                            autoOtaProgress = pct
+                            autoOtaDownloaded = dl
+                            autoOtaTotal = tot
+                        }
+                        autoOtaDownloading = false
+                        res.onFailure { err ->
+                            Toast.makeText(
+                                context,
+                                "OTA failed: ${err.message ?: "error"}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                 }
-            }
-        )
-    }
+            )
+        }
 
-    if (showSpotifyDialog) {
+        if (showSpotifyDialog) {
             AlertDialog(
                 onDismissRequest = { showSpotifyDialog = false },
+                shape = PixelShapes.Dialog,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = { Text("Import Spotify Playlist") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -540,7 +634,7 @@ fun MinimalPulseAppRoot(
                             onValueChange = { spotifyUrlInput = it },
                             singleLine = true,
                             label = { Text("Spotify playlist URL") },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = PixelShapes.Input,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -564,8 +658,18 @@ fun MinimalPulseAppRoot(
 
         val impState = spotifyImportState
         if (impState != null) {
+            val targetFrac = if (impState.total > 0) {
+                (impState.processed.toFloat() / impState.total.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+            val animatedFrac by animateFloatAsState(
+                targetValue = targetFrac,
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                label = "spotifyImportProgress"
+            )
             AlertDialog(
                 onDismissRequest = {},
+                shape = PixelShapes.Dialog,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = { Text("Importing Spotify…") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -575,18 +679,26 @@ fun MinimalPulseAppRoot(
                             fontSize = 13.5.sp
                         )
                         if (impState.total > 0) {
-                            val frac = (impState.processed.toFloat() / impState.total.toFloat()).coerceIn(0f, 1f)
                             LinearProgressIndicator(
-                                progress = { frac },
-                                modifier = Modifier.fillMaxWidth()
+                                progress = { animatedFrac },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(CircleShape)
                             )
                             Text(
                                 text = "Matching ${impState.processed} / ${impState.total}  •  Added ${impState.matched}",
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                             )
                         } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(CircleShape)
+                            )
                         }
                     }
                 },
@@ -598,6 +710,8 @@ fun MinimalPulseAppRoot(
         if (editTrack != null) {
             AlertDialog(
                 onDismissRequest = { trackForEditDialog = null },
+                shape = PixelShapes.Dialog,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = { Text("Edit title & artist") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -606,7 +720,7 @@ fun MinimalPulseAppRoot(
                             onValueChange = { editTitleText = it },
                             singleLine = true,
                             label = { Text("Title") },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = PixelShapes.Input,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -614,7 +728,7 @@ fun MinimalPulseAppRoot(
                             onValueChange = { editArtistText = it },
                             singleLine = true,
                             label = { Text("Artist") },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = PixelShapes.Input,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -636,6 +750,8 @@ fun MinimalPulseAppRoot(
             val specs = remember(infoTrack.id) { TrackMetadataHelper.inspect(context, infoTrack) }
             AlertDialog(
                 onDismissRequest = { trackForInfoDialog = null },
+                shape = PixelShapes.Dialog,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = { Text(infoTrack.title, maxLines = 1) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -654,7 +770,13 @@ fun MinimalPulseAppRoot(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(k, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(v, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    v,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                                )
                             }
                         }
                     }
@@ -669,10 +791,13 @@ fun MinimalPulseAppRoot(
         if (delTrack != null) {
             AlertDialog(
                 onDismissRequest = { trackPendingDelete = null },
+                shape = PixelShapes.Dialog,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = { Text("Delete from device?") },
                 text = { Text("\"${delTrack.title}\" will be permanently deleted from your phone storage.") },
                 confirmButton = {
                     TextButton(onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         val rawUri = delTrack.streamUrl
                         val ok = runCatching {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && rawUri.startsWith("content://")) {
@@ -715,6 +840,8 @@ fun MinimalPulseAppRoot(
         if (trackToSave != null) {
             AlertDialog(
                 onDismissRequest = { trackForPlaylistDialog = null },
+                shape = PixelShapes.Dialog,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = { Text("Add to Playlist") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -723,9 +850,10 @@ fun MinimalPulseAppRoot(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(PixelShapes.Input)
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
                                         .clickable {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             viewModel.addTrackToPlaylist(pl.id, trackToSave)
                                             trackForPlaylistDialog = null
                                         }
@@ -741,7 +869,8 @@ fun MinimalPulseAppRoot(
                                     Text(
                                         text = "${pl.tracks.size}",
                                         fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
                                     )
                                 }
                             }
@@ -752,7 +881,7 @@ fun MinimalPulseAppRoot(
                             onValueChange = { quickPlaylistName = it },
                             singleLine = true,
                             label = { Text("Or create new playlist") },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = PixelShapes.Input,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

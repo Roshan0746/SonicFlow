@@ -47,16 +47,21 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
 
         setContent {
             var themeMode by remember { mutableStateOf(ThemePreferences.getThemeMode(this)) }
             var palette by remember { mutableStateOf(ThemePreferences.getPalette(this)) }
             var oledPureBlack by remember { mutableStateOf(ThemePreferences.getOled(this)) }
+            var colorTransitionMs by remember { mutableStateOf(320) }
 
             MinimalPulseTheme(
                 themeMode = themeMode,
                 palette = palette,
-                oledPureBlack = oledPureBlack
+                oledPureBlack = oledPureBlack,
+                colorTransitionMs = colorTransitionMs
             ) {
                 val pendingShare by sharedTextState
                 MinimalPulseAppRoot(
@@ -66,14 +71,22 @@ class MainActivity : ComponentActivity() {
                     palette = palette,
                     oledPureBlack = oledPureBlack,
                     onThemeModeChange = {
+                        colorTransitionMs = 320
                         themeMode = it
                         ThemePreferences.setThemeMode(this, it)
                     },
                     onPaletteChange = {
+                        colorTransitionMs = 320
+                        palette = it
+                        ThemePreferences.setPalette(this, it)
+                    },
+                    onAutoPaletteChange = {
+                        colorTransitionMs = 500
                         palette = it
                         ThemePreferences.setPalette(this, it)
                     },
                     onOledChange = {
+                        colorTransitionMs = 320
                         oledPureBlack = it
                         ThemePreferences.setOled(this, it)
                     }

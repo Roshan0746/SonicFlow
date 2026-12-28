@@ -1,19 +1,20 @@
 package com.minimalpulse.music.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,28 +25,34 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.minimalpulse.music.domain.model.PlayerUiState
+import com.minimalpulse.music.ui.theme.PixelShapes
+import kotlin.math.abs
 
 @Composable
 fun MiniPlayerBar(
@@ -53,28 +60,54 @@ fun MiniPlayerBar(
     onExpand: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onOpenQueue: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    visible: Boolean = state.currentTrack != null
 ) {
     val track = state.currentTrack
-    val progress = if (state.durationMs > 0L) {
+    val context = LocalContext.current
+    val rawProgress = if (state.durationMs > 0L) {
         (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
+    // Smooth linear progress; snap immediately on track change or seek jumps (> 5%)
+    val smoothProgress = remember { Animatable(rawProgress) }
+    LaunchedEffect(track?.id) {
+        smoothProgress.snapTo(rawProgress)
+    }
+    LaunchedEffect(rawProgress) {
+        val delta = rawProgress - smoothProgress.value
+        if (delta < 0f || abs(delta) > 0.05f) {
+            smoothProgress.snapTo(rawProgress)
+        } else {
+            smoothProgress.animateTo(
+                targetValue = rawProgress,
+                animationSpec = tween(durationMillis = 250, easing = LinearEasing)
+            )
+        }
+    }
+
     AnimatedVisibility(
-        visible = track != null,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
+        visible = visible && track != null,
+        enter = slideInVertically(
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+        ) { it } + fadeIn(tween(180)),
+        exit = slideOutVertically(
+            animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium)
+        ) { it } + fadeOut(tween(140)),
         modifier = modifier
     ) {
         if (track == null) return@AnimatedVisibility
+
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val trackBgColor = MaterialTheme.colorScheme.surface
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable(onClick = onExpand)
+                .clip(PixelShapes.Card)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .bouncyPress(scale = 0.98f, onClick = onExpand)
         ) {
             Row(
                 modifier = Modifier
@@ -86,13 +119,18 @@ fun MiniPlayerBar(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surface),
+                        .clip(PixelShapes.RowArt)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!track.artworkUrl.isNullOrBlank()) {
                         AsyncImage(
-                            model = track.artworkUrl,
+                            model = remember(track.artworkUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(track.artworkUrl)
+                                    .crossfade(260)
+                                    .build()
+                            },
                             contentDescription = track.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -104,14 +142,24 @@ fun MiniPlayerBar(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                    if (state.isPlaying) {
+                    AnimatedVisibility(
+                        visible = state.isPlaying,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(160))
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(Color.Black.copy(alpha = 0.42f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            PulsingEqBars(color = Color.White)
+                            ExpressiveEqBars(
+                                isPlaying = state.isPlaying,
+                                color = Color.White,
+                                barWidth = 3.dp,
+                                barSpacing = 2.5.dp,
+                                maxHeight = 16.dp
+                            )
                         }
                     }
                 }
@@ -119,14 +167,32 @@ fun MiniPlayerBar(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    AnimatedContent(
+                        targetState = track.title,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        label = "miniTitleCrossfade"
+                    ) { title ->
+                        Text(
+                            text = title,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = if (state.isPlaying) {
+                                Modifier
+                                    .horizontalFadeEdge(10.dp)
+                                    .basicMarquee(
+                                        iterations = Int.MAX_VALUE,
+                                        initialDelayMillis = 1200,
+                                        repeatDelayMillis = 2200,
+                                        velocity = 36.dp
+                                    )
+                            } else {
+                                Modifier
+                            }
+                        )
+                    }
                     Text(
                         text = track.artist,
                         fontSize = 12.sp,
@@ -136,13 +202,25 @@ fun MiniPlayerBar(
                     )
                 }
 
-                IconButton(onClick = onOpenQueue) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(PixelShapes.MediumCard)
+                        .bouncyPress(
+                            scale = 0.90f,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            onClick = onOpenQueue
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
-                        imageVector = Icons.Rounded.QueueMusic,
+                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                         contentDescription = "Queue",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+
+                Spacer(modifier = Modifier.width(4.dp))
 
                 MorphingPlayPauseButton(
                     isPlaying = state.isPlaying,
@@ -153,46 +231,32 @@ fun MiniPlayerBar(
                 )
             }
 
-            LinearProgressIndicator(
-                progress = { progress },
+            // Draw-phase linear progress indicator (zero recompositions during playback interpolation)
+            Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surface
-            )
+                    .height(3.dp)
+            ) {
+                val cy = size.height / 2f
+                val w = size.width
+                val p = smoothProgress.value.coerceIn(0f, 1f)
+                drawLine(
+                    color = trackBgColor,
+                    start = Offset(0f, cy),
+                    end = Offset(w, cy),
+                    strokeWidth = size.height,
+                    cap = StrokeCap.Butt
+                )
+                if (p > 0f) {
+                    drawLine(
+                        color = primaryColor,
+                        start = Offset(0f, cy),
+                        end = Offset(w * p, cy),
+                        strokeWidth = size.height,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
         }
-    }
-}
-
-@Composable
-private fun PulsingEqBars(color: Color) {
-    val transition = rememberInfiniteTransition(label = "miniEq")
-    val h1 by transition.animateFloat(
-        initialValue = 6f,
-        targetValue = 18f,
-        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq1"
-    )
-    val h2 by transition.animateFloat(
-        initialValue = 18f,
-        targetValue = 7f,
-        animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq2"
-    )
-    val h3 by transition.animateFloat(
-        initialValue = 9f,
-        targetValue = 16f,
-        animationSpec = infiniteRepeatable(tween(370, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq3"
-    )
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        verticalAlignment = Alignment.Bottom,
-        modifier = Modifier.height(18.dp)
-    ) {
-        Box(modifier = Modifier.width(3.dp).height(h1.dp).clip(RoundedCornerShape(2.dp)).background(color))
-        Box(modifier = Modifier.width(3.dp).height(h2.dp).clip(RoundedCornerShape(2.dp)).background(color))
-        Box(modifier = Modifier.width(3.dp).height(h3.dp).clip(RoundedCornerShape(2.dp)).background(color))
     }
 }

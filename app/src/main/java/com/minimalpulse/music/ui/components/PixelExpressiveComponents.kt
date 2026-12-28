@@ -1,190 +1,458 @@
 package com.minimalpulse.music.ui.components
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.minimalpulse.music.ui.theme.LocalIsDarkTheme
-import com.minimalpulse.music.ui.theme.PixelPalette
-import com.minimalpulse.music.ui.theme.ThemeMode
+import androidx.compose.ui.util.lerp
 import kotlin.math.PI
 import kotlin.math.sin
 
 /**
+ * Reusable spring press-scale helper read strictly inside [graphicsLayer] for 0-recomposition
+ * 120Hz tactile feedback.
+ */
+@Composable
+fun rememberBouncyScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.92f
+): State<Float> {
+    val pressed by interactionSource.collectIsPressedAsState()
+    return animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.55f,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "bouncyPressScale"
+    )
+}
+
+/**
+ * Clickable modifier with draw-phase spring scale bounce and optional subtle haptic feedback.
+ */
+fun Modifier.bouncyPress(
+    scale: Float = 0.92f,
+    enabled: Boolean = true,
+    haptic: HapticFeedbackType? = null,
+    role: Role? = null,
+    showRipple: Boolean = true,
+    onClick: () -> Unit
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val scaleState = rememberBouncyScale(interactionSource, pressedScale = scale)
+    val haptics = LocalHapticFeedback.current
+    val indication = if (showRipple) LocalIndication.current else null
+
+    this
+        .graphicsLayer {
+            val s = scaleState.value
+            scaleX = s
+            scaleY = s
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = indication,
+            enabled = enabled,
+            role = role,
+            onClick = {
+                if (haptic != null) {
+                    haptics.performHapticFeedback(haptic)
+                }
+                onClick()
+            }
+        )
+}
+
+/**
+ * Soft horizontal edge alpha fade mask for marquee / scrolling labels.
+ */
+fun Modifier.horizontalFadeEdge(edgeWidth: Dp = 14.dp): Modifier =
+    this
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+            val edgePx = edgeWidth.toPx().coerceAtMost(size.width / 2f)
+            if (edgePx > 0f && size.width > 0f) {
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        (edgePx / size.width).coerceIn(0f, 0.5f) to Color.Black,
+                        (1f - edgePx / size.width).coerceIn(0.5f, 1f) to Color.Black,
+                        1f to Color.Transparent
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+        }
+
+/**
+ * Draw-phase-only animated 3-bar equalizer (zero layout passes per frame).
+ * Smoothly settles down to minimal resting dots when paused.
+ */
+@Composable
+fun ExpressiveEqBars(
+    isPlaying: Boolean,
+    color: Color,
+    barWidth: Dp = 3.dp,
+    barSpacing: Dp = 2.5.dp,
+    maxHeight: Dp = 18.dp,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "eqBars")
+    val p1 = transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
+        label = "eq1"
+    )
+    val p2 = transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.30f,
+        animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse),
+        label = "eq2"
+    )
+    val p3 = transition.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0.90f,
+        animationSpec = infiniteRepeatable(tween(370, easing = LinearEasing), RepeatMode.Reverse),
+        label = "eq3"
+    )
+    val activeFactor = animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "eqActive"
+    )
+
+    val totalWidth = barWidth * 3 + barSpacing * 2
+    Canvas(
+        modifier = modifier
+            .width(totalWidth)
+            .height(maxHeight)
+    ) {
+        val w = barWidth.toPx()
+        val gap = barSpacing.toPx()
+        val maxH = size.height
+        val minH = w
+        val active = activeFactor.value
+        val radius = CornerRadius(w / 2f, w / 2f)
+
+        val fracs = floatArrayOf(p1.value, p2.value, p3.value)
+        for (i in 0..2) {
+            val h = lerp(minH, maxH * fracs[i], active)
+            val x = i * (w + gap)
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x, maxH - h),
+                size = Size(w, h),
+                cornerRadius = radius
+            )
+        }
+    }
+}
+
+/**
  * Signature Google Pixel / Material 3 Expressive wavy seekbar.
- * Smooth animated sine wave when playing; flattens cleanly when paused.
+ * - Unconditional infinite transition + draw-phase-only reads (0 recompositions per frame).
+ * - Smoothly flattens wave when paused via animated amplitude.
+ * - Local drag fraction + throttled seek commits + thumb morph + optional floating time pill.
  */
 @Composable
 fun WavySeekbar(
     progress: Float,
     isPlaying: Boolean,
     onSeek: (Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    progressProvider: (() -> Float)? = null,
+    onScrubbingChange: ((isScrubbing: Boolean, fraction: Float) -> Unit)? = null,
+    tooltipFormatter: ((Float) -> String)? = null
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val clamped = progress.coerceIn(0f, 1f)
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
 
-    val phase: Float = if (isPlaying) {
-        val transition = rememberInfiniteTransition(label = "wavePhase")
-        val value by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1250, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "phaseVal"
-        )
-        value
-    } else {
-        0f
-    }
+    // Unconditional phase transition so pause/resume smoothly flattens wave instead of snapping
+    val transition = rememberInfiniteTransition(label = "wavePhase")
+    val phaseState = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "phaseVal"
+    )
+    val amplitudeState = animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "waveAmp"
+    )
 
-    Canvas(
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
+    var lastSeekEmitMs by remember { mutableLongStateOf(0L) }
+    var barWidthPx by remember { mutableIntStateOf(0) }
+
+    val thumbMorphState = animateFloatAsState(
+        targetValue = if (isDragging) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        label = "thumbMorph"
+    )
+    val wavePath = remember { Path() }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(28.dp)
-            .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    if (size.width > 0) {
-                        onSeek((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
-                    }
-                }
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures { change, _ ->
-                    change.consume()
-                    if (size.width > 0) {
-                        onSeek((change.position.x / size.width.toFloat()).coerceIn(0f, 1f))
-                    }
-                }
-            }
+            .onSizeChanged { barWidthPx = it.width }
     ) {
-        val w = size.width
-        val cy = size.height / 2f
-        val playedX = w * clamped
-        val strokePx = 3.5.dp.toPx()
-
-        // Inactive straight track
-        drawLine(
-            color = trackColor,
-            start = Offset(playedX, cy),
-            end = Offset(w, cy),
-            strokeWidth = strokePx,
-            cap = StrokeCap.Round
-        )
-
-        // Active wavy (when playing) or straight (when paused) track
-        if (playedX > 2f) {
-            if (isPlaying) {
-                val amp = 3.5.dp.toPx()
-                val wavelength = 24.dp.toPx()
-                val path = Path()
-                val step = 2.dp.toPx()
-                var x = 0f
-                var first = true
-                while (x <= playedX) {
-                    val y = cy + sin((x / wavelength) * (2f * PI) - phase).toFloat() * amp
-                    if (first) {
-                        path.moveTo(x, y)
-                        first = false
-                    } else {
-                        path.lineTo(x, y)
+        if (tooltipFormatter != null) {
+            AnimatedVisibility(
+                visible = isDragging,
+                enter = fadeIn(tween(110)) + scaleIn(
+                    initialScale = 0.8f,
+                    animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium)
+                ),
+                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.85f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(y = (-28).dp)
+                    .graphicsLayer {
+                        val frac = dragFraction.coerceIn(0f, 1f)
+                        val maxX = (barWidthPx - size.width).coerceAtLeast(0f)
+                        val targetX = (frac * barWidthPx - size.width / 2f).coerceIn(0f, maxX)
+                        translationX = targetX
                     }
-                    x += step
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(activeColor)
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tooltipFormatter(dragFraction),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                            fontSize = 11.sp
+                        ),
+                        color = onPrimaryColor,
+                        maxLines = 1
+                    )
                 }
-                drawPath(
-                    path = path,
-                    color = activeColor,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                )
-            } else {
-                drawLine(
-                    color = activeColor,
-                    start = Offset(0f, cy),
-                    end = Offset(playedX, cy),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round
-                )
             }
         }
 
-        // Expressive vertical thumb pill
-        val thumbW = 4.5.dp.toPx()
-        val thumbH = 18.dp.toPx()
-        drawRoundRect(
-            color = activeColor,
-            topLeft = Offset((playedX - thumbW / 2f).coerceIn(0f, w - thumbW), cy - thumbH / 2f),
-            size = Size(thumbW, thumbH),
-            cornerRadius = CornerRadius(thumbW / 2f, thumbW / 2f)
-        )
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        if (size.width > 0) {
+                            val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSeek(frac)
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            val frac = if (size.width > 0) {
+                                (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            dragFraction = frac
+                            lastSeekEmitMs = SystemClock.uptimeMillis()
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onScrubbingChange?.invoke(true, frac)
+                        },
+                        onDragEnd = {
+                            val finalFrac = dragFraction
+                            isDragging = false
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onScrubbingChange?.invoke(false, finalFrac)
+                            onSeek(finalFrac)
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            onScrubbingChange?.invoke(false, dragFraction)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            if (size.width > 0) {
+                                val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                dragFraction = frac
+                                onScrubbingChange?.invoke(true, frac)
+                                val now = SystemClock.uptimeMillis()
+                                if (now - lastSeekEmitMs >= 120L) {
+                                    lastSeekEmitMs = now
+                                    onSeek(frac)
+                                }
+                            }
+                        }
+                    )
+                }
+        ) {
+            val w = size.width
+            val cy = size.height / 2f
+            val liveFrac = if (isDragging) {
+                dragFraction
+            } else {
+                (progressProvider?.invoke() ?: progress).coerceIn(0f, 1f)
+            }
+            val playedX = w * liveFrac
+            val strokePx = 3.5.dp.toPx()
+            val phase = phaseState.value
+            val ampFactor = amplitudeState.value
+            val thumbT = thumbMorphState.value
+
+            // Inactive straight track
+            drawLine(
+                color = trackColor,
+                start = Offset(playedX, cy),
+                end = Offset(w, cy),
+                strokeWidth = strokePx,
+                cap = StrokeCap.Round
+            )
+
+            // Active wavy (when playing) or smoothly flattened straight track
+            if (playedX > 2f) {
+                val amp = 3.5.dp.toPx() * ampFactor * (1f - thumbT * 0.45f)
+                if (amp > 0.25f) {
+                    val wavelength = 24.dp.toPx()
+                    wavePath.rewind()
+                    val step = 2.dp.toPx()
+                    var x = 0f
+                    var first = true
+                    while (x <= playedX) {
+                        val y = cy + sin((x / wavelength) * (2f * PI) - phase).toFloat() * amp
+                        if (first) {
+                            wavePath.moveTo(x, y)
+                            first = false
+                        } else {
+                            wavePath.lineTo(x, y)
+                        }
+                        x += step
+                    }
+                    drawPath(
+                        path = wavePath,
+                        color = activeColor,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                } else {
+                    drawLine(
+                        color = activeColor,
+                        start = Offset(0f, cy),
+                        end = Offset(playedX, cy),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+
+            // Expressive vertical thumb pill + touch halo morphing strictly in DrawScope
+            val thumbW = with(density) { lerp(4.5f, 6f, thumbT).dp.toPx() }
+            val thumbH = with(density) { lerp(18f, 26f, thumbT).dp.toPx() }
+            val thumbCenterX = playedX.coerceIn(thumbW / 2f, (w - thumbW / 2f).coerceAtLeast(thumbW / 2f))
+
+            if (thumbT > 0.01f) {
+                drawCircle(
+                    color = activeColor.copy(alpha = 0.18f * thumbT),
+                    radius = with(density) { lerp(8f, 15f, thumbT).dp.toPx() },
+                    center = Offset(thumbCenterX, cy)
+                )
+            }
+
+            drawRoundRect(
+                color = activeColor,
+                topLeft = Offset(thumbCenterX - thumbW / 2f, cy - thumbH / 2f),
+                size = Size(thumbW, thumbH),
+                cornerRadius = CornerRadius(thumbW / 2f, thumbW / 2f)
+            )
+        }
     }
 }
 
 /**
  * Morphing M3 Expressive Play/Pause button:
  * Rounded squircle when playing -> full circle when paused.
+ * Pure draw-phase corner morph + spring press bounce (zero shape allocations per frame).
  */
 @Composable
 fun MorphingPlayPauseButton(
@@ -196,21 +464,42 @@ fun MorphingPlayPauseButton(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
-    val corner by animateDpAsState(
-        targetValue = if (isPlaying) playingCorner else size / 2f,
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScaleState = rememberBouncyScale(interactionSource, pressedScale = 0.92f)
+    val morphState = animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
         animationSpec = spring(
             dampingRatio = 0.65f,
             stiffness = Spring.StiffnessMediumLow
         ),
-        label = "morphCorner"
+        label = "morphCornerFraction"
     )
 
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(corner))
-            .background(MaterialTheme.colorScheme.primary)
-            .clickable {
+            .graphicsLayer {
+                val s = pressScaleState.value
+                scaleX = s
+                scaleY = s
+            }
+            .drawBehind {
+                val fullRadius = this.size.minDimension / 2f
+                val targetCorner = playingCorner.toPx()
+                val r = lerp(fullRadius, targetCorner, morphState.value)
+                drawRoundRect(
+                    color = primaryColor,
+                    cornerRadius = CornerRadius(r, r)
+                )
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button
+            ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
@@ -218,199 +507,25 @@ fun MorphingPlayPauseButton(
     ) {
         AnimatedContent(
             targetState = isPlaying,
-            transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(120)) },
+            transitionSpec = {
+                (fadeIn(tween(120)) + scaleIn(
+                    initialScale = 0.7f,
+                    animationSpec = spring(
+                        dampingRatio = 0.6f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )) togetherWith (fadeOut(tween(90)) + scaleOut(targetScale = 0.7f))
+            },
             label = "morphIcon"
         ) { playing ->
             Icon(
                 imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = if (playing) "Pause" else "Play",
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = onPrimaryColor,
                 modifier = Modifier
                     .size(iconSize)
                     .offset(x = if (playing) 0.dp else 1.5.dp)
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PixelSettingsBottomSheet(
-    themeMode: ThemeMode,
-    palette: PixelPalette,
-    oledPureBlack: Boolean,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    onPaletteChange: (PixelPalette) -> Unit,
-    onOledChange: (Boolean) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val isDark = LocalIsDarkTheme.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Pixel Player • Material 3 Expressive",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            // 3-Way Theme Mode: System / Light / Dark
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "App Theme",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    ThemeMode.entries.forEach { mode ->
-                        val selected = mode == themeMode
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary
-                                    else Color.Transparent
-                                )
-                                .clickable { onThemeModeChange(mode) }
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = mode.label,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 5 Material You Palettes
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Color Palette",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PixelPalette.entries.forEach { p ->
-                        val active = p == palette
-                        Box(
-                            modifier = Modifier
-                                .size(if (active) 42.dp else 36.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(p.swatchPrimary, p.swatchContainer)
-                                    )
-                                )
-                                .border(
-                                    width = if (active) 2.5.dp else 0.dp,
-                                    color = if (active) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                    shape = CircleShape
-                                )
-                                .clickable { onPaletteChange(p) }
-                        )
-                    }
-                }
-            }
-
-            // OLED Pure Black (Dark mode only)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "OLED Pure Black",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = if (isDark) "True #000000 background" else "Switch to Dark Mode to enable",
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.size(8.dp))
-                Switch(
-                    checked = isDark && oledPureBlack,
-                    enabled = isDark,
-                    onCheckedChange = onOledChange,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary
-                    )
-                )
-            }
         }
     }
 }

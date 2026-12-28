@@ -1,10 +1,8 @@
 package com.minimalpulse.music.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,9 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -56,6 +54,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -64,8 +63,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.minimalpulse.music.domain.model.QueueItem
 import com.minimalpulse.music.domain.model.Track
+import com.minimalpulse.music.ui.theme.PixelShapes
 import kotlin.math.abs
 
 private data class IndexedQueueEntry(
@@ -84,6 +86,7 @@ private data class IndexedQueueEntry(
 fun QueueBottomSheet(
     queue: List<QueueItem>,
     currentIndex: Int,
+    isPlaying: Boolean = true,
     onDismiss: () -> Unit,
     onSelectIndex: (Int) -> Unit,
     onMoveItem: (Int, Int) -> Unit,
@@ -93,6 +96,7 @@ fun QueueBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     val fallbackRowHeightPx = with(LocalDensity.current) { 74.dp.toPx() }
     var measuredRowHeightPx by remember { mutableFloatStateOf(fallbackRowHeightPx) }
 
@@ -137,7 +141,14 @@ fun QueueBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = PixelShapes.Sheet,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
+            )
+        }
     ) {
         Column(
             modifier = Modifier
@@ -159,12 +170,13 @@ fun QueueBottomSheet(
                         text = "Queue",
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "${localEntries.size} songs up next",
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                     )
                 }
 
@@ -173,7 +185,11 @@ fun QueueBottomSheet(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable(onClick = onClearQueue)
+                            .bouncyPress(
+                                scale = 0.92f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = onClearQueue
+                            )
                             .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Text(
@@ -202,7 +218,7 @@ fun QueueBottomSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(PixelShapes.Card)
                         .background(MaterialTheme.colorScheme.primaryContainer)
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -210,14 +226,19 @@ fun QueueBottomSheet(
                     Box(
                         modifier = Modifier
                             .size(54.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(PixelShapes.CardArt)
                             .background(MaterialTheme.colorScheme.surface),
                         contentAlignment = Alignment.Center
                     ) {
                         val art = currentEntry.track.artworkUrl
                         if (!art.isNullOrBlank()) {
                             AsyncImage(
-                                model = art,
+                                model = remember(art) {
+                                    ImageRequest.Builder(context)
+                                        .data(art)
+                                        .crossfade(220)
+                                        .build()
+                                },
                                 contentDescription = currentEntry.track.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
@@ -235,7 +256,13 @@ fun QueueBottomSheet(
                                 .background(Color.Black.copy(alpha = 0.36f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            QueuePlayingBars(color = Color.White)
+                            ExpressiveEqBars(
+                                isPlaying = isPlaying,
+                                color = Color.White,
+                                barWidth = 3.dp,
+                                barSpacing = 2.5.dp,
+                                maxHeight = 16.dp
+                            )
                         }
                     }
 
@@ -291,7 +318,7 @@ fun QueueBottomSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(PixelShapes.MediumCard)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .padding(vertical = 28.dp),
                     contentAlignment = Alignment.Center
@@ -328,7 +355,7 @@ fun QueueBottomSheet(
                     state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(PixelShapes.Card)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .padding(vertical = 4.dp)
                 ) {
@@ -338,6 +365,11 @@ fun QueueBottomSheet(
                     ) { _, entry ->
                         val track = entry.item.track
                         val isDragging = draggingQueueId == entry.item.queueId
+                        val liftScaleState = animateFloatAsState(
+                            targetValue = if (isDragging) 1.03f else 1f,
+                            animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                            label = "queueDragScale"
+                        )
 
                         Row(
                             modifier = Modifier
@@ -348,17 +380,25 @@ fun QueueBottomSheet(
                                     }
                                 }
                                 .zIndex(if (isDragging) 2f else 0f)
-                                .then(if (isDragging) Modifier else Modifier.animateItem())
+                                .then(
+                                    if (isDragging) Modifier
+                                    else Modifier.animateItem(
+                                        fadeInSpec = tween(180),
+                                        placementSpec = spring(0.82f, Spring.StiffnessMediumLow),
+                                        fadeOutSpec = tween(120)
+                                    )
+                                )
                                 .graphicsLayer {
                                     translationY = if (isDragging) dragOffsetY else 0f
-                                    scaleX = if (isDragging) 1.025f else 1f
-                                    scaleY = if (isDragging) 1.025f else 1f
+                                    val s = liftScaleState.value
+                                    scaleX = s
+                                    scaleY = s
                                 }
                                 .then(
                                     if (isDragging) {
                                         Modifier
-                                            .shadow(10.dp, RoundedCornerShape(18.dp))
-                                            .clip(RoundedCornerShape(18.dp))
+                                            .shadow(10.dp, PixelShapes.DragRow)
+                                            .clip(PixelShapes.DragRow)
                                             .background(MaterialTheme.colorScheme.surfaceVariant)
                                     } else {
                                         Modifier
@@ -368,7 +408,6 @@ fun QueueBottomSheet(
                                 .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Dedicated Drag Handle (120Hz local reorder, single ExoPlayer commit on drop)
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
@@ -437,14 +476,19 @@ fun QueueBottomSheet(
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
-                                    .clip(RoundedCornerShape(13.dp))
+                                    .clip(PixelShapes.RowArt)
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                                 contentAlignment = Alignment.Center
                             ) {
                                 val art = track.artworkUrl
                                 if (!art.isNullOrBlank()) {
                                     AsyncImage(
-                                        model = art,
+                                        model = remember(art) {
+                                            ImageRequest.Builder(context)
+                                                .data(art)
+                                                .crossfade(200)
+                                                .build()
+                                        },
                                         contentDescription = track.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
@@ -502,9 +546,16 @@ fun QueueBottomSheet(
                                 }
                             }
 
-                            IconButton(
-                                onClick = { onRemoveIndex(entry.originalIndex) },
-                                modifier = Modifier.size(34.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .bouncyPress(
+                                        scale = 0.88f,
+                                        haptic = HapticFeedbackType.TextHandleMove,
+                                        onClick = { onRemoveIndex(entry.originalIndex) }
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
@@ -518,38 +569,6 @@ fun QueueBottomSheet(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun QueuePlayingBars(color: Color) {
-    val transition = rememberInfiniteTransition(label = "queueEq")
-    val h1 by transition.animateFloat(
-        initialValue = 5f,
-        targetValue = 16f,
-        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
-        label = "q1"
-    )
-    val h2 by transition.animateFloat(
-        initialValue = 16f,
-        targetValue = 6f,
-        animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse),
-        label = "q2"
-    )
-    val h3 by transition.animateFloat(
-        initialValue = 8f,
-        targetValue = 15f,
-        animationSpec = infiniteRepeatable(tween(370, easing = LinearEasing), RepeatMode.Reverse),
-        label = "q3"
-    )
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        verticalAlignment = Alignment.Bottom,
-        modifier = Modifier.height(16.dp)
-    ) {
-        Box(modifier = Modifier.width(3.dp).height(h1.dp).clip(RoundedCornerShape(2.dp)).background(color))
-        Box(modifier = Modifier.width(3.dp).height(h2.dp).clip(RoundedCornerShape(2.dp)).background(color))
-        Box(modifier = Modifier.width(3.dp).height(h3.dp).clip(RoundedCornerShape(2.dp)).background(color))
     }
 }
 

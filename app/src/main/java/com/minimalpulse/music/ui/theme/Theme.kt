@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 val LocalIsDarkTheme = staticCompositionLocalOf { true }
-private val ExpressiveEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+val ExpressiveEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 val GeistFontFamily = FontFamily(
     Font(R.font.geist_regular, FontWeight.Normal),
@@ -83,32 +83,42 @@ private val PixelTypography = Typography(
 )
 
 @Composable
-private fun animateSchemeColor(target: Color, label: String): Color {
+private fun animateSchemeColor(target: Color, durationMillis: Int, label: String): Color {
     val color by animateColorAsState(
         targetValue = target,
-        animationSpec = tween(durationMillis = 420, easing = ExpressiveEase),
+        animationSpec = tween(durationMillis = durationMillis, easing = ExpressiveEase),
         label = label
     )
     return color
 }
 
 @Composable
-private fun animateColorScheme(target: ColorScheme): ColorScheme {
+private fun animateColorScheme(target: ColorScheme, durationMillis: Int): ColorScheme {
     return target.copy(
-        primary = animateSchemeColor(target.primary, "primary"),
-        onPrimary = animateSchemeColor(target.onPrimary, "onPrimary"),
-        primaryContainer = animateSchemeColor(target.primaryContainer, "primaryContainer"),
-        onPrimaryContainer = animateSchemeColor(target.onPrimaryContainer, "onPrimaryContainer"),
-        secondaryContainer = animateSchemeColor(target.secondaryContainer, "secondaryContainer"),
-        onSecondaryContainer = animateSchemeColor(target.onSecondaryContainer, "onSecondaryContainer"),
-        background = animateSchemeColor(target.background, "background"),
-        onBackground = animateSchemeColor(target.onBackground, "onBackground"),
-        surface = animateSchemeColor(target.surface, "surface"),
-        onSurface = animateSchemeColor(target.onSurface, "onSurface"),
-        surfaceVariant = animateSchemeColor(target.surfaceVariant, "surfaceVariant"),
-        onSurfaceVariant = animateSchemeColor(target.onSurfaceVariant, "onSurfaceVariant"),
-        outline = animateSchemeColor(target.outline, "outline"),
-        error = animateSchemeColor(target.error, "error")
+        primary = animateSchemeColor(target.primary, durationMillis, "primary"),
+        onPrimary = animateSchemeColor(target.onPrimary, durationMillis, "onPrimary"),
+        primaryContainer = animateSchemeColor(target.primaryContainer, durationMillis, "primaryContainer"),
+        onPrimaryContainer = animateSchemeColor(target.onPrimaryContainer, durationMillis, "onPrimaryContainer"),
+        secondaryContainer = animateSchemeColor(target.secondaryContainer, durationMillis, "secondaryContainer"),
+        onSecondaryContainer = animateSchemeColor(target.onSecondaryContainer, durationMillis, "onSecondaryContainer"),
+        tertiary = animateSchemeColor(target.tertiary, durationMillis, "tertiary"),
+        onTertiary = animateSchemeColor(target.onTertiary, durationMillis, "onTertiary"),
+        tertiaryContainer = animateSchemeColor(target.tertiaryContainer, durationMillis, "tertiaryContainer"),
+        onTertiaryContainer = animateSchemeColor(target.onTertiaryContainer, durationMillis, "onTertiaryContainer"),
+        background = animateSchemeColor(target.background, durationMillis, "background"),
+        onBackground = animateSchemeColor(target.onBackground, durationMillis, "onBackground"),
+        surface = animateSchemeColor(target.surface, durationMillis, "surface"),
+        onSurface = animateSchemeColor(target.onSurface, durationMillis, "onSurface"),
+        surfaceVariant = animateSchemeColor(target.surfaceVariant, durationMillis, "surfaceVariant"),
+        onSurfaceVariant = animateSchemeColor(target.onSurfaceVariant, durationMillis, "onSurfaceVariant"),
+        surfaceContainerLowest = animateSchemeColor(target.surfaceContainerLowest, durationMillis, "surfaceContainerLowest"),
+        surfaceContainerLow = animateSchemeColor(target.surfaceContainerLow, durationMillis, "surfaceContainerLow"),
+        surfaceContainer = animateSchemeColor(target.surfaceContainer, durationMillis, "surfaceContainer"),
+        surfaceContainerHigh = animateSchemeColor(target.surfaceContainerHigh, durationMillis, "surfaceContainerHigh"),
+        surfaceContainerHighest = animateSchemeColor(target.surfaceContainerHighest, durationMillis, "surfaceContainerHighest"),
+        outline = animateSchemeColor(target.outline, durationMillis, "outline"),
+        outlineVariant = animateSchemeColor(target.outlineVariant, durationMillis, "outlineVariant"),
+        error = animateSchemeColor(target.error, durationMillis, "error")
     )
 }
 
@@ -117,6 +127,7 @@ fun MinimalPulseTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     palette: PixelPalette = PixelPalette.SAGE,
     oledPureBlack: Boolean = false,
+    colorTransitionMs: Int = 320,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -131,7 +142,7 @@ fun MinimalPulseTheme(
         isDark = isDark,
         oledPureBlack = oledPureBlack && isDark
     )
-    val smoothScheme = animateColorScheme(targetScheme)
+    val smoothScheme = animateColorScheme(targetScheme, colorTransitionMs)
 
     // Ensure status bar & navigation bar icons flip to crisp DARK ink in Light Mode
     val view = LocalView.current
