@@ -23,3 +23,19 @@
 -keep class org.mozilla.javascript.** { *; }
 -keep class org.mozilla.classfile.ClassFileWriter
 -dontwarn org.mozilla.javascript.tools.**
+
+# Keep domain models & serializers
+-keep class com.minimalpulse.music.domain.model.** { *; }
+-keep class com.minimalpulse.music.data.local.** { *; }
+-keep class com.minimalpulse.music.data.remote.dto.** { *; }
+
+# Keep Retrofit & OkHttp annotations/signatures
+-keepattributes Signature, Exceptions
+-dontwarn retrofit2.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**
+
+# Keep NewPipeExtractor runtime classes
+-keep class org.schabi.newpipe.extractor.** { *; }
+-dontwarn org.schabi.newpipe.extractor.**

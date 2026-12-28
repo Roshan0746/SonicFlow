@@ -1,6 +1,18 @@
 package com.minimalpulse.music.ui.components
 
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -92,8 +104,8 @@ fun rememberBouncyScale(
     return animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(
-            dampingRatio = 0.55f,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMediumHigh
         ),
         label = "bouncyPressScale"
     )
@@ -509,6 +521,147 @@ fun MorphingPlayPauseButton(
                     .size(iconSize)
                     .offset(x = if (playing) 0.dp else 1.5.dp)
             )
+        }
+    }
+}
+
+
+/**
+ * Butter-smooth same-window GPU bottom sheet.
+ * Avoids Android Dialog Window allocation & SurfaceFlinger layer hitches from stock ModalBottomSheet.
+ * All slide/scrim/drag animations run strictly in graphicsLayer with VelocityTracker fling handoff.
+ */
+@Composable
+fun InWindowBottomSheet(
+    onDismiss: () -> Unit,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    scrimAlpha: Float = 0.48f,
+    content: @Composable ColumnScope.(requestDismiss: () -> Unit) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val progress = remember { Animatable(1f) } // 1f = hidden below, 0f = fully open
+    var sheetHeightPx by remember { mutableFloatStateOf(1600f) }
+    var isDismissing by remember { mutableStateOf(false) }
+
+    fun animateDismiss() {
+        if (isDismissing) return
+        isDismissing = true
+        scope.launch {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 200)
+            )
+            onDismiss()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        progress.animateTo(
+            targetValue = 0f,
+            animationSpec = spring(
+                dampingRatio = 0.86f,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+    }
+
+    BackHandler(enabled = !isDismissing) {
+        animateDismiss()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Scrim overlay (GPU alpha only)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = (1f - progress.value).coerceIn(0f, 1f) * scrimAlpha
+                }
+                .background(Color.Black)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { animateDismiss() }
+                )
+        )
+
+        // Sheet container sliding strictly in graphicsLayer
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .onSizeChanged { if (it.height > 0) sheetHeightPx = it.height.toFloat() }
+                .graphicsLayer {
+                    translationY = progress.value * sheetHeightPx
+                }
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(containerColor)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            // Drag handle zone with 1:1 VelocityTracker swipe-down dismiss
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        val velocityTracker = VelocityTracker()
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                velocityTracker.resetTracking()
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                if (!isDismissing && sheetHeightPx > 0f) {
+                                    val next = (progress.value + (dragAmount / sheetHeightPx)).coerceIn(0f, 1f)
+                                    scope.launch { progress.snapTo(next) }
+                                }
+                            },
+                            onDragEnd = {
+                                val velocityY = velocityTracker.calculateVelocity().y
+                                if (progress.value > 0.28f || velocityY > 1200f) {
+                                    animateDismiss()
+                                } else {
+                                    scope.launch {
+                                        progress.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.86f,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                scope.launch {
+                                    progress.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.86f,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    )
+                                }
+                            }
+                        )
+                    }
+                    .padding(top = 12.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.34f))
+                )
+            }
+
+            content { animateDismiss() }
         }
     }
 }

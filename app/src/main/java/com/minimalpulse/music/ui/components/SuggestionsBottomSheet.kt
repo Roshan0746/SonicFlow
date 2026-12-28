@@ -31,13 +31,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,36 +66,32 @@ fun SuggestionsBottomSheet(
     onPlayTrack: (Track) -> Unit,
     onMoreClick: (Track) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val viewState = when {
         isLoading && suggestions.isEmpty() -> SuggestionsViewState.LOADING
         suggestions.isEmpty() -> SuggestionsViewState.EMPTY
         else -> SuggestionsViewState.RESULTS
     }
 
-    val spinTransition = rememberInfiniteTransition(label = "refreshSpin")
-    val spinAngleState = spinTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "refreshAngle"
-    )
+    val spinAngleState: Float = if (isLoading) {
+        val spinTransition = rememberInfiniteTransition(label = "refreshSpin")
+        val angle by spinTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "refreshAngle"
+        )
+        angle
+    } else {
+        0f
+    }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = PixelShapes.Sheet,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
-            )
-        }
-    ) {
+    InWindowBottomSheet(
+        onDismiss = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) { _ ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -162,7 +155,7 @@ fun SuggestionsBottomSheet(
                         contentDescription = "Refresh suggestions",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.graphicsLayer {
-                            rotationZ = if (isLoading) spinAngleState.value else 0f
+                            rotationZ = if (isLoading) spinAngleState else 0f
                         }
                     )
                 }

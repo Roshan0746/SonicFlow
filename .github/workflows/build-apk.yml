@@ -1,4 +1,4 @@
-name: Build Pixel Player Debug APK
+name: Build Pixel Player Release APK
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Restore Persistent Debug Keystore
+      - name: Restore Persistent Signing Keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
@@ -35,25 +35,25 @@ jobs:
           fi
           mkdir -p ~/.android
           echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
-          echo "Restored persistent debug.keystore"
+          echo "Restored persistent keystore for seamless in-place OTA updates"
           keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "Alias name:|SHA256:" || true
 
-      - name: Build Debug APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+      - name: Build Release APK (R8 Optimized)
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Print APK Signature SHA-256
         run: |
-          keytool -printcert -jarfile app/build/outputs/apk/debug/app-debug.apk | grep -E "Owner:|SHA256:" || true
+          keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | grep -E "Owner:|SHA256:" || true
 
-      - name: Upload Debug APK
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: pixel-player-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: pixel-player-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           retention-days: 14
 
-      - name: Prepare Release APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk PixelPlayer-latest.apk
+      - name: Prepare Release APK for OTA
+        run: cp app/build/outputs/apk/release/app-release.apk PixelPlayer-latest.apk
 
       - name: Publish GitHub Release for OTA
         uses: softprops/action-gh-release@v2
