@@ -212,35 +212,69 @@ class MainViewModel @Inject constructor(
         _failedDownloads.value = emptyList()
     }
 
+    private fun buildOfflineSuggestions(seed: Track, previousIds: Set<String>): List<Track> {
+        val pool = (downloadedTracks.value + localTracks.value)
+            .distinctBy { it.id }
+            .filter { it.id != seed.id }
+        if (pool.isEmpty()) return emptyList()
+        val freshPool = if (previousIds.isNotEmpty()) {
+            val f = pool.filter { it.id !in previousIds }
+            if (f.size >= 5) f else pool
+        } else pool
+        val ranked = freshPool.map { cand ->
+            cand to TasteProfileStore.scoreCandidate(appContext, cand, 0, seedTrack = seed)
+        }.sortedByDescending { it.second }.map { it.first }
+        return TasteProfileStore.applyDiversityGuard(ranked, maxPerArtist = 2, limit = 16)
+    }
+
     fun refreshSuggestions(seedTrack: Track? = null, excludeCurrentBatch: Boolean = false) {
         if (_suggestionsLoading.value) return
-        val seed = seedTrack ?: playerState.value.currentTrack ?: allTracks.value.firstOrNull()
+        val seed = seedTrack
+            ?: playerState.value.currentTrack
+            ?: downloadedTracks.value.firstOrNull()
+            ?: localTracks.value.firstOrNull()
+            ?: allTracks.value.firstOrNull()
         if (seed == null) return
         val previousIds = if (excludeCurrentBatch) _suggestions.value.map { it.id }.toSet() else emptySet()
         viewModelScope.launch {
             _suggestionsLoading.value = true
-            _suggestionsTitle.value = "Because you played ${seed.title}"
-            val seedVideoId = if (seed.id.startsWith("yt:")) {
-                seed.id.removePrefix("yt:")
-            } else {
-                val q = "${seed.title} ${seed.artist}".trim()
-                YouTubeInnerTubeClient.searchSongs(okHttpClient, q, limit = 3)
-                    .firstOrNull()?.id?.removePrefix("yt:")
+            val offlineOnly = PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)
+            if (offlineOnly) {
+                _suggestionsTitle.value = "Offline picks • ${seed.title}"
+                _suggestions.value = buildOfflineSuggestions(seed, previousIds)
+                _suggestionsLoading.value = false
+                return@launch
             }
-            if (seedVideoId != null) {
-                val rawRadio = YouTubeInnerTubeClient.fetchRadioUpNext(okHttpClient, seedVideoId, limit = 25)
-                    .filter { it.id != seed.id }
-                val freshRadio = if (previousIds.isNotEmpty()) {
-                    val filtered = rawRadio.filter { it.id !in previousIds }
-                    if (filtered.size >= 5) filtered else rawRadio
+
+            _suggestionsTitle.value = "Because you played ${seed.title}"
+            val onlineResult = runCatching {
+                val seedVideoId = if (seed.id.startsWith("yt:")) {
+                    seed.id.removePrefix("yt:")
                 } else {
-                    rawRadio
+                    val q = "${seed.title} ${seed.artist}".trim()
+                    YouTubeInnerTubeClient.searchSongs(okHttpClient, q, limit = 3)
+                        .firstOrNull()?.id?.removePrefix("yt:")
                 }
-                val ranked = freshRadio.mapIndexed { idx, cand ->
-                    val bonus = (25 - idx).coerceAtLeast(0)
-                    cand to TasteProfileStore.scoreCandidate(appContext, cand, bonus)
-                }.sortedByDescending { it.second }.map { it.first }
-                _suggestions.value = ranked
+                if (seedVideoId != null) {
+                    val rawRadio = YouTubeInnerTubeClient.fetchRadioUpNext(okHttpClient, seedVideoId, limit = 25)
+                        .filter { it.id != seed.id }
+                    val freshRadio = if (previousIds.isNotEmpty()) {
+                        val filtered = rawRadio.filter { it.id !in previousIds }
+                        if (filtered.size >= 5) filtered else rawRadio
+                    } else rawRadio
+                    val ranked = freshRadio.mapIndexed { idx, cand ->
+                        val bonus = (25 - idx).coerceAtLeast(0)
+                        cand to TasteProfileStore.scoreCandidate(appContext, cand, bonus, seedTrack = seed)
+                    }.sortedByDescending { it.second }.map { it.first }
+                    TasteProfileStore.applyDiversityGuard(ranked, maxPerArtist = 2, limit = 18)
+                } else emptyList()
+            }.getOrDefault(emptyList())
+
+            if (onlineResult.isNotEmpty()) {
+                _suggestions.value = onlineResult
+            } else {
+                _suggestionsTitle.value = "Offline picks • ${seed.title}"
+                _suggestions.value = buildOfflineSuggestions(seed, previousIds)
             }
             _suggestionsLoading.value = false
         }
@@ -670,7 +704,7 @@ class MainViewModel @Inject constructor(
             if (offlinePool.isEmpty()) return null
             return offlinePool
                 .map { candidate ->
-                    val score = TasteProfileStore.scoreCandidate(appContext, candidate, 0)
+                    val score = TasteProfileStore.scoreCandidate(appContext, candidate, 0, seedTrack = seedTrack)
                     candidate to score
                 }
                 .maxByOrNull { it.second }
@@ -692,7 +726,7 @@ class MainViewModel @Inject constructor(
         val best = radioCandidates
             .mapIndexed { idx, candidate ->
                 val orderBonus = (20 - idx).coerceAtLeast(0)
-                val totalScore = TasteProfileStore.scoreCandidate(appContext, candidate, orderBonus)
+                val totalScore = TasteProfileStore.scoreCandidate(appContext, candidate, orderBonus, seedTrack = seedTrack)
                 candidate to totalScore
             }
             .maxByOrNull { it.second }

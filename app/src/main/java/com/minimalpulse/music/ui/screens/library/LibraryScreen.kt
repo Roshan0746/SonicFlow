@@ -169,7 +169,7 @@ fun LibraryScreen(
     onReorderPlaylist: (String, List<String>) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onImportSpotifyClick: () -> Unit,
-    onPlayNext: (Track) -> Unit = {} = {}
+    onPlayNext: (Track) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
