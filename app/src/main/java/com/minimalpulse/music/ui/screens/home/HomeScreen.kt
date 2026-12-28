@@ -29,8 +29,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -72,6 +76,8 @@ fun HomeScreen(
     playHistory: List<PlayHistoryEntry>,
     suggestions: List<Track> = emptyList(),
     suggestionsTitle: String = "Made for you",
+    suggestionsLoading: Boolean = false,
+    onRefreshSuggestions: () -> Unit = {},
     playerState: PlayerUiState,
     offlineCount: Int,
     needsAudioPermission: Boolean,
@@ -230,7 +236,7 @@ fun HomeScreen(
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .align(Alignment.TopEnd)
+                                            .align(Alignment.TopStart)
                                             .padding(6.dp)
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(MaterialTheme.colorScheme.background.copy(alpha = 0.78f))
@@ -241,6 +247,27 @@ fun HomeScreen(
                                             fontSize = 8.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(6.dp)
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.56f))
+                                            .bouncyPress(
+                                                scale = 0.88f,
+                                                haptic = HapticFeedbackType.TextHandleMove,
+                                                onClick = { onMoreClick(sug) }
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MoreVert,
+                                            contentDescription = "More options",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
@@ -258,6 +285,64 @@ fun HomeScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        item(key = "sug_refresh_card") {
+                            Column(
+                                modifier = Modifier
+                                    .width(126.dp)
+                                    .clip(PixelShapes.CardArt)
+                                    .bouncyPress(
+                                        scale = 0.94f,
+                                        haptic = HapticFeedbackType.TextHandleMove,
+                                        onClick = { if (!suggestionsLoading) onRefreshSuggestions() }
+                                    ),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(126.dp)
+                                        .clip(PixelShapes.CardArt)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (suggestionsLoading) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(22.dp),
+                                                strokeWidth = 2.5.dp,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = "Refresh Made for you",
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = if (suggestionsLoading) "Refreshing…" else "Refresh",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "New songs",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                             }
                         }

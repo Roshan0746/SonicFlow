@@ -328,6 +328,8 @@ fun MinimalPulseAppRoot(
                             playHistory = playHistory,
                             suggestions = suggestions,
                             suggestionsTitle = suggestionsTitle,
+                            suggestionsLoading = suggestionsLoading,
+                            onRefreshSuggestions = { viewModel.refreshSuggestions(playerState.currentTrack, excludeCurrentBatch = true) },
                             playerState = playerState,
                             offlineCount = downloadedTracks.size,
                             needsAudioPermission = !hasAudioPermission,
