@@ -11,6 +11,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.minimalpulse.music.data.remote.YouTubeInnerTubeClient
 import com.minimalpulse.music.domain.model.PlayerUiState
 import com.minimalpulse.music.domain.model.QueueItem
 import com.minimalpulse.music.domain.model.RepeatMode
@@ -170,7 +171,9 @@ class QueueManager @Inject constructor(
                 if (reqId != playRequestSeq) return@launch
                 if (resolvedUrl.isNullOrBlank()) {
                     _state.update { it.copy(isBuffering = false) }
-                    Toast.makeText(context, "Unable to load YT Music stream", Toast.LENGTH_SHORT).show()
+                    val err = YouTubeInnerTubeClient.lastResolveError
+                    val msg = if (!err.isNullOrBlank()) "YT error: $err" else "Unable to load YT Music stream"
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     return@launch
                 }
                 // Keep canonical yt:// inside QueueItem/Track so auto-offline & persistence never store expiring URLs

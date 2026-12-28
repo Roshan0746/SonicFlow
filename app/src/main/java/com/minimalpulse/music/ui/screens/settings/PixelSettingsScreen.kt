@@ -503,44 +503,15 @@ fun PixelSettingsScreen(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Poweramp EQ / Audio Effects",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = if (externalEqEnabled) "Session broadcast active" else "Broadcast paused",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            SettingsSwitchRow(
+                title = "Poweramp EQ / Audio Effects",
+                subtitle = if (externalEqEnabled) "Session broadcast active" else "Broadcast paused",
+                checked = externalEqEnabled,
+                onCheckedChange = {
+                    externalEqEnabled = it
+                    PlayerSettingsPreferences.setExternalEqEnabled(context, it)
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .clickable {
-                            externalEqEnabled = true
-                            PlayerSettingsPreferences.setExternalEqEnabled(context, true)
-                            AudioEffectSessionHelper.openSystemEqualizer(context)
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = "Open EQ",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
+            )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
 

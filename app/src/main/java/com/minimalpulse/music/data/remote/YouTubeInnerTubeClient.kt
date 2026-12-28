@@ -31,6 +31,7 @@ object YouTubeInnerTubeClient {
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     const val DEFAULT_STREAM_USER_AGENT = "com.google.android.apps.youtube.music/7.03.52 (Linux; U; Android 12) gzip"
     @Volatile var lastResolvedUserAgent: String = DEFAULT_STREAM_USER_AGENT
+    @Volatile var lastResolveError: String? = null
     private val urlUserAgents = ConcurrentHashMap<String, String>()
     private val internalHttpClient by lazy {
         OkHttpClient.Builder()
@@ -211,6 +212,16 @@ object YouTubeInnerTubeClient {
         okHttpClient: OkHttpClient,
         cleanId: String
     ): ResolvedStream? {
+        // Primary: NewPipeExtractor (runs on phone IP, solves n-sig/cipher & SABR)
+        val extracted = YouTubeNewPipeExtractor.extractBestAudio(okHttpClient, cleanId)
+        if (extracted != null) {
+            lastResolveError = null
+            rememberUrlUserAgent(extracted.url, extracted.userAgent)
+            return extracted
+        }
+        lastResolveError = YouTubeNewPipeExtractor.lastError
+
+        // Secondary fallback: direct InnerTube profiles
         val profiles = listOf(
             PlayerProfile(
                 clientName = "ANDROID_VR",
