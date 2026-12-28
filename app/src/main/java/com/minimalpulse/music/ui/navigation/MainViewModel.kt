@@ -8,6 +8,7 @@ import com.minimalpulse.music.core.prefs.PlayHistoryEntry
 import com.minimalpulse.music.core.prefs.DownloadOrigin
 import com.minimalpulse.music.core.prefs.FailedDownloadEntry
 import com.minimalpulse.music.core.prefs.OfflineMetaStore
+import com.minimalpulse.music.core.util.AlbumResolver
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.PlaylistStore
 import com.minimalpulse.music.core.prefs.UserPlaylist
@@ -86,6 +87,78 @@ class MainViewModel @Inject constructor(
     private val _hiddenFolders = MutableStateFlow(OfflineMetaStore.loadHiddenFolders(appContext))
     val hiddenFolders: StateFlow<Set<String>> = _hiddenFolders.asStateFlow()
 
+    data class AlbumSheetState(
+        val albumName: String,
+        val artistName: String,
+        val artworkUrl: String?,
+        val tracks: List<Track> = emptyList(),
+        val isLoadingOnline: Boolean = false
+    )
+
+    private val _albumSheet = MutableStateFlow<AlbumSheetState?>(null)
+    val albumSheet: StateFlow<AlbumSheetState?> = _albumSheet.asStateFlow()
+
+    fun openAlbum(track: Track) {
+        val albumName = AlbumResolver.resolveAlbumName(track)
+        if (albumName.isNullOrBlank()) {
+            Toast.makeText(appContext, "No album info for this track", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val localMatches = allTracks.value
+            .filter { AlbumResolver.matchesAlbum(it, albumName) }
+        val seedList = (listOf(track) + localMatches).distinctBy { it.id }
+        val allowOnline = !_offlineOnly.value
+        _albumSheet.value = AlbumSheetState(
+            albumName = albumName,
+            artistName = track.artist,
+            artworkUrl = track.artworkUrl ?: seedList.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl,
+            tracks = seedList,
+            isLoadingOnline = allowOnline
+        )
+        if (!allowOnline) return
+
+        viewModelScope.launch {
+            val onlineRaw = runCatching {
+                repository.fuzzySearch(albumName, includeOnline = true)
+            }.getOrDefault(emptyList())
+            val current = _albumSheet.value ?: return@launch
+            if (current.albumName != albumName) return@launch
+            val onlineMatched = onlineRaw.filter { AlbumResolver.matchesAlbum(it, albumName) }
+            val merged = (current.tracks + onlineMatched)
+                .groupBy { "${it.title.lowercase().trim()}|${it.artist.lowercase().trim()}" }
+                .values
+                .mapNotNull { group ->
+                    group.minByOrNull { t ->
+                        when {
+                            t.isLocal -> 0
+                            t.isDownloaded -> 1
+                            t.id.startsWith("js:") -> 2
+                            t.id.startsWith("yt:") -> 3
+                            else -> 4
+                        }
+                    }
+                }
+            _albumSheet.value = current.copy(
+                tracks = merged,
+                isLoadingOnline = false
+            )
+        }
+    }
+
+    fun closeAlbum() {
+        _albumSheet.value = null
+    }
+
+    fun downloadAlbumOffline(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            val queued = repository.downloadBatch(tracks, DownloadOrigin.PINNED)
+            refreshOfflineMeta()
+            val msg = if (queued > 0) "Downloading $queued album songs offline" else "All album songs already saved or queued"
+            Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun refreshOfflineMeta() {
         _downloadOrigins.value = OfflineMetaStore.loadOrigins(appContext)
         _failedDownloads.value = OfflineMetaStore.loadFailedDownloads(appContext)
@@ -139,10 +212,11 @@ class MainViewModel @Inject constructor(
         _failedDownloads.value = emptyList()
     }
 
-    fun refreshSuggestions(seedTrack: Track? = null) {
+    fun refreshSuggestions(seedTrack: Track? = null, excludeCurrentBatch: Boolean = false) {
         if (_suggestionsLoading.value) return
         val seed = seedTrack ?: playerState.value.currentTrack ?: allTracks.value.firstOrNull()
         if (seed == null) return
+        val previousIds = if (excludeCurrentBatch) _suggestions.value.map { it.id }.toSet() else emptySet()
         viewModelScope.launch {
             _suggestionsLoading.value = true
             _suggestionsTitle.value = "Because you played ${seed.title}"
@@ -154,10 +228,16 @@ class MainViewModel @Inject constructor(
                     .firstOrNull()?.id?.removePrefix("yt:")
             }
             if (seedVideoId != null) {
-                val radio = YouTubeInnerTubeClient.fetchRadioUpNext(okHttpClient, seedVideoId, limit = 20)
+                val rawRadio = YouTubeInnerTubeClient.fetchRadioUpNext(okHttpClient, seedVideoId, limit = 25)
                     .filter { it.id != seed.id }
-                val ranked = radio.mapIndexed { idx, cand ->
-                    val bonus = (20 - idx).coerceAtLeast(0)
+                val freshRadio = if (previousIds.isNotEmpty()) {
+                    val filtered = rawRadio.filter { it.id !in previousIds }
+                    if (filtered.size >= 5) filtered else rawRadio
+                } else {
+                    rawRadio
+                }
+                val ranked = freshRadio.mapIndexed { idx, cand ->
+                    val bonus = (25 - idx).coerceAtLeast(0)
                     cand to TasteProfileStore.scoreCandidate(appContext, cand, bonus)
                 }.sortedByDescending { it.second }.map { it.first }
                 _suggestions.value = ranked

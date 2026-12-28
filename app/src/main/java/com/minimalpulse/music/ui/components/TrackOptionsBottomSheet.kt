@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
@@ -87,6 +88,8 @@ fun TrackOptionsBottomSheet(
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onDownloadAction: () -> Unit,
     onTogglePinOffline: (() -> Unit)? = null,
+    albumLabel: String? = null,
+    onGoToAlbum: (() -> Unit)? = null,
     onGoToQueue: () -> Unit,
     onEditTags: () -> Unit,
     onShowInfo: () -> Unit,
@@ -326,6 +329,19 @@ fun TrackOptionsBottomSheet(
                 label = "Go to Queue",
                 onClick = { dismissAndRun(true, onGoToQueue) }
             )
+
+            if (onGoToAlbum != null) {
+                val albumRowTitle = if (!albumLabel.isNullOrBlank()) {
+                    "Go to album • $albumLabel"
+                } else {
+                    "Go to album"
+                }
+                OptionSheetRow(
+                    icon = Icons.Rounded.Album,
+                    label = albumRowTitle,
+                    onClick = { dismissAndRun(true, onGoToAlbum) }
+                )
+            }
 
             OptionSheetRow(
                 icon = Icons.Rounded.Edit,

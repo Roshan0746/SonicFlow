@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -107,7 +108,8 @@ fun NowPlayingSheet(
     onOpenQueue: () -> Unit,
     onOpenSuggestions: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
-    onDownloadClick: () -> Unit = {}
+    onDownloadClick: () -> Unit = {},
+    onOpenMenu: () -> Unit = {}
 ) {
     val track = state.currentTrack ?: return
     val displayTrack = liveTrack ?: track
@@ -601,6 +603,25 @@ fun NowPlayingSheet(
                         imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
                         contentDescription = "Add to playlist",
                         tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .bouncyPress(
+                            scale = 0.90f,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            onClick = onOpenMenu
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "More options",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

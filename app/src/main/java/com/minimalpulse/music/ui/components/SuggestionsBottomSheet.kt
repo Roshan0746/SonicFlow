@@ -216,7 +216,6 @@ fun SuggestionsBottomSheet(
                                     isCurrentTrack = track.id == currentTrackId,
                                     onPlayClick = {
                                         onPlayTrack(track)
-                                        onDismiss()
                                     },
                                     onMoreClick = { onMoreClick(track) },
                                     modifier = Modifier.animateItem(
@@ -225,6 +224,41 @@ fun SuggestionsBottomSheet(
                                         fadeOutSpec = tween(120)
                                     )
                                 )
+                            }
+                            item(key = "suggestions_refresh_footer") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp, bottom = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                                            .bouncyPress(
+                                                scale = 0.94f,
+                                                haptic = androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
+                                                onClick = onRefresh
+                                            )
+                                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "Load Fresh Suggestions",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

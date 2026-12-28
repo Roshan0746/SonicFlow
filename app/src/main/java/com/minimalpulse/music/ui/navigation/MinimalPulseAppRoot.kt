@@ -89,6 +89,8 @@ import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
 import com.minimalpulse.music.domain.model.DownloadStatus
 import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.ui.components.MiniPlayerBar
+import com.minimalpulse.music.core.util.AlbumResolver
+import com.minimalpulse.music.ui.components.AlbumDetailSheet
 import com.minimalpulse.music.ui.components.NowPlayingSheet
 import com.minimalpulse.music.ui.components.OtaUpdateDialog
 import com.minimalpulse.music.ui.components.QueueBottomSheet
@@ -147,6 +149,7 @@ fun MinimalPulseAppRoot(
     val downloadOrigins by viewModel.downloadOrigins.collectAsStateWithLifecycle()
     val failedDownloads by viewModel.failedDownloads.collectAsStateWithLifecycle()
     val hiddenFolders by viewModel.hiddenFolders.collectAsStateWithLifecycle()
+    val albumSheet by viewModel.albumSheet.collectAsStateWithLifecycle()
 
     fun playTrackWithOfflineGuard(track: Track, newQueue: List<Track>? = null) {
         if (offlineOnly && !track.isLocal && !track.isDownloaded) {
@@ -249,7 +252,7 @@ fun MinimalPulseAppRoot(
 
     LaunchedEffect(playerState.currentTrack?.id) {
         val cur = playerState.currentTrack
-        if (cur != null) viewModel.refreshSuggestions(cur)
+        if (cur != null && suggestions.isEmpty()) viewModel.refreshSuggestions(cur)
     }
 
     LaunchedEffect(Unit) {
@@ -532,6 +535,7 @@ fun MinimalPulseAppRoot(
                     if (suggestions.isEmpty()) viewModel.refreshSuggestions(liveCurrentTrack ?: playerState.currentTrack)
                 },
                 onAddToPlaylist = { trackForPlaylistDialog = liveCurrentTrack ?: playerState.currentTrack },
+                onOpenMenu = { selectedTrackForMenu = liveCurrentTrack ?: playerState.currentTrack },
                 onDownloadClick = {
                     val target = liveCurrentTrack ?: playerState.currentTrack
                     if (target != null) {
@@ -553,10 +557,38 @@ fun MinimalPulseAppRoot(
                 isLoading = suggestionsLoading,
                 currentTrackId = playerState.currentTrack?.id,
                 onDismiss = { showSuggestionsSheet = false },
-                onRefresh = { viewModel.refreshSuggestions(playerState.currentTrack) },
+                onRefresh = { viewModel.refreshSuggestions(playerState.currentTrack, excludeCurrentBatch = true) },
                 onPlayTrack = { track -> playTrackWithOfflineGuard(track, null) },
                 onMoreClick = { track -> selectedTrackForMenu = track to null }
             )
+        }
+
+        AnimatedVisibility(
+            visible = albumSheet != null,
+            enter = slideInHorizontally(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(180)),
+            exit = slideOutHorizontally(spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium)) { it } + fadeOut(tween(140))
+        ) {
+            albumSheet?.let { album ->
+                val albumLiveMap = remember(allTracks) { allTracks.associateBy { it.id } }
+                val liveAlbumTracks = remember(album.tracks, albumLiveMap) { album.tracks.map { t -> albumLiveMap[t.id] ?: t } }
+                AlbumDetailSheet(
+                    albumName = album.albumName,
+                    artistName = album.artistName,
+                    artworkUrl = album.artworkUrl,
+                    tracks = liveAlbumTracks,
+                    isLoadingOnline = album.isLoadingOnline,
+                    currentTrackId = playerState.currentTrack?.id,
+                    downloadOrigins = downloadOrigins,
+                    onBack = viewModel::closeAlbum,
+                    onPlayTrack = { track, list -> playTrackWithOfflineGuard(track, list) },
+                    onShufflePlay = { list ->
+                        val shuffled = list.shuffled()
+                        shuffled.firstOrNull()?.let { first -> playTrackWithOfflineGuard(first, shuffled) }
+                    },
+                    onDownloadAll = { list -> viewModel.downloadAlbumOffline(list) },
+                    onMoreClick = { selectedTrackForMenu = it }
+                )
+            }
         }
 
         if (showQueueSheet) {
@@ -589,6 +621,10 @@ fun MinimalPulseAppRoot(
                 },
                 onDownloadAction = { viewModel.onDownloadAction(menuTrack) },
                 onTogglePinOffline = { viewModel.togglePinOffline(menuTrack.id) },
+                albumLabel = AlbumResolver.resolveAlbumName(menuTrack),
+                onGoToAlbum = AlbumResolver.resolveAlbumName(menuTrack)?.let {
+                    { viewModel.openAlbum(menuTrack) }
+                },
                 onGoToQueue = { showQueueSheet = true },
                 onEditTags = {
                     editTitleText = menuTrack.title
