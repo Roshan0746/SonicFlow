@@ -53,6 +53,16 @@ class QueueManager @Inject constructor(
     private var playRequestSeq: Long = 0L
 
     private val _state = MutableStateFlow(PlayerUiState())
+    private val _queueNotice = MutableStateFlow<Pair<Long, String>?>(null)
+    val queueNotice: StateFlow<Pair<Long, String>?> = _queueNotice.asStateFlow()
+
+    fun dismissQueueNotice() {
+        _queueNotice.value = null
+    }
+
+    private fun emitQueueNotice(message: String) {
+        _queueNotice.value = System.currentTimeMillis() to message
+    }
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     private val _history = MutableStateFlow(PlayHistoryStore.load(context))
@@ -235,6 +245,7 @@ class QueueManager @Inject constructor(
         val updated = _state.value.queue.toMutableList().apply { add(insertIndex, item) }
         _state.update { it.copy(queue = updated) }
         player.addMediaItem(insertIndex, track.toMediaItem(item.queueId))
+        emitQueueNotice("Playing next") 
     }
 
     fun addToQueue(track: Track) {
@@ -245,13 +256,13 @@ class QueueManager @Inject constructor(
             return
         }
         if (currentQueue.any { it.track.id == track.id }) {
-            Toast.makeText(context, "Already in queue", Toast.LENGTH_SHORT).show()
+            emitQueueNotice("Already in queue")
             return
         }
         val item = QueueItem(queueId = UUID.randomUUID().toString(), track = track)
         _state.update { it.copy(queue = currentQueue + item) }
         player.addMediaItem(track.toMediaItem(item.queueId))
-        Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
+        emitQueueNotice("Added to queue")
     }
 
     fun playQueueIndex(index: Int) {

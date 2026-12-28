@@ -2,8 +2,12 @@ package com.minimalpulse.music.ui.screens.library
 
 import android.content.ContentUris
 import android.os.Build
+import android.os.StatFs
 import android.provider.MediaStore
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -17,7 +21,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,10 +56,13 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -94,6 +104,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
@@ -101,6 +112,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.minimalpulse.music.core.prefs.DownloadOrigin
 import com.minimalpulse.music.core.prefs.FailedDownloadEntry
+import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.UserPlaylist
 import com.minimalpulse.music.domain.model.DownloadStatus
 import com.minimalpulse.music.domain.model.Track
@@ -156,7 +168,8 @@ fun LibraryScreen(
     onRenamePlaylist: (String, String) -> Unit,
     onReorderPlaylist: (String, List<String>) -> Unit,
     onDeletePlaylist: (String) -> Unit,
-    onImportSpotifyClick: () -> Unit = {}
+    onImportSpotifyClick: () -> Unit,
+    onPlayNext: (Track) -> Unit = {} = {}
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -508,45 +521,137 @@ fun LibraryScreen(
                 0 -> {
                     val offlineAudioBytes = storageStats.offlineAudioBytes
                     val artCacheBytes = storageStats.artCacheBytes
-                    val totalBytes = (offlineAudioBytes + artCacheBytes).coerceAtLeast(1L)
-                    val targetDlRatio = (offlineAudioBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                    val capMb = remember(downloadedTracks.size, offlineAudioBytes) {
+                        PlayerSettingsPreferences.getOfflineStorageCapMb(context)
+                    }
+                    val deviceFreeBytes = remember(downloadedTracks.size, offlineAudioBytes) {
+                        runCatching {
+                            val stat = StatFs(context.filesDir.absolutePath)
+                            stat.availableBytes
+                        }.getOrDefault(0L)
+                    }
+                    val targetDlRatio = if (capMb > 0) {
+                        val capBytes = capMb.toLong() * 1024L * 1024L
+                        (offlineAudioBytes.toFloat() / capBytes.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        val usedPool = (offlineAudioBytes + artCacheBytes).toFloat()
+                        val denom = (usedPool + deviceFreeBytes.toFloat()).coerceAtLeast(1f)
+                        (usedPool / denom).coerceIn(if (usedPool > 0f) 0.04f else 0f, 1f)
+                    }
                     val dlRatioState = animateFloatAsState(
                         targetValue = targetDlRatio,
                         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow),
                         label = "storageBarRatio"
                     )
                     val barPrimary = MaterialTheme.colorScheme.primary
+                    var showFailedDetails by remember { mutableStateOf(false) }
+                    var dlOriginFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Pinned, 2=Auto
+                    var dlSortMode by remember { mutableIntStateOf(0) } // 0=Recent, 1=Size, 2=A-Z
+                    val visibleDownloads = remember(filteredDownloads, dlOriginFilter, dlSortMode, downloadOrigins, storageStats.perTrackLabels) {
+                        val filteredByOrigin = when (dlOriginFilter) {
+                            1 -> filteredDownloads.filter { downloadOrigins[it.id] == DownloadOrigin.PINNED }
+                            2 -> filteredDownloads.filter { downloadOrigins[it.id] == DownloadOrigin.AUTO }
+                            else -> filteredDownloads
+                        }
+                        when (dlSortMode) {
+                            1 -> filteredByOrigin.sortedByDescending {
+                                storageStats.perTrackLabels[it.id]?.substringBefore(" ")?.toDoubleOrNull() ?: 0.0
+                            }
+                            2 -> filteredByOrigin.sortedBy { it.title.lowercase() }
+                            else -> filteredByOrigin
+                        }
+                    }
 
-                    LazyColumn(contentPadding = PaddingValues(bottom = 140.dp)) {
-                        // Offline Storage Manager Card
+                    LazyColumn(contentPadding = PaddingValues(bottom = 156.dp)) {
+                        // Offline Storage Manager Card (Cap-aware & Unlimited device-free aware)
                         item(key = "storage_card") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .padding(horizontal = 16.dp, vertical = 5.dp)
                                     .clip(PixelShapes.Card)
                                     .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f))
-                                    .padding(16.dp)
+                                    .padding(horizontal = 15.dp, vertical = 12.dp)
                             ) {
-                                Text(
-                                    text = formatMb(offlineAudioBytes),
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
-                                )
-                                Text(
-                                    text = "${downloadedTracks.size} offline track(s)",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Bottom
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = formatMb(offlineAudioBytes),
+                                            fontSize = 22.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
+                                        )
+                                        Text(
+                                            text = "${downloadedTracks.size} offline track(s)",
+                                            fontSize = 11.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                                        )
+                                    }
+                                    val limitLabel = if (capMb > 0) {
+                                        "Limit: ${if (capMb >= 1024) "${capMb / 1024} GB" else "$capMb MB"}"
+                                    } else if (deviceFreeBytes > 0L) {
+                                        "Unlimited • ${formatGb(deviceFreeBytes)} free"
+                                    } else {
+                                        "Unlimited"
+                                    }
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        if (downloadedTracks.isNotEmpty()) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                                    .bouncyPress(
+                                                        scale = 0.92f,
+                                                        haptic = HapticFeedbackType.TextHandleMove,
+                                                        onClick = {
+                                                            val shuffled = downloadedTracks.shuffled()
+                                                            shuffled.firstOrNull()?.let { first ->
+                                                                onPlayTrack(first, shuffled)
+                                                            }
+                                                        }
+                                                    )
+                                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Shuffle,
+                                                    contentDescription = "Shuffle downloads",
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    text = "Shuffle",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onPrimary
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = limitLabel,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                                        )
+                                    }
+                                }
 
-                                Spacer(Modifier.height(10.dp))
+                                Spacer(Modifier.height(9.dp))
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(8.dp)
+                                        .height(7.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                                         .drawBehind {
@@ -567,13 +672,13 @@ fun LibraryScreen(
                                 ) {
                                     Text(
                                         text = "Audio: ${formatMb(offlineAudioBytes)}",
-                                        fontSize = 11.sp,
+                                        fontSize = 10.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                                     )
                                     Text(
                                         text = "Art cache: ${formatMb(artCacheBytes)}",
-                                        fontSize = 11.sp,
+                                        fontSize = 10.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
                                     )
@@ -581,71 +686,207 @@ fun LibraryScreen(
                             }
                         }
 
-                        // Failed Downloads Queue Banner with 1-tap Retry Failed (N) & Clear
+                        // Expandable Failed Downloads Queue Banner (tap to see exact songs in small text)
                         if (totalFailedCount > 0) {
                             item(key = "failed_banner") {
-                                Row(
+                                val fallbackFailed = remember(allTracks, failedDownloads) {
+                                    if (failedDownloads.isNotEmpty()) emptyList()
+                                    else allTracks.filter { !it.isLocal && it.downloadStatus == DownloadStatus.FAILED }
+                                }
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 4.dp)
                                         .clip(PixelShapes.SmallCard)
                                         .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f))
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    showFailedDetails = !showFailedDetails
+                                                }
+                                                .padding(vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "$totalFailedCount download(s) failed",
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                                                )
+                                                if (!latestFailReason.isNullOrBlank() && !showFailedDetails) {
+                                                    Text(
+                                                        text = "Tap to view • $latestFailReason",
+                                                        fontSize = 10.5.sp,
+                                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                } else if (!showFailedDetails) {
+                                                    Text(
+                                                        text = "Tap to see which song(s)",
+                                                        fontSize = 10.5.sp,
+                                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f),
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                            Icon(
+                                                imageVector = if (showFailedDetails) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                                contentDescription = if (showFailedDetails) "Hide failed list" else "Show failed list",
+                                                tint = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            TextButton(
+                                                onClick = {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    showFailedDetails = false
+                                                    onClearFailedDownloads()
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    "Clear",
+                                                    fontSize = 11.5.sp,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                                )
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onRetryFailedDownloads()
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                shape = CircleShape
+                                            ) {
+                                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    "Retry ($totalFailedCount)",
+                                                    fontSize = 11.5.sp,
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    AnimatedVisibility(
+                                        visible = showFailedDetails,
+                                        enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                                        exit = shrinkVertically(tween(140)) + fadeOut(tween(110))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            if (failedDownloads.isNotEmpty()) {
+                                                failedDownloads.forEach { entry ->
+                                                    val shortReason = entry.reason.takeIf { it.isNotBlank() } ?: "Download failed"
+                                                    Text(
+                                                        text = "• ${entry.track.title} — $shortReason",
+                                                        fontSize = 11.sp,
+                                                        lineHeight = 14.sp,
+                                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            } else {
+                                                fallbackFailed.forEach { t ->
+                                                    Text(
+                                                        text = "• ${t.title} — ${t.artist}",
+                                                        fontSize = 11.sp,
+                                                        lineHeight = 14.sp,
+                                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (downloadedTracks.isNotEmpty()) {
+                            item(key = "dl_filter_sort_row") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "$totalFailedCount download(s) failed",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
-                                        )
-                                        if (!latestFailReason.isNullOrBlank()) {
-                                            Text(
-                                                text = "Latest: $latestFailReason",
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("All", "Pinned", "Auto").forEachIndexed { idx, label ->
+                                            val selected = dlOriginFilter == idx
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (selected) MaterialTheme.colorScheme.primary
+                                                        else MaterialTheme.colorScheme.surfaceVariant
+                                                    )
+                                                    .bouncyPress(
+                                                        scale = 0.94f,
+                                                        haptic = HapticFeedbackType.TextHandleMove,
+                                                        onClick = { dlOriginFilter = idx }
+                                                    )
+                                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
                                         }
                                     }
-                                    Spacer(Modifier.width(8.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    val sortLabel = when (dlSortMode) {
+                                        1 -> "Size"
+                                        2 -> "A–Z"
+                                        else -> "Recent"
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .bouncyPress(
+                                                scale = 0.94f,
+                                                haptic = HapticFeedbackType.TextHandleMove,
+                                                onClick = { dlSortMode = (dlSortMode + 1) % 3 }
+                                            )
+                                            .padding(horizontal = 11.dp, vertical = 5.dp)
                                     ) {
-                                        TextButton(
-                                            onClick = {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onClearFailedDownloads()
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Text(
-                                                "Clear",
-                                                fontSize = 11.5.sp,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
-                                            )
-                                        }
-                                        Button(
-                                            onClick = {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onRetryFailedDownloads()
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                            shape = CircleShape
-                                        ) {
-                                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                "Retry ($totalFailedCount)",
-                                                fontSize = 11.5.sp,
-                                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
-                                            )
-                                        }
+                                        Text(
+                                            text = "Sort: $sortLabel ▾",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                             }
@@ -661,29 +902,71 @@ fun LibraryScreen(
                                 )
                             }
                         } else {
-                            items(items = filteredDownloads, key = { it.id }) { track ->
+                            items(items = visibleDownloads, key = { it.id }) { track ->
                                 val sizeLabel = storageStats.perTrackLabels[track.id]
-                                val displayTrack = remember(track, sizeLabel) {
-                                    if (sizeLabel != null) track.copy(artist = "${track.artist}  •  $sizeLabel")
-                                    else track
-                                }
-                                val originBadge = when (downloadOrigins[track.id]) {
+                                val originText = when (downloadOrigins[track.id]) {
                                     DownloadOrigin.PINNED -> "Pinned"
                                     DownloadOrigin.AUTO -> "Auto"
                                     null -> null
                                 }
-                                TrackRowItem(
-                                    track = displayTrack,
-                                    isCurrentTrack = track.id == currentTrackId,
-                                    offlineOriginBadge = originBadge,
-                                    onPlayClick = { onPlayTrack(track, null) },
-                                    onMoreClick = { onMoreClick(track, null) },
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = tween(180),
-                                        placementSpec = spring(0.82f, Spring.StiffnessMediumLow),
-                                        fadeOutSpec = tween(120)
-                                    )
-                                )
+                                val originBadge = listOfNotNull(originText, sizeLabel).joinToString(" • ").ifBlank { null }
+                                var dragOffsetX by remember(track.id) { mutableFloatStateOf(0f) }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .animateItem(
+                                            fadeInSpec = tween(180),
+                                            placementSpec = spring(0.82f, Spring.StiffnessMediumLow),
+                                            fadeOutSpec = tween(120)
+                                        )
+                                        .pointerInput(track.id) {
+                                            detectHorizontalDragGestures(
+                                                onDragEnd = {
+                                                    if (dragOffsetX >= 140f) {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onPlayNext(track)
+                                                    }
+                                                    dragOffsetX = 0f
+                                                },
+                                                onDragCancel = { dragOffsetX = 0f },
+                                                onHorizontalDrag = { change, dragAmount ->
+                                                    val next = (dragOffsetX + dragAmount).coerceIn(0f, 180f)
+                                                    if (next > 0f) {
+                                                        change.consume()
+                                                        dragOffsetX = next
+                                                    }
+                                                }
+                                            )
+                                        }
+                                ) {
+                                    if (dragOffsetX > 16f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .matchParentSize()
+                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = (dragOffsetX / 150f).coerceIn(0.2f, 0.9f)))
+                                                .padding(start = 18.dp),
+                                            contentAlignment = Alignment.CenterStart
+                                        ) {
+                                            Text(
+                                                text = "Play Next",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier.offset { IntOffset(dragOffsetX.toInt(), 0) }
+                                    ) {
+                                        TrackRowItem(
+                                            track = track,
+                                            isCurrentTrack = track.id == currentTrackId,
+                                            offlineOriginBadge = originBadge,
+                                            onPlayClick = { onPlayTrack(track, visibleDownloads) },
+                                            onMoreClick = { onMoreClick(track, null) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1531,6 +1814,12 @@ private fun resolveLocalTrackFolders(
 private fun folderSizeBytes(dir: File): Long {
     if (!dir.exists()) return 0L
     return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+}
+
+private fun formatGb(bytes: Long): String {
+    val gb = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+    return if (gb >= 10.0) String.format(java.util.Locale.getDefault(), "%.0f GB", gb)
+    else String.format(java.util.Locale.getDefault(), "%.1f GB", gb)
 }
 
 private fun formatMb(bytes: Long): String {

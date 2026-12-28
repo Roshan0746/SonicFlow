@@ -14,6 +14,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
@@ -386,29 +388,49 @@ fun NowPlayingSheet(
                         "Pixel Player • Stream"
                     }
                     val shouldShimmer = state.isBuffering || isDownloading
-                    AnimatedContent(
-                        targetState = npStatus to shouldShimmer,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                        label = "npStatusTransition"
-                    ) { (labelText, shimmer) ->
-                        if (shimmer) {
-                            ShimmerText(
-                                text = labelText,
-                                style = MaterialTheme.typography.labelLarge.copy(
+                    val statusDotColor by animateColorAsState(
+                        targetValue = when {
+                            isDownloaded -> Color(0xFF4ADE80)
+                            shouldShimmer -> MaterialTheme.colorScheme.primary
+                            else -> Color.White.copy(alpha = 0.70f)
+                        },
+                        animationSpec = tween(220),
+                        label = "npStatusDotColor"
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(statusDotColor)
+                        )
+                        AnimatedContent(
+                            targetState = npStatus to shouldShimmer,
+                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                            label = "npStatusTransition"
+                        ) { (labelText, shimmer) ->
+                            if (shimmer) {
+                                ShimmerText(
+                                    text = labelText,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    baseColor = Color.White.copy(alpha = 0.78f),
+                                    highlightColor = MaterialTheme.colorScheme.primary,
+                                    durationMillis = 1800
+                                )
+                            } else {
+                                Text(
+                                    text = labelText,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                baseColor = Color.White.copy(alpha = 0.78f),
-                                highlightColor = MaterialTheme.colorScheme.primary,
-                                durationMillis = 1800
-                            )
-                        } else {
-                            Text(
-                                text = labelText,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
                         }
                     }
                 }
@@ -511,7 +533,7 @@ fun NowPlayingSheet(
                         var vertSum = 0f
                         detectVerticalDragGestures(
                             onDragEnd = {
-                                if (vertSum > 110f) onOpenSuggestions()
+                                if (vertSum > 110f) onCollapse()
                                 else if (vertSum < -110f) onOpenQueue()
                                 vertSum = 0f
                             },
@@ -523,7 +545,7 @@ fun NowPlayingSheet(
                         )
                     }
             ) {
-                // Quick gesture pills tucked cleanly at the bottom of the artwork window
+                // Compact Glassy Pill Buttons for Suggestions & Queue (swipe down anywhere minimizes player)
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -533,54 +555,58 @@ fun NowPlayingSheet(
                 ) {
                     Row(
                         modifier = Modifier
+                            .height(34.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.34f))
+                            .background(Color.White.copy(alpha = 0.13f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                             .bouncyPress(
-                                scale = 0.94f,
+                                scale = 0.93f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = onOpenSuggestions
                             )
-                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                            .padding(horizontal = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = "Suggestions",
-                            tint = Color.White.copy(alpha = 0.88f),
-                            modifier = Modifier.size(13.dp)
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Suggestions",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.88f)
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.94f)
                         )
                     }
                     Row(
                         modifier = Modifier
+                            .height(34.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.34f))
+                            .background(Color.White.copy(alpha = 0.13f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                             .bouncyPress(
-                                scale = 0.94f,
+                                scale = 0.93f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = onOpenQueue
                             )
-                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                            .padding(horizontal = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                             contentDescription = "Queue",
-                            tint = Color.White.copy(alpha = 0.88f),
-                            modifier = Modifier.size(13.dp)
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = "Queue",
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.88f)
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.94f)
                         )
                     }
                 }

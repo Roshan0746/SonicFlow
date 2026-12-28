@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +64,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -282,57 +292,300 @@ fun SearchScreen(
         ) { target ->
             when (target) {
                 SearchViewState.IDLE -> {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    val context = LocalContext.current
+                    val jumpBackTracks = remember(liveTracks) {
+                        liveTracks.filter { it.isDownloaded || !it.artworkUrl.isNullOrBlank() }.take(10)
+                    }
+                    val moodTiles = remember {
+                        listOf(
+                            Triple("Bollywood 2000s", "Nostalgic hits", listOf(Color(0xFF5F2D21), Color(0xFF2A120D))),
+                            Triple("Late Night Lo-Fi", "Chill & warm", listOf(Color(0xFF2A3552), Color(0xFF131929))),
+                            Triple("Workout Boost", "High energy", listOf(Color(0xFF5C3A18), Color(0xFF26180A))),
+                            Triple("Indie Acoustic", "Unplugged vibes", listOf(Color(0xFF28473B), Color(0xFF11201A))),
+                            Triple("Party Hits", "Dancefloor mix", listOf(Color(0xFF5A2444), Color(0xFF240E1C))),
+                            Triple("90s Classics", "Golden melodies", listOf(Color(0xFF473F28), Color(0xFF1E1A10)))
+                        )
+                    }
+                    val trendingTerms = remember {
+                        listOf("Kun Faya Kun", "Raabta", "Tum Se Hi", "Ilahi", "Pee Loon")
+                    }
+
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = 152.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
                         if (recentSearches.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Recent",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                TextButton(onClick = viewModel::clearRecentSearches) {
-                                    Text("Clear", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            item(key = "idle_recent") {
+                                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Recent",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                        TextButton(onClick = viewModel::clearRecentSearches) {
+                                            Text("Clear", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        recentSearches.take(6).forEach { term ->
+                                            val matchedTrack = liveTracks.firstOrNull {
+                                                it.title.contains(term, ignoreCase = true) ||
+                                                    it.artist.contains(term, ignoreCase = true)
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f))
+                                                    .bouncyPress(
+                                                        scale = 0.97f,
+                                                        onClick = {
+                                                            fieldValue = TextFieldValue(
+                                                                text = term,
+                                                                selection = TextRange(term.length)
+                                                            )
+                                                            viewModel.onQueryChange(term)
+                                                        }
+                                                    )
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (!matchedTrack?.artworkUrl.isNullOrBlank()) {
+                                                        AsyncImage(
+                                                            model = ImageRequest.Builder(context)
+                                                                .data(matchedTrack?.artworkUrl)
+                                                                .crossfade(180)
+                                                                .build(),
+                                                            contentDescription = term,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    } else {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.History,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = matchedTrack?.title ?: term,
+                                                        fontSize = 13.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = if (matchedTrack != null) {
+                                                            "${matchedTrack.artist} • Tap to search"
+                                                        } else {
+                                                            "Recent search"
+                                                        },
+                                                        fontSize = 11.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                        }
 
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        if (jumpBackTracks.isNotEmpty()) {
+                            item(key = "idle_jump_back") {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = "Jump back in",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        items(jumpBackTracks, key = { "jb_" + it.id }) { track ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .width(106.dp)
+                                                    .bouncyPress(
+                                                        scale = 0.94f,
+                                                        haptic = HapticFeedbackType.TextHandleMove,
+                                                        onClick = {
+                                                            keyboardController?.hide()
+                                                            onPlayTrack(track, jumpBackTracks)
+                                                        }
+                                                    )
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(106.dp)
+                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (!track.artworkUrl.isNullOrBlank()) {
+                                                        AsyncImage(
+                                                            model = ImageRequest.Builder(context)
+                                                                .data(track.artworkUrl)
+                                                                .crossfade(200)
+                                                                .build(),
+                                                            contentDescription = track.title,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    } else {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.MusicNote,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(30.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(6.dp))
+                                                Text(
+                                                    text = track.title,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = track.artist,
+                                                    fontSize = 10.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item(key = "idle_moods") {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "Browse moods & eras",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                moodTiles.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        pair.forEach { (title, sub, colors) ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(72.dp)
+                                                    .clip(RoundedCornerShape(18.dp))
+                                                    .background(Brush.linearGradient(colors))
+                                                    .bouncyPress(
+                                                        scale = 0.95f,
+                                                        haptic = HapticFeedbackType.TextHandleMove,
+                                                        onClick = {
+                                                            fieldValue = TextFieldValue(
+                                                                text = title,
+                                                                selection = TextRange(title.length)
+                                                            )
+                                                            viewModel.onQueryChange(title)
+                                                            viewModel.onSearchSubmitted(title)
+                                                        }
+                                                    )
+                                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = title,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = sub,
+                                                    fontSize = 10.5.sp,
+                                                    color = Color.White.copy(alpha = 0.78f),
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item(key = "idle_trending") {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                recentSearches.forEach { term ->
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                                            .bouncyPress(
-                                                scale = 0.95f,
-                                                onClick = {
-                                                    fieldValue = TextFieldValue(
-                                                        text = term,
-                                                        selection = TextRange(term.length)
-                                                    )
-                                                    viewModel.onQueryChange(term)
-                                                }
+                                Text(
+                                    text = "Trending searches",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    trendingTerms.forEach { term ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                .bouncyPress(
+                                                    scale = 0.95f,
+                                                    onClick = {
+                                                        fieldValue = TextFieldValue(
+                                                            text = term,
+                                                            selection = TextRange(term.length)
+                                                        )
+                                                        viewModel.onQueryChange(term)
+                                                        viewModel.onSearchSubmitted(term)
+                                                    }
+                                                )
+                                                .padding(horizontal = 13.dp, vertical = 7.dp)
+                                        ) {
+                                            Text(
+                                                text = "↗ $term",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.History,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = term,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
+                                        }
                                     }
                                 }
                             }

@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -48,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
@@ -65,6 +68,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -139,6 +145,13 @@ fun MinimalPulseAppRoot(
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val playHistory by viewModel.playHistory.collectAsStateWithLifecycle()
     val syncSession by viewModel.syncSession.collectAsStateWithLifecycle()
+    val queueNotice by viewModel.queueManager.queueNotice.collectAsStateWithLifecycle()
+    LaunchedEffect(queueNotice?.first) {
+        if (queueNotice != null) {
+            kotlinx.coroutines.delay(2400L)
+            viewModel.queueManager.dismissQueueNotice()
+        }
+    }
     val syncBusy by viewModel.syncBusy.collectAsStateWithLifecycle()
     val spotifyImportState by viewModel.spotifyImportStatus.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
@@ -378,9 +391,26 @@ fun MinimalPulseAppRoot(
                             onRenamePlaylist = viewModel::renamePlaylist,
                             onReorderPlaylist = viewModel::reorderPlaylistTracks,
                             onDeletePlaylist = viewModel::deletePlaylist,
-                            onImportSpotifyClick = { showSpotifyDialog = true }
+                            onImportSpotifyClick = { showSpotifyDialog = true },
+                            onPlayNext = { track -> viewModel.queueManager.playNext(track) }
                         )
                     }
+                }
+
+                // Soft bottom scrim above NavigationBar so scrolling rows fade gracefully behind MiniPlayerBar
+                if (currentTab != AppTab.HOME && playerState.currentTrack != null) {
+                    val fadeBg = MaterialTheme.colorScheme.background
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(84.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, fadeBg.copy(alpha = 0.88f))
+                                )
+                            )
+                    )
                 }
 
                 // Always composed so MiniPlayerBar's internal AnimatedVisibility animates smoothly on tab switches
@@ -395,8 +425,9 @@ fun MinimalPulseAppRoot(
             }
 
             NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.navigationBarsPadding()
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 0.dp,
+                windowInsets = NavigationBarDefaults.windowInsets
             ) {
                 AppTab.entries.forEach { tab ->
                     val selected = currentTab == tab
@@ -686,7 +717,73 @@ fun MinimalPulseAppRoot(
             )
         }
 
-        if (showSpotifyDialog) {
+        // Custom Material You Floating Queue Pill (replaces green system Toast — never overlaps Play button)
+    androidx.compose.animation.AnimatedVisibility(
+        visible = queueNotice != null,
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) +
+            androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(220)) { -it },
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
+            androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(180)) { -it },
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .statusBarsPadding()
+            .padding(top = 56.dp, start = 16.dp, end = 16.dp)
+    ) {
+        val noticeText = queueNotice?.second.orEmpty()
+        Row(
+            modifier = Modifier
+                .shadow(12.dp, CircleShape)
+                .clip(CircleShape)
+                .background(Color(0xFF281E1A).copy(alpha = 0.96f))
+                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f), CircleShape)
+                .padding(horizontal = 13.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            // Mini Expressive Bars App Icon mark
+            Row(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF1B1412)),
+                horizontalArrangement = Arrangement.spacedBy(1.5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.width(2.2.dp).height(6.dp).clip(CircleShape).background(Color(0xFFF4BFA3)))
+                Box(Modifier.width(2.2.dp).height(11.dp).clip(CircleShape).background(Color(0xFFFFDBCA)))
+                Box(Modifier.width(2.2.dp).height(8.5.dp).clip(CircleShape).background(Color(0xFFE6946B)))
+                Box(Modifier.width(2.2.dp).height(4.5.dp).clip(CircleShape).background(Color(0xFFB5613A)))
+            }
+            Text(
+                text = noticeText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFFFEFE6),
+                maxLines = 1
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(14.dp)
+                    .background(Color.White.copy(alpha = 0.16f))
+            )
+            Text(
+                text = "View",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable {
+                        viewModel.queueManager.dismissQueueNotice()
+                        showQueueSheet = true
+                    }
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+        }
+    }
+
+    if (showSpotifyDialog) {
             AlertDialog(
                 onDismissRequest = { showSpotifyDialog = false },
                 shape = PixelShapes.Dialog,
