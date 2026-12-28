@@ -65,22 +65,27 @@ object YouTubeNewPipeExtractor {
                 }
                 .ifEmpty { audioStreams }
 
-            val chosen = when (preferredQuality.uppercase()) {
-                "LOW" -> preferredPool.minByOrNull { it.averageBitrate.takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
-                "MEDIUM" -> preferredPool.minByOrNull {
+            val candidates = when (preferredQuality.uppercase()) {
+                "LOW" -> preferredPool.sortedBy { it.averageBitrate.takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
+                "MEDIUM" -> preferredPool.sortedBy {
                     val br = it.averageBitrate.takeIf { b -> b > 0 } ?: 96
                     kotlin.math.abs(br - 96)
                 }
                 else -> {
-                    val bestM4a = audioStreams
+                    val m4as = audioStreams
                         .filter { it.format == MediaFormat.M4A }
-                        .maxByOrNull { it.averageBitrate }
-                    val bestWebm = audioStreams
+                        .sortedByDescending { it.averageBitrate }
+                    val webms = audioStreams
                         .filter { it.format == MediaFormat.WEBMA || it.format == MediaFormat.WEBMA_OPUS }
-                        .maxByOrNull { it.averageBitrate }
-                    bestM4a ?: bestWebm ?: audioStreams.maxByOrNull { it.averageBitrate }
+                        .sortedByDescending { it.averageBitrate }
+                    (m4as + webms + audioStreams.sortedByDescending { it.averageBitrate })
+                        .distinctBy { it.content }
                 }
-            } ?: return null
+            }
+            val chosen = candidates.firstOrNull { stream ->
+                val u = stream.content
+                !u.isNullOrBlank() && probeStream(okHttpClient, u)
+            } ?: candidates.firstOrNull() ?: return null
             lastError = null
             YouTubeInnerTubeClient.ResolvedStream(
                 url = chosen.content,
@@ -91,6 +96,17 @@ object YouTubeNewPipeExtractor {
             null
         }
     }
+
+    private fun probeStream(client: OkHttpClient, url: String): Boolean = runCatching {
+        val req = okhttp3.Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Range", "bytes=0-1")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            resp.code == 200 || resp.code == 206
+        }
+    }.getOrDefault(false)
 
     private class OkHttpDownloader(
         private val client: OkHttpClient

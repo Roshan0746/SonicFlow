@@ -125,9 +125,11 @@ class QueueManager @Inject constructor(
 
         override fun onPlayerError(error: PlaybackException) {
             _state.update { it.copy(isBuffering = false) }
+            val httpCode = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+            val detail = if (httpCode != null) "${error.errorCodeName} (HTTP $httpCode)" else error.errorCodeName
             Toast.makeText(
                 context,
-                "Playback error: ${error.errorCodeName}",
+                "Playback error: $detail",
                 Toast.LENGTH_SHORT
             ).show()
         }
