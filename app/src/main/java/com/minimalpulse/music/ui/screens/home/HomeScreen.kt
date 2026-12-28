@@ -246,8 +246,8 @@ fun HomeScreen(
         if (needsAudioPermission) {
             item(key = "permission_banner") {
                 PermissionBannerCard(
-                    onRequest = onRequestPermission,
-                    onOpenSettings = onOpenSettings
+                    onGrantClick = onRequestPermission,
+                    onOpenSettingsClick = onOpenSettings
                 )
             }
         }
@@ -483,8 +483,8 @@ fun HomeScreen(
                 items(rows, key = { "all_row_${it.id}" }) { track ->
                     TrackRowItem(
                         track = track,
-                        isPlaying = playerState.currentTrack?.id == track.id && playerState.isPlaying,
-                        onClick = { onPlayTrack(track, rows) },
+                        isCurrentTrack = playerState.currentTrack?.id == track.id,
+                        onPlayClick = { onPlayTrack(track, rows) },
                         onMoreClick = { onMoreClick(track) }
                     )
                 }
@@ -518,7 +518,7 @@ fun HomeScreen(
                     }
                 } else {
                     items(playlists, key = { "home_pl_${it.id}" }) { pl ->
-                        val plTracks = pl.trackIds.mapNotNull { liveMap[it] }
+                        val plTracks = pl.tracks.map { it.toDomain(liveMap) }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -547,7 +547,7 @@ fun HomeScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${pl.trackIds.size} songs",
+                                    text = "${pl.tracks.size} songs",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -626,8 +626,8 @@ fun HomeScreen(
                     items(resolvedOfflineTracks, key = { "home_off_${it.id}" }) { track ->
                         TrackRowItem(
                             track = track,
-                            isPlaying = playerState.currentTrack?.id == track.id && playerState.isPlaying,
-                            onClick = { onPlayTrack(track, resolvedOfflineTracks) },
+                            isCurrentTrack = playerState.currentTrack?.id == track.id,
+                            onPlayClick = { onPlayTrack(track, resolvedOfflineTracks) },
                             onMoreClick = { onMoreClick(track) }
                         )
                     }
@@ -705,8 +705,8 @@ fun HomeScreen(
                     items(suggestions, key = { "home_sug_${it.id}" }) { track ->
                         TrackRowItem(
                             track = track,
-                            isPlaying = playerState.currentTrack?.id == track.id && playerState.isPlaying,
-                            onClick = { onPlayTrack(track, suggestions) },
+                            isCurrentTrack = playerState.currentTrack?.id == track.id,
+                            onPlayClick = { onPlayTrack(track, suggestions) },
                             onMoreClick = { onMoreClick(track) }
                         )
                     }

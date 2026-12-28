@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import com.minimalpulse.music.ui.theme.LocalIsDarkTheme
 import com.minimalpulse.music.ui.theme.LocalAmbientColors
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
