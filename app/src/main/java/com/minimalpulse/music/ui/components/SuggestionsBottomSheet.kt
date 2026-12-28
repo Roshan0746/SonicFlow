@@ -74,7 +74,7 @@ fun SuggestionsBottomSheet(
 
     val spinAngleState: Float = if (isLoading) {
         val spinTransition = rememberInfiniteTransition(label = "refreshSpin")
-        val angle by spinTransition.animateFloat(
+        spinTransition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -82,8 +82,7 @@ fun SuggestionsBottomSheet(
                 repeatMode = RepeatMode.Restart
             ),
             label = "refreshAngle"
-        )
-        angle
+        ).value
     } else {
         0f
     }

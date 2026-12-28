@@ -105,7 +105,7 @@ fun rememberBouncyScale(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(
             dampingRatio = 0.72f,
-            stiffness = Spring.StiffnessMediumHigh
+            stiffness = 2200f
         ),
         label = "bouncyPressScale"
     )
