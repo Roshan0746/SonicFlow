@@ -19,19 +19,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.minimalpulse.music.R
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import com.minimalpulse.music.R
 
 val LocalIsDarkTheme = staticCompositionLocalOf { true }
-val LocalAmbientColors = staticCompositionLocalOf {
-    buildAmbientPalette(
-        dominantHue = null,
-        adaptiveEnabled = false,
-        isDark = true,
-        oledPureBlack = false
-    )
-}
 val ExpressiveEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 val GeistFontFamily = FontFamily(
@@ -101,20 +93,6 @@ private fun animateSchemeColor(target: Color, durationMillis: Int, label: String
 }
 
 @Composable
-private fun animateAmbientPalette(target: AmbientPalette, durationMillis: Int): AmbientPalette {
-    return AmbientPalette(
-        accent = animateSchemeColor(target.accent, durationMillis, "ambAccent"),
-        onAccent = animateSchemeColor(target.onAccent, durationMillis, "ambOnAccent"),
-        glowTop = animateSchemeColor(target.glowTop, durationMillis, "ambGlowTop"),
-        glowMid = animateSchemeColor(target.glowMid, durationMillis, "ambGlowMid"),
-        glowBottom = animateSchemeColor(target.glowBottom, durationMillis, "ambGlowBottom"),
-        glassSurface = animateSchemeColor(target.glassSurface, durationMillis, "ambGlassSurface"),
-        glassBorder = animateSchemeColor(target.glassBorder, durationMillis, "ambGlassBorder"),
-        dockBg = animateSchemeColor(target.dockBg, durationMillis, "ambDockBg")
-    )
-}
-
-@Composable
 private fun animateColorScheme(target: ColorScheme, durationMillis: Int): ColorScheme {
     return target.copy(
         primary = animateSchemeColor(target.primary, durationMillis, "primary"),
@@ -147,11 +125,9 @@ private fun animateColorScheme(target: ColorScheme, durationMillis: Int): ColorS
 @Composable
 fun MinimalPulseTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    palette: PixelPalette = PixelPalette.GRAPHITE,
-    adaptiveColorEnabled: Boolean = true,
-    dominantHue: Float? = null,
+    palette: PixelPalette = PixelPalette.SAGE,
     oledPureBlack: Boolean = false,
-    colorTransitionMs: Int = 360,
+    colorTransitionMs: Int = 320,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -161,20 +137,14 @@ fun MinimalPulseTheme(
         ThemeMode.DARK -> true
     }
 
-    val targetAmbient = buildAmbientPalette(
-        dominantHue = dominantHue,
-        adaptiveEnabled = adaptiveColorEnabled,
-        isDark = isDark,
-        oledPureBlack = oledPureBlack && isDark
-    )
-    val smoothAmbient = animateAmbientPalette(targetAmbient, colorTransitionMs)
-    val targetScheme = buildEchooColorScheme(
-        ambient = targetAmbient,
+    val targetScheme = buildPixelColorScheme(
+        palette = palette,
         isDark = isDark,
         oledPureBlack = oledPureBlack && isDark
     )
     val smoothScheme = animateColorScheme(targetScheme, colorTransitionMs)
 
+    // Ensure status bar & navigation bar icons flip to crisp DARK ink in Light Mode
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -185,10 +155,7 @@ fun MinimalPulseTheme(
         }
     }
 
-    CompositionLocalProvider(
-        LocalIsDarkTheme provides isDark,
-        LocalAmbientColors provides smoothAmbient
-    ) {
+    CompositionLocalProvider(LocalIsDarkTheme provides isDark) {
         MaterialTheme(
             colorScheme = smoothScheme,
             typography = PixelTypography,

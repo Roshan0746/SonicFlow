@@ -365,7 +365,7 @@ fun SearchScreen(
                 }
                 SearchViewState.RESULTS -> {
                     LazyColumn(
-                        contentPadding = PaddingValues(bottom = 176.dp)
+                        contentPadding = PaddingValues(bottom = 140.dp)
                     ) {
                         items(items = filteredResults, key = { it.id }) { rawTrack ->
                             val track = liveMap[rawTrack.id] ?: rawTrack

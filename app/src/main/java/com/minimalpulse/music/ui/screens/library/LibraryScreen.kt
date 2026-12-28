@@ -517,7 +517,7 @@ fun LibraryScreen(
                     )
                     val barPrimary = MaterialTheme.colorScheme.primary
 
-                    LazyColumn(contentPadding = PaddingValues(bottom = 176.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 140.dp)) {
                         // Offline Storage Manager Card
                         item(key = "storage_card") {
                             Column(
@@ -813,7 +813,7 @@ fun LibraryScreen(
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             LazyColumn(
                                 state = deviceListState,
-                                contentPadding = PaddingValues(end = if (letters.size >= 5) 22.dp else 0.dp, bottom = 176.dp)
+                                contentPadding = PaddingValues(end = if (letters.size >= 5) 22.dp else 0.dp, bottom = 140.dp)
                             ) {
                                 if (visibleLocalTracks.isEmpty()) {
                                     item(key = "local_empty") {
@@ -850,7 +850,7 @@ fun LibraryScreen(
                                 Column(
                                     modifier = Modifier
                                         .align(Alignment.CenterEnd)
-                                        .padding(end = 3.dp, bottom = 176.dp)
+                                        .padding(end = 3.dp, bottom = 84.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
                                         .padding(horizontal = 3.dp, vertical = 6.dp),
@@ -1045,7 +1045,7 @@ fun LibraryScreen(
                                     }
                                 }
 
-                                LazyColumn(contentPadding = PaddingValues(bottom = 176.dp)) {
+                                LazyColumn(contentPadding = PaddingValues(bottom = 140.dp)) {
                                     if (baseTracks.isEmpty()) {
                                         item(key = "pl_empty") {
                                             Text(
@@ -1181,7 +1181,7 @@ fun LibraryScreen(
                             }
                         } else {
                             LazyColumn(
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 176.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 140.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 if (playlists.isEmpty()) {

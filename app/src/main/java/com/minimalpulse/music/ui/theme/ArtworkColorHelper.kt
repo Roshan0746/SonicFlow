@@ -13,12 +13,13 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
- * Lightweight dominant hue extractor with 64-entry LRU caching and bounded network timeouts.
- * Feeds the ECHOO AmbientPalette directly from each song's artwork HSV hue.
+ * Lightweight dominant hue extractor with LRU caching and bounded network timeouts.
+ * Samples a downscaled album-art bitmap and maps its dominant vibrant hue
+ * to the closest Material You PixelPalette.
  */
 object ArtworkColorHelper {
 
-    private val hueCache = LruCache<String, Float>(64)
+    private val paletteCache = LruCache<String, PixelPalette>(64)
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -27,10 +28,10 @@ object ArtworkColorHelper {
             .build()
     }
 
-    suspend fun extractDominantHue(context: Context, artworkUrl: String?): Float? =
+    suspend fun extractBestPalette(context: Context, artworkUrl: String?): PixelPalette? =
         withContext(Dispatchers.IO) {
             if (artworkUrl.isNullOrBlank()) return@withContext null
-            hueCache.get(artworkUrl)?.let { return@withContext it }
+            paletteCache.get(artworkUrl)?.let { return@withContext it }
 
             val bitmap = runCatching {
                 val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
@@ -66,7 +67,8 @@ object ArtworkColorHelper {
                     Color.colorToHSV(pixel, hsv)
                     val sat = hsv[1]
                     val valB = hsv[2]
-                    if (sat < 0.20f || valB < 0.14f || valB > 0.96f) continue
+                    // Ignore near-black, near-white, and desaturated grays
+                    if (sat < 0.22f || valB < 0.16f || valB > 0.96f) continue
                     val weight = (sat * valB).toDouble()
                     val rad = Math.toRadians(hsv[0].toDouble())
                     sumSin += kotlin.math.sin(rad) * weight
@@ -78,22 +80,28 @@ object ArtworkColorHelper {
             if (scaled != bitmap) scaled.recycle()
             bitmap.recycle()
 
-            if (totalWeight <= 0.1) return@withContext null
-
-            var deg = Math.toDegrees(kotlin.math.atan2(sumSin, sumCos))
-            if (deg < 0) deg += 360.0
-            val result = deg.toFloat()
-            hueCache.put(artworkUrl, result)
-            result
+            val resolved = if (totalWeight <= 0.1) {
+                PixelPalette.SAGE
+            } else {
+                var deg = Math.toDegrees(kotlin.math.atan2(sumSin, sumCos))
+                if (deg < 0) deg += 360.0
+                val available = PixelPalette.entries
+                when {
+                    deg < 48.0 || deg >= 325.0 -> available.firstOrNull {
+                        it.name.contains("CORAL") || it.name.contains("ROSE") || it.name.contains("SUNSET") || it.name.contains("AMBER")
+                    } ?: available.first()
+                    deg < 175.0 -> available.firstOrNull {
+                        it.name.contains("SAGE") || it.name.contains("FOREST") || it.name.contains("MINT")
+                    } ?: available.first()
+                    deg < 255.0 -> available.firstOrNull {
+                        it.name.contains("OCEAN") || it.name.contains("BLUE") || it.name.contains("SLATE")
+                    } ?: available.first()
+                    else -> available.firstOrNull {
+                        it.name.contains("LAVENDER") || it.name.contains("VIOLET") || it.name.contains("PLUM")
+                    } ?: available.first()
+                }
+            }
+            paletteCache.put(artworkUrl, resolved)
+            resolved
         }
-
-    suspend fun extractBestPalette(context: Context, artworkUrl: String?): PixelPalette? {
-        val deg = extractDominantHue(context, artworkUrl) ?: return null
-        return when {
-            deg < 48f || deg >= 325f -> PixelPalette.SUNSET
-            deg < 175f -> PixelPalette.SAGE
-            deg < 255f -> PixelPalette.OCEAN
-            else -> PixelPalette.LAVENDER
-        }
-    }
 }

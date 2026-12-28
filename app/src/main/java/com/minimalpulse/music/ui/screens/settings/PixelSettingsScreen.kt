@@ -116,8 +116,6 @@ fun PixelSettingsScreen(
     themeMode: ThemeMode,
     palette: PixelPalette,
     oledPureBlack: Boolean,
-    adaptiveColorEnabled: Boolean = true,
-    onAdaptiveColorChange: (Boolean) -> Unit = {},
     isDark: Boolean,
     sleepRemainingSec: Int,
     playlistCount: Int = 0,
@@ -484,10 +482,10 @@ fun PixelSettingsScreen(
             }
         }
 
-        // 2. APPEARANCE (ECHOO 3-control card — zero manual swatches)
+        // 2. APPEARANCE (Clean 3-control card — zero manual swatches)
         SettingsCard(
             title = "APPEARANCE",
-            trailing = if (adaptiveColorEnabled) "ADAPTIVE" else if (isDark) "GRAPHITE" else "LIGHT"
+            trailing = if (autoMatchArt) "ADAPTIVE" else if (isDark) "GRAPHITE" else "LIGHT"
         ) {
             SlidingPillSelector(
                 labels = ThemeMode.entries.map { it.label },
@@ -502,17 +500,17 @@ fun PixelSettingsScreen(
 
             SettingsSwitchRow(
                 title = "Adaptive Album Color",
-                subtitle = if (adaptiveColorEnabled) {
-                    "App glow & accents follow playing song art"
+                subtitle = if (autoMatchArt) {
+                    "Shift Material You palette per playing song"
                 } else {
                     "Static neutral Graphite dark / minimal Light"
                 },
-                checked = adaptiveColorEnabled,
+                checked = autoMatchArt,
                 onCheckedChange = { enabled ->
                     autoMatchArt = enabled
                     PlayerSettingsPreferences.setAutoMatchArtEnabled(context, enabled)
                     onAutoMatchArtChange(enabled)
-                    onAdaptiveColorChange(enabled)
+                    if (!enabled) onPaletteChange(PixelPalette.GRAPHITE)
                 }
             )
 
@@ -847,7 +845,7 @@ fun PixelSettingsScreen(
             }
         }
 
-        // 5a. DOWNLOAD NOTIFICATIONS (Silent by default — no shade spam)
+        // 5a. OFFLINE ALERTS (Silent by default — no shade spam)
         SettingsCard(
             title = "OFFLINE ALERTS",
             trailing = when (downloadNotifMode) {
@@ -876,9 +874,9 @@ fun PixelSettingsScreen(
             )
             Text(
                 text = when (downloadNotifMode) {
-                    "OFF" -> "100% silent background caching. Check Offline Vault inside the app."
+                    "OFF" -> "100% silent background caching. Check Offline Vault inside app."
                     "ALL" -> "Shows a notification for every saved song and any failure."
-                    else -> "Recommended: zero spam on success; alerts only if a download fails."
+                    else -> "Zero spam on success; alerts only if a download fails."
                 },
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

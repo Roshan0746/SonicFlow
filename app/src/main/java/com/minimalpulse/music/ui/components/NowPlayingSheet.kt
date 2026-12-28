@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,11 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import com.minimalpulse.music.ui.theme.LocalIsDarkTheme
-import com.minimalpulse.music.ui.theme.LocalAmbientColors
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -119,9 +115,6 @@ fun NowPlayingSheet(
     val track = state.currentTrack ?: return
     val displayTrack = liveTrack ?: track
     val context = LocalContext.current
-    val echooAmbient = LocalAmbientColors.current
-    val echooIsDark = LocalIsDarkTheme.current
-    val echooBaseBg = MaterialTheme.colorScheme.background
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -184,37 +177,7 @@ fun NowPlayingSheet(
                 shape = morphShape
                 clip = y > 0.5f
             }
-            .drawBehind {
-                drawRect(color = echooBaseBg)
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            echooAmbient.glowTop.copy(alpha = (echooAmbient.glowTop.alpha * 1.1f).coerceIn(0f, 0.94f)),
-                            echooAmbient.glowMid.copy(alpha = (echooAmbient.glowMid.alpha * 1.1f).coerceIn(0f, 0.72f)),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.25f),
-                        radius = size.width * 1.32f
-                    )
-                )
-                if (echooAmbient.glowBottom.alpha > 0.01f) {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(echooAmbient.glowBottom, Color.Transparent),
-                            center = Offset(size.width * 0.85f, size.height * 0.72f),
-                            radius = size.width * 0.95f
-                        )
-                    )
-                }
-                val scrim = if (echooIsDark) Color.Black.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.62f)
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.48f to Color.Transparent,
-                        1.0f to scrim
-                    )
-                )
-            }
+            .background(MaterialTheme.colorScheme.background)
             .pointerInput(Unit) {
                 val velocityTracker = VelocityTracker()
                 detectVerticalDragGestures(
@@ -667,17 +630,16 @@ fun NowPlayingSheet(
             Spacer(modifier = Modifier.height(18.dp))
 
             // Signature Pixel Wavy Seekbar with thumb morph + floating live scrub time tooltip
-            WaveformSeekbar(
+            WavySeekbar(
                 progress = progress,
-                trackKey = track.id,
-                activeColor = echooAmbient.accent,
-                inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (echooIsDark) 0.24f else 0.16f),
+                isPlaying = state.isPlaying,
                 onSeek = { frac -> onSeekTo((frac * durationMs).toLong()) },
-                onScrubChange = { scrubbing, frac ->
+                progressProvider = { progress },
+                onScrubbingChange = { scrubbing, frac ->
                     isScrubbing = scrubbing
                     scrubFraction = frac
                 },
-                height = 46.dp
+                tooltipFormatter = { frac -> formatTime((frac * durationMs).toLong()) }
             )
 
             Row(
@@ -747,7 +709,8 @@ fun NowPlayingSheet(
                 val kickPx = with(density) { 4.dp.toPx() }
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .width(64.dp)
+                        .height(54.dp)
                         .graphicsLayer { translationX = prevKick.value }
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.secondaryContainer)
@@ -788,7 +751,8 @@ fun NowPlayingSheet(
 
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .width(64.dp)
+                        .height(54.dp)
                         .graphicsLayer { translationX = nextKick.value }
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.secondaryContainer)
