@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -23,6 +25,18 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
+      - name: Restore Persistent Debug Keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p ~/.android
+            echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > ~/.android/debug.keystore
+            echo "Restored persistent debug.keystore"
+          else
+            echo "No DEBUG_KEYSTORE_BASE64 secret set; using ephemeral debug keystore"
+          fi
+
       - name: Build Debug APK
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
@@ -32,3 +46,15 @@ jobs:
           name: pixel-player-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+
+      - name: Prepare Release APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk PixelPlayer-latest.apk
+
+      - name: Publish GitHub Release for OTA
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Pixel Player v1.0.${{ github.run_number }}
+          files: PixelPlayer-latest.apk
+          generate_release_notes: true
+          make_latest: true
