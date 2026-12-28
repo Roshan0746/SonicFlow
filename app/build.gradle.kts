@@ -21,6 +21,8 @@ android {
 
         // Replace with your legal music backend / self-hosted Navidrome / Subsonic / REST API base URL
         buildConfigField("String", "API_BASE_URL", "\"https://dishes-toolbar-lance-beauty.trycloudflare.com/\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"59370456722-gs1df1a6kavabsv98jqit6qe45f66o6t.apps.googleusercontent.com\"")
+        buildConfigField("String", "BETA_OWNER_EMAIL", "\"rsagvekar46@gmail.com\"")
     }
 
     signingConfigs {
@@ -119,6 +121,11 @@ dependencies {
     // YouTube stream extraction (runs on device IP, solves n-sig/cipher)
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
     implementation("com.github.teamnewpipe:newpipeextractor:v0.27.1")
+
+    // Google Sign-In (Android Credential Manager)
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     // Coil 3 Image Loading
     implementation(libs.coil.compose)

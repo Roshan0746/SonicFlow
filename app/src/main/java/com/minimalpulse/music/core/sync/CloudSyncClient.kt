@@ -1,6 +1,7 @@
 package com.minimalpulse.music.core.sync
 
 import android.content.Context
+import com.minimalpulse.music.BuildConfig
 import com.minimalpulse.music.core.backup.PixelBackupPayload
 import com.minimalpulse.music.core.prefs.PlayHistoryStore
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
@@ -22,7 +23,8 @@ data class CloudSyncSession(
     val token: String,
     val lastSyncedMs: Long,
     val displayName: String = username,
-    val phone: String = ""
+    val phone: String = "",
+    val email: String = ""
 )
 
 data class SyncResult(
@@ -54,6 +56,7 @@ object CloudSyncClient {
     private const val KEY_USERNAME = "username"
     private const val KEY_DISPLAY_NAME = "display_name"
     private const val KEY_PHONE = "phone"
+    private const val KEY_EMAIL = "email"
     private const val KEY_TOKEN = "token"
     private const val KEY_LAST_SYNC = "last_sync_ms"
 
@@ -69,13 +72,15 @@ object CloudSyncClient {
         val token = prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() } ?: return null
         val displayName = prefs.getString(KEY_DISPLAY_NAME, null)?.takeIf { it.isNotBlank() } ?: user
         val phone = prefs.getString(KEY_PHONE, null).orEmpty()
+        val email = prefs.getString(KEY_EMAIL, null).orEmpty()
         val last = prefs.getLong(KEY_LAST_SYNC, 0L)
         return CloudSyncSession(
             username = user,
             token = token,
             lastSyncedMs = last,
             displayName = displayName,
-            phone = phone
+            phone = phone,
+            email = email
         )
     }
 
@@ -89,15 +94,73 @@ object CloudSyncClient {
         displayName: String,
         phone: String,
         token: String,
-        lastSyncedMs: Long
+        lastSyncedMs: Long,
+        email: String = ""
     ) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_USERNAME, username)
             .putString(KEY_DISPLAY_NAME, displayName)
             .putString(KEY_PHONE, phone)
+            .putString(KEY_EMAIL, email)
             .putString(KEY_TOKEN, token)
             .putLong(KEY_LAST_SYNC, lastSyncedMs)
             .apply()
+    }
+
+    fun isBetaOwner(context: Context): Boolean {
+        val email = getSession(context)?.email?.trim().orEmpty()
+        return email.isNotBlank() && email.equals(BuildConfig.BETA_OWNER_EMAIL, ignoreCase = true)
+    }
+
+    suspend fun signInWithGoogle(
+        context: Context,
+        okHttpClient: OkHttpClient,
+        idToken: String,
+        email: String,
+        displayName: String
+    ): SyncResult = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim().lowercase()
+        val cleanName = displayName.trim().ifBlank { cleanEmail.substringBefore("@") }
+        val bodyJson = JSONObject()
+            .put("id_token", idToken)
+            .put("email", cleanEmail)
+            .put("name", cleanName)
+            .toString()
+        val req = Request.Builder()
+            .url("${baseUrl(context)}/api/sync/google-login")
+            .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        try {
+            okHttpClient.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (resp.isSuccessful) {
+                    val obj = JSONObject(raw)
+                    val token = obj.optString("token").ifBlank { "google_local" }
+                    val user = obj.optString("username").ifBlank { cleanEmail }
+                    val nameOut = obj.optString("display_name").ifBlank { cleanName }
+                    val isNew = obj.optBoolean("is_new_user", false)
+                    saveSession(context, user, nameOut, "", token, System.currentTimeMillis(), cleanEmail)
+                    return@withContext SyncResult(
+                        ok = true,
+                        message = "Signed in as $nameOut",
+                        isNewUser = isNew
+                    )
+                }
+                if (resp.code == 404) {
+                    saveSession(context, cleanEmail, cleanName, "", "google_pending_backend", System.currentTimeMillis(), cleanEmail)
+                    return@withContext SyncResult(
+                        ok = true,
+                        message = "Signed in as $cleanName (cloud sync endpoint pending update)",
+                        isNewUser = false
+                    )
+                }
+                val err = runCatching { JSONObject(raw).optString("detail") }.getOrNull().orEmpty()
+                SyncResult(ok = false, message = err.ifBlank { "Google sign-in failed (${resp.code})" })
+            }
+        } catch (e: Exception) {
+            saveSession(context, cleanEmail, cleanName, "", "google_offline_session", System.currentTimeMillis(), cleanEmail)
+            SyncResult(ok = true, message = "Signed in as $cleanName")
+        }
     }
 
     private fun updateLastSync(context: Context, ts: Long, displayName: String? = null, phone: String? = null) {

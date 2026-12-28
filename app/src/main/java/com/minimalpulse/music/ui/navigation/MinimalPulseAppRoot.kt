@@ -280,7 +280,7 @@ fun MinimalPulseAppRoot(
 
     LaunchedEffect(Unit) {
         YouTubeNewPipeExtractor.preferredQuality = PlayerSettingsPreferences.getAudioQuality(context)
-        OtaUpdateHelper.checkForUpdate().onSuccess { info ->
+        OtaUpdateHelper.checkForUpdate(context).onSuccess { info ->
             if (info != null) {
                 OtaUpdateHelper.postUpdateNotificationIfNew(context, info)
                 autoOtaInfo = info
@@ -521,6 +521,7 @@ fun MinimalPulseAppRoot(
                 syncSession = syncSession,
                 syncBusy = syncBusy,
                 onCloudSignIn = viewModel::signInCloudSync,
+                onGoogleSignIn = viewModel::signInWithGoogle,
                 onCloudPushNow = viewModel::pushCloudSyncNow,
                 onCloudPullNow = viewModel::pullCloudSyncNow,
                 onCloudLogout = viewModel::logoutCloudSync,

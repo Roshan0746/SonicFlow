@@ -17,6 +17,7 @@ import androidx.core.content.FileProvider
 import com.minimalpulse.music.BuildConfig
 import com.minimalpulse.music.MainActivity
 import com.minimalpulse.music.R
+import com.minimalpulse.music.core.sync.CloudSyncClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -58,10 +59,16 @@ object OtaUpdateHelper {
             .build()
     }
 
-    suspend fun checkForUpdate(): Result<OtaUpdateInfo?> = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(context: Context? = null): Result<OtaUpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
+            val isBeta = context != null && CloudSyncClient.isBetaOwner(context)
+            val targetUrl = if (isBeta) {
+                "https://api.github.com/repos/Roshan0746/SonicFlow/releases?per_page=10"
+            } else {
+                LATEST_RELEASE_URL
+            }
             val req = Request.Builder()
-                .url(LATEST_RELEASE_URL)
+                .url(targetUrl)
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "PixelPlayer-OTA")
                 .build()
@@ -71,7 +78,22 @@ object OtaUpdateHelper {
                     throw IllegalStateException("GitHub returned HTTP ${resp.code}")
                 }
                 val raw = resp.body?.string() ?: throw IllegalStateException("Empty response")
-                val json = JSONObject(raw)
+                val json = if (isBeta) {
+                    val arr = org.json.JSONArray(raw)
+                    var best: JSONObject? = null
+                    var bestCode = -1
+                    for (i in 0 until arr.length()) {
+                        val candidate = arr.optJSONObject(i) ?: continue
+                        val cCode = parseBuildNumber(candidate.optString("tag_name"))
+                        if (cCode > bestCode) {
+                            bestCode = cCode
+                            best = candidate
+                        }
+                    }
+                    best ?: return@use null
+                } else {
+                    JSONObject(raw)
+                }
                 val tag = json.optString("tag_name").trim()
                 val rawBody = json.optString("body").trim()
                 val notes = formatChangelog(rawBody)

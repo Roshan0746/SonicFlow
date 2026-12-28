@@ -5,6 +5,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -89,6 +93,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimalpulse.music.BuildConfig
+import android.app.Activity
+import com.minimalpulse.music.core.auth.GoogleSignInHelper
 import com.minimalpulse.music.core.backup.BackupHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.sync.CloudSyncSession
@@ -139,6 +145,7 @@ fun PixelSettingsScreen(
     syncSession: CloudSyncSession? = null,
     syncBusy: Boolean = false,
     onCloudSignIn: (String, String, String) -> Unit = { _, _, _ -> },
+    onGoogleSignIn: (String, String, String) -> Unit = { _, _, _ -> },
     onCloudPushNow: () -> Unit = {},
     onCloudPullNow: () -> Unit = {},
     onCloudLogout: () -> Unit = {},
@@ -333,7 +340,7 @@ fun PixelSettingsScreen(
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
                             MaterialTheme.colorScheme.surfaceContainer
                         )
                     )
@@ -343,10 +350,25 @@ fun PixelSettingsScreen(
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
                     shape = PixelShapes.HeroCard
                 )
-                .padding(15.dp)
+                .padding(16.dp)
         ) {
+            AnimatedContent(
+                targetState = syncSession,
+                transitionSpec = {
+                    (fadeIn(tween(240)) + slideInVertically(tween(260)) { it / 6 })
+                        .togetherWith(fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it / 8 })
+                },
+                label = "accountCardTransition"
+            ) { session ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (syncSession == null) {
+                if (session == null) {
+                    val googleInteraction = remember { MutableInteractionSource() }
+                    val googlePressed by googleInteraction.collectIsPressedAsState()
+                    val googleScale by animateFloatAsState(
+                        targetValue = if (googlePressed) 0.96f else 1f,
+                        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+                        label = "googleBtnScale"
+                    )
                     Text(
                         text = "ACCOUNT & CLOUD SYNC",
                         fontSize = 10.sp,
@@ -355,70 +377,81 @@ fun PixelSettingsScreen(
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Text(
-                        text = "Sign in with your Phone Number + 4-digit PIN (auto-creates on first login). Syncs playlists, history & Day/Night taste across phones.",
+                        text = "One-tap Google Sign-In to auto-sync your playlists, offline songs & listening history across phones. Playback works without login too.",
                         fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    OutlinedTextField(
-                        value = syncNameInput,
-                        onValueChange = { syncNameInput = it },
-                        singleLine = true,
-                        shape = PixelShapes.Input,
-                        label = { Text("Your Name (optional if returning)") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = syncPhoneInput,
-                            onValueChange = { input ->
-                                syncPhoneInput = input.filter { it.isDigit() || it == '+' || it == ' ' }.take(15)
-                            },
-                            singleLine = true,
-                            shape = PixelShapes.Input,
-                            label = { Text("Phone Number") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            modifier = Modifier.weight(1.45f)
-                        )
-                        OutlinedTextField(
-                            value = syncPinInput,
-                            onValueChange = { input ->
-                                syncPinInput = input.filter { it.isDigit() }.take(6)
-                            },
-                            singleLine = true,
-                            shape = PixelShapes.Input,
-                            label = { Text("4-Digit PIN") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    val phoneDigitsCount = syncPhoneInput.count { it.isDigit() }
                     Button(
-                        enabled = !syncBusy && phoneDigitsCount >= 10 && syncPinInput.length >= 4,
-                        onClick = { onCloudSignIn(syncPhoneInput, syncNameInput, syncPinInput) },
+                        enabled = !syncBusy,
+                        interactionSource = googleInteraction,
+                        onClick = {
+                            val activity = context as? Activity
+                            if (activity == null) {
+                                Toast.makeText(context, "Unable to open Google Sign-In.", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            scope.launch {
+                                GoogleSignInHelper.signIn(activity)
+                                    .onSuccess { auth ->
+                                        onGoogleSignIn(auth.idToken, auth.email, auth.displayName)
+                                    }
+                                    .onFailure { err ->
+                                        Toast.makeText(context, err.message ?: "Google Sign-In failed.", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                        },
                         shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth()
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .graphicsLayer {
+                                scaleX = googleScale
+                                scaleY = googleScale
+                            }
                     ) {
-                        Text(
-                            text = if (syncBusy) "Connecting…" else "Sign In / Create Account",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (syncBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Signing in…", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "G",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF4285F4)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Continue with Google", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 } else {
-                    val syncedText = if (syncSession.lastSyncedMs > 0L) {
-                        SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(syncSession.lastSyncedMs))
+                    val syncedText = if (session.lastSyncedMs > 0L) {
+                        SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(session.lastSyncedMs))
                     } else {
                         "Ready to sync"
                     }
-                    val shownName = syncSession.displayName.takeIf { it.isNotBlank() } ?: "@${syncSession.username}"
-                    val subLine = if (syncSession.phone.isNotBlank()) {
-                        "${syncSession.phone} • $syncedText • $playlistCount playlist(s)"
-                    } else {
-                        "$syncedText • $playlistCount playlist(s)"
+                    val shownName = session.displayName.takeIf { it.isNotBlank() } ?: "@${session.username}"
+                    val subLine = when {
+                        session.email.isNotBlank() -> "${session.email} • $syncedText"
+                        session.phone.isNotBlank() -> "${session.phone} • $syncedText"
+                        else -> "$syncedText • $playlistCount playlist(s)"
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -995,7 +1028,7 @@ fun PixelSettingsScreen(
                             onClick = {
                                 otaChecking = true
                                 scope.launch {
-                                    val res = OtaUpdateHelper.checkForUpdate()
+                                    val res = OtaUpdateHelper.checkForUpdate(context)
                                     otaChecking = false
                                     res.onSuccess { info ->
                                         if (info != null) {
@@ -1188,6 +1221,7 @@ fun PixelSettingsScreen(
                         }
                     }
                 }
+            }
             }
         }
 

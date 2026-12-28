@@ -298,6 +298,30 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun signInWithGoogle(idToken: String, email: String, displayName: String) {
+        if (_syncBusy.value) return
+        viewModelScope.launch {
+            _syncBusy.value = true
+            val res = CloudSyncClient.signInWithGoogle(appContext, okHttpClient, idToken, email, displayName)
+            if (res.ok) {
+                _syncSession.value = CloudSyncClient.getSession(appContext)
+                if (res.isNewUser) {
+                    CloudSyncClient.pushData(appContext, okHttpClient)
+                } else {
+                    val pulled = CloudSyncClient.pullData(appContext, okHttpClient)
+                    if (pulled.ok && (pulled.playlistsCount > 0 || pulled.historyCount > 0 || pulled.offlineCount > 0)) {
+                        reloadAfterRestore()
+                    } else if (pulled.ok) {
+                        CloudSyncClient.pushData(appContext, okHttpClient)
+                    }
+                }
+                _syncSession.value = CloudSyncClient.getSession(appContext)
+            }
+            _syncBusy.value = false
+            Toast.makeText(appContext, res.message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun signInCloudSync(phone: String, name: String, pin: String) {
         if (_syncBusy.value) return
         viewModelScope.launch {
