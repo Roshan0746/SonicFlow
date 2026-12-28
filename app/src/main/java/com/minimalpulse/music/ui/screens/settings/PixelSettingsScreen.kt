@@ -116,6 +116,8 @@ fun PixelSettingsScreen(
     themeMode: ThemeMode,
     palette: PixelPalette,
     oledPureBlack: Boolean,
+    adaptiveColorEnabled: Boolean = true,
+    onAdaptiveColorChange: (Boolean) -> Unit = {},
     isDark: Boolean,
     sleepRemainingSec: Int,
     playlistCount: Int = 0,
@@ -151,6 +153,9 @@ fun PixelSettingsScreen(
     var gaplessEnabled by remember { mutableStateOf(PlayerSettingsPreferences.isGaplessEnabled(context)) }
     var hideShortClips by remember { mutableStateOf(PlayerSettingsPreferences.isHideShortClipsEnabled(context)) }
     var audioQuality by remember { mutableStateOf(PlayerSettingsPreferences.getAudioQuality(context)) }
+    var downloadNotifMode by remember { mutableStateOf(PlayerSettingsPreferences.getDownloadNotifMode(context)) }
+    var devTapCount by remember { mutableStateOf(0) }
+    var devModeUnlocked by remember { mutableStateOf(false) }
     val usedOfflineBytes by produceState(initialValue = 0L, offlineStorageCapMb) {
         value = OfflineStorageCleaner.getOfflineAudioBytes(context)
     }
@@ -479,10 +484,10 @@ fun PixelSettingsScreen(
             }
         }
 
-        // 2. APPEARANCE
+        // 2. APPEARANCE (ECHOO 3-control card — zero manual swatches)
         SettingsCard(
             title = "APPEARANCE",
-            trailing = palette.label.uppercase(Locale.getDefault())
+            trailing = if (adaptiveColorEnabled) "ADAPTIVE" else if (isDark) "GRAPHITE" else "LIGHT"
         ) {
             SlidingPillSelector(
                 labels = ThemeMode.entries.map { it.label },
@@ -493,83 +498,21 @@ fun PixelSettingsScreen(
                 }
             )
 
-            // Fixed 42.dp touch slots so scaling active swatch causes ZERO layout jitter
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PixelPalette.entries.forEach { p ->
-                    val active = p == palette
-                    val swatchScaleState = animateFloatAsState(
-                        targetValue = if (active) 1f else 0.80f,
-                        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
-                        label = "swatchScale"
-                    )
-                    val borderWidth by animateDpAsState(
-                        targetValue = if (active) 2.5.dp else 0.dp,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-                        label = "swatchBorder"
-                    )
-                    val checkAlphaState = animateFloatAsState(
-                        targetValue = if (active) 1f else 0f,
-                        animationSpec = tween(160),
-                        label = "swatchCheckAlpha"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .bouncyPress(
-                                scale = 0.90f,
-                                haptic = HapticFeedbackType.TextHandleMove,
-                                showRipple = false,
-                                onClick = { onPaletteChange(p) }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .graphicsLayer {
-                                    val s = swatchScaleState.value
-                                    scaleX = s
-                                    scaleY = s
-                                }
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(p.swatchPrimary, p.swatchContainer)))
-                                .border(
-                                    width = borderWidth,
-                                    color = if (active) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                    shape = CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = if (active) "${p.label} selected" else null,
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .graphicsLayer { alpha = checkAlphaState.value }
-                            )
-                        }
-                    }
-                }
-            }
-
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             SettingsSwitchRow(
-                title = "Auto-Match Album Art",
-                subtitle = "Shift accent hue per playing song",
-                checked = autoMatchArt,
+                title = "Adaptive Album Color",
+                subtitle = if (adaptiveColorEnabled) {
+                    "App glow & accents follow playing song art"
+                } else {
+                    "Static neutral Graphite dark / minimal Light"
+                },
+                checked = adaptiveColorEnabled,
                 onCheckedChange = { enabled ->
                     autoMatchArt = enabled
                     PlayerSettingsPreferences.setAutoMatchArtEnabled(context, enabled)
                     onAutoMatchArtChange(enabled)
+                    onAdaptiveColorChange(enabled)
                 }
             )
 
@@ -904,6 +847,44 @@ fun PixelSettingsScreen(
             }
         }
 
+        // 5a. DOWNLOAD NOTIFICATIONS (Silent by default — no shade spam)
+        SettingsCard(
+            title = "OFFLINE ALERTS",
+            trailing = when (downloadNotifMode) {
+                "OFF" -> "SILENT"
+                "ALL" -> "ALL"
+                else -> "ERRORS ONLY"
+            }
+        ) {
+            SlidingPillSelector(
+                labels = listOf("Errors", "Silent", "All"),
+                selectedIndex = when (downloadNotifMode) {
+                    "OFF" -> 1
+                    "ALL" -> 2
+                    else -> 0
+                },
+                containerShape = CircleShape,
+                onSelect = { idx ->
+                    val next = when (idx) {
+                        1 -> "OFF"
+                        2 -> "ALL"
+                        else -> "ERRORS_ONLY"
+                    }
+                    downloadNotifMode = next
+                    PlayerSettingsPreferences.setDownloadNotifMode(context, next)
+                }
+            )
+            Text(
+                text = when (downloadNotifMode) {
+                    "OFF" -> "100% silent background caching. Check Offline Vault inside the app."
+                    "ALL" -> "Shows a notification for every saved song and any failure."
+                    else -> "Recommended: zero spam on success; alerts only if a download fails."
+                },
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         // 5b. APP UPDATES (GitHub Releases OTA)
         SettingsCard(
             title = "APP UPDATES",
@@ -914,7 +895,23 @@ fun PixelSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(PixelShapes.Input)
+                        .clickable {
+                            devTapCount += 1
+                            if (!devModeUnlocked) {
+                                val left = 7 - devTapCount
+                                if (left <= 0) {
+                                    devModeUnlocked = true
+                                    Toast.makeText(context, "Developer server settings unlocked", Toast.LENGTH_SHORT).show()
+                                } else if (left <= 3) {
+                                    Toast.makeText(context, "$left taps left to unlock Dev URL", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                ) {
                     Text(
                         text = if (otaChecking) "Checking GitHub..." else "Pixel Player OTA Updater",
                         fontSize = 13.5.sp,
@@ -1018,7 +1015,7 @@ fun PixelSettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Backend Server & JSON Backup",
+                        text = if (devModeUnlocked) "Dev Server & JSON Backup" else "JSON Backup & Status",
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -1041,14 +1038,23 @@ fun PixelSettingsScreen(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    OutlinedTextField(
-                        value = backendUrl,
-                        onValueChange = { backendUrl = it },
-                        singleLine = true,
-                        shape = PixelShapes.Input,
-                        label = { Text("API Base URL") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (devModeUnlocked) {
+                        OutlinedTextField(
+                            value = backendUrl,
+                            onValueChange = { backendUrl = it },
+                            singleLine = true,
+                            shape = PixelShapes.Input,
+                            label = { Text("API Base URL") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Text(
+                            text = if (pingOk == false) "Server: Checking..." else "Server: Connected",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

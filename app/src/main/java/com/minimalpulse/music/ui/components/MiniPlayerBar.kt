@@ -15,6 +15,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -37,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -51,6 +54,8 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.minimalpulse.music.domain.model.PlayerUiState
+import com.minimalpulse.music.ui.theme.LocalAmbientColors
+import com.minimalpulse.music.ui.theme.LocalIsDarkTheme
 import com.minimalpulse.music.ui.theme.PixelShapes
 import kotlin.math.abs
 
@@ -65,11 +70,12 @@ fun MiniPlayerBar(
 ) {
     val track = state.currentTrack
     val context = LocalContext.current
+    val ambient = LocalAmbientColors.current
+    val isDark = LocalIsDarkTheme.current
     val rawProgress = if (state.durationMs > 0L) {
         (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    // Smooth linear progress; snap immediately on track change or seek jumps (> 5%)
     val smoothProgress = remember { Animatable(rawProgress) }
     LaunchedEffect(track?.id) {
         smoothProgress.snapTo(rawProgress)
@@ -98,28 +104,41 @@ fun MiniPlayerBar(
     ) {
         if (track == null) return@AnimatedVisibility
 
-        val primaryColor = MaterialTheme.colorScheme.primary
-        val trackBgColor = MaterialTheme.colorScheme.surface
+        val accentColor = ambient.accent
+        val trackBgColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+        val capsuleShape = RoundedCornerShape(20.dp)
+        val glassBg = if (isDark) {
+            Color(0xFF16151E).copy(alpha = 0.88f)
+        } else {
+            Color.White.copy(alpha = 0.92f)
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .clip(PixelShapes.Card)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .bouncyPress(scale = 0.98f, onClick = onExpand)
+                .padding(horizontal = 14.dp)
+                .shadow(
+                    elevation = if (isDark) 16.dp else 10.dp,
+                    shape = capsuleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.45f),
+                    spotColor = Color.Black.copy(alpha = 0.45f)
+                )
+                .clip(capsuleShape)
+                .background(glassBg)
+                .border(1.dp, ambient.glassBorder, capsuleShape)
+                .bouncyPress(scale = 0.985f, onClick = onExpand)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
-                    .padding(start = 10.dp, end = 10.dp),
+                    .height(60.dp)
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(PixelShapes.RowArt)
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
@@ -128,7 +147,7 @@ fun MiniPlayerBar(
                             model = remember(track.artworkUrl) {
                                 ImageRequest.Builder(context)
                                     .data(track.artworkUrl)
-                                    .crossfade(260)
+                                    .crossfade(240)
                                     .build()
                             },
                             contentDescription = track.title,
@@ -139,7 +158,7 @@ fun MiniPlayerBar(
                         Icon(
                             imageVector = Icons.Rounded.MusicNote,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = accentColor
                         )
                     }
                     androidx.compose.animation.AnimatedVisibility(
@@ -150,15 +169,15 @@ fun MiniPlayerBar(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.42f)),
+                                .background(Color.Black.copy(alpha = 0.44f)),
                             contentAlignment = Alignment.Center
                         ) {
                             ExpressiveEqBars(
                                 isPlaying = state.isPlaying,
                                 color = Color.White,
-                                barWidth = 3.dp,
-                                barSpacing = 2.5.dp,
-                                maxHeight = 16.dp
+                                barWidth = 2.5.dp,
+                                barSpacing = 2.dp,
+                                maxHeight = 14.dp
                             )
                         }
                     }
@@ -174,7 +193,7 @@ fun MiniPlayerBar(
                     ) { title ->
                         Text(
                             text = title,
-                            fontSize = 14.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -195,7 +214,7 @@ fun MiniPlayerBar(
                     }
                     Text(
                         text = track.artist,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -204,7 +223,7 @@ fun MiniPlayerBar(
 
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(PixelShapes.MediumCard)
                         .bouncyPress(
                             scale = 0.90f,
@@ -216,26 +235,27 @@ fun MiniPlayerBar(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                         contentDescription = "Queue",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
 
                 MorphingPlayPauseButton(
                     isPlaying = state.isPlaying,
                     onClick = onTogglePlayPause,
-                    size = 42.dp,
-                    iconSize = 22.dp,
-                    playingCorner = 14.dp
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                    playingCorner = 12.dp
                 )
             }
 
-            // Draw-phase linear progress indicator (zero recompositions during playback interpolation)
+            // Draw-phase hairline progress bar
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
+                    .height(2.dp)
             ) {
                 val cy = size.height / 2f
                 val w = size.width
@@ -249,7 +269,7 @@ fun MiniPlayerBar(
                 )
                 if (p > 0f) {
                     drawLine(
-                        color = primaryColor,
+                        color = accentColor,
                         start = Offset(0f, cy),
                         end = Offset(w * p, cy),
                         strokeWidth = size.height,

@@ -54,12 +54,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             var themeMode by remember { mutableStateOf(ThemePreferences.getThemeMode(this)) }
             var palette by remember { mutableStateOf(ThemePreferences.getPalette(this)) }
+            var adaptiveColorEnabled by remember { mutableStateOf(ThemePreferences.getAdaptiveColor(this)) }
+            var dominantHue by remember { mutableStateOf<Float?>(null) }
             var oledPureBlack by remember { mutableStateOf(ThemePreferences.getOled(this)) }
-            var colorTransitionMs by remember { mutableStateOf(320) }
+            var colorTransitionMs by remember { mutableStateOf(360) }
 
             MinimalPulseTheme(
                 themeMode = themeMode,
                 palette = palette,
+                adaptiveColorEnabled = adaptiveColorEnabled,
+                dominantHue = dominantHue,
                 oledPureBlack = oledPureBlack,
                 colorTransitionMs = colorTransitionMs
             ) {
@@ -69,24 +73,33 @@ class MainActivity : ComponentActivity() {
                     incomingShareText = pendingShare,
                     onConsumeIncomingShare = { sharedTextState.value = null },
                     palette = palette,
+                    adaptiveColorEnabled = adaptiveColorEnabled,
                     oledPureBlack = oledPureBlack,
                     onThemeModeChange = {
-                        colorTransitionMs = 320
+                        colorTransitionMs = 300
                         themeMode = it
                         ThemePreferences.setThemeMode(this, it)
                     },
                     onPaletteChange = {
-                        colorTransitionMs = 320
+                        colorTransitionMs = 300
                         palette = it
                         ThemePreferences.setPalette(this, it)
                     },
                     onAutoPaletteChange = {
-                        colorTransitionMs = 500
+                        colorTransitionMs = 520
                         palette = it
-                        ThemePreferences.setPalette(this, it)
+                    },
+                    onAdaptiveColorChange = {
+                        colorTransitionMs = 320
+                        adaptiveColorEnabled = it
+                        ThemePreferences.setAdaptiveColor(this, it)
+                    },
+                    onDominantHueChange = { hue ->
+                        colorTransitionMs = 520
+                        dominantHue = hue
                     },
                     onOledChange = {
-                        colorTransitionMs = 320
+                        colorTransitionMs = 300
                         oledPureBlack = it
                         ThemePreferences.setOled(this, it)
                     }

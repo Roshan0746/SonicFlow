@@ -31,6 +31,7 @@ object PlayerSettingsPreferences {
     private const val KEY_AUDIO_QUALITY = "audio_quality"
     private const val KEY_OFFLINE_ONLY = "offline_only_mode"
     private const val KEY_OFFLINE_STORAGE_CAP_MB = "offline_storage_cap_mb"
+    private const val KEY_DOWNLOAD_NOTIF_MODE = "download_notif_mode"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -47,6 +48,27 @@ object PlayerSettingsPreferences {
      */
     fun getOfflineStorageCapMb(context: Context): Int =
         prefs(context).getInt(KEY_OFFLINE_STORAGE_CAP_MB, 0).coerceAtLeast(0)
+
+    /**
+     * Download notification policy: "ERRORS_ONLY" (default), "OFF" (100% silent), or "ALL".
+     */
+    fun getDownloadNotifMode(context: Context): String {
+        val raw = prefs(context).getString(KEY_DOWNLOAD_NOTIF_MODE, "ERRORS_ONLY") ?: "ERRORS_ONLY"
+        return when (raw.uppercase()) {
+            "OFF" -> "OFF"
+            "ALL" -> "ALL"
+            else -> "ERRORS_ONLY"
+        }
+    }
+
+    fun setDownloadNotifMode(context: Context, mode: String) {
+        val normalized = when (mode.uppercase()) {
+            "OFF" -> "OFF"
+            "ALL" -> "ALL"
+            else -> "ERRORS_ONLY"
+        }
+        prefs(context).edit().putString(KEY_DOWNLOAD_NOTIF_MODE, normalized).apply()
+    }
 
     fun setOfflineStorageCapMb(context: Context, capMb: Int) {
         val normalized = when (capMb) {

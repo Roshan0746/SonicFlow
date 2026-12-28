@@ -7,6 +7,7 @@ object ThemePreferences {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_PALETTE = "pixel_palette"
     private const val KEY_OLED = "oled_pure_black"
+    private const val KEY_ADAPTIVE_COLOR = "adaptive_album_color"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -21,12 +22,19 @@ object ThemePreferences {
     }
 
     fun getPalette(context: Context): PixelPalette {
-        val raw = prefs(context).getString(KEY_PALETTE, PixelPalette.SAGE.name)
-        return PixelPalette.entries.firstOrNull { it.name == raw } ?: PixelPalette.SAGE
+        val raw = prefs(context).getString(KEY_PALETTE, PixelPalette.GRAPHITE.name)
+        return PixelPalette.entries.firstOrNull { it.name == raw } ?: PixelPalette.GRAPHITE
     }
 
     fun setPalette(context: Context, palette: PixelPalette) {
         prefs(context).edit().putString(KEY_PALETTE, palette.name).apply()
+    }
+
+    fun getAdaptiveColor(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ADAPTIVE_COLOR, true)
+
+    fun setAdaptiveColor(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ADAPTIVE_COLOR, enabled).apply()
     }
 
     fun getOled(context: Context): Boolean =

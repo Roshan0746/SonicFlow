@@ -14,6 +14,7 @@ import androidx.work.workDataOf
 import com.minimalpulse.music.MinimalPulseApp
 import com.minimalpulse.music.core.prefs.DownloadOrigin
 import com.minimalpulse.music.core.prefs.OfflineMetaStore
+import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.data.local.dao.MusicDao
 import com.minimalpulse.music.data.remote.YouTubeInnerTubeClient
 import com.minimalpulse.music.domain.model.DownloadStatus
@@ -407,6 +408,7 @@ class DownloadWorker @AssistedInject constructor(
     }
 
     private fun postCompletionNotification(notificationId: Int, title: String, bytes: Long) {
+        if (PlayerSettingsPreferences.getDownloadNotifMode(applicationContext) != "ALL") return
         val note = NotificationCompat.Builder(applicationContext, MinimalPulseApp.CHANNEL_DOWNLOADS)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("Saved offline")
@@ -421,6 +423,7 @@ class DownloadWorker @AssistedInject constructor(
     }
 
     private fun postFailureNotification(notificationId: Int, title: String) {
+        if (PlayerSettingsPreferences.getDownloadNotifMode(applicationContext) == "OFF") return
         val note = NotificationCompat.Builder(applicationContext, MinimalPulseApp.CHANNEL_DOWNLOADS)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("Download failed")

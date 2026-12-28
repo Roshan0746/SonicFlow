@@ -88,6 +88,8 @@ import com.minimalpulse.music.core.update.OtaUpdateInfo
 import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
 import com.minimalpulse.music.domain.model.DownloadStatus
 import com.minimalpulse.music.domain.model.Track
+import com.minimalpulse.music.ui.components.EchooAmbientBackdrop
+import com.minimalpulse.music.ui.components.EchooFloatingDock
 import com.minimalpulse.music.ui.components.MiniPlayerBar
 import com.minimalpulse.music.core.util.AlbumResolver
 import com.minimalpulse.music.ui.components.AlbumDetailSheet
@@ -118,11 +120,14 @@ fun MinimalPulseAppRoot(
     themeMode: ThemeMode,
     palette: PixelPalette,
     oledPureBlack: Boolean,
+    adaptiveColorEnabled: Boolean = true,
     incomingShareText: String? = null,
     onConsumeIncomingShare: () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit,
     onPaletteChange: (PixelPalette) -> Unit,
     onAutoPaletteChange: (PixelPalette) -> Unit = onPaletteChange,
+    onAdaptiveColorChange: (Boolean) -> Unit = {},
+    onDominantHueChange: (Float?) -> Unit = {},
     onOledChange: (Boolean) -> Unit,
     viewModel: MainViewModel = hiltViewModel()
 ) {
@@ -232,12 +237,12 @@ fun MinimalPulseAppRoot(
     // Real dominant hue extraction from playing album art (uses smooth 500ms theme shift)
     val activeArtworkUrl = playerState.currentTrack?.artworkUrl
     val activeTrackId = playerState.currentTrack?.id
-    LaunchedEffect(activeTrackId, activeArtworkUrl, autoMatchArt) {
-        if (autoMatchArt && !activeArtworkUrl.isNullOrBlank()) {
-            val extracted = ArtworkColorHelper.extractBestPalette(context, activeArtworkUrl)
-            if (extracted != null && extracted != palette) {
-                onAutoPaletteChange(extracted)
-            }
+    LaunchedEffect(activeTrackId, activeArtworkUrl, adaptiveColorEnabled) {
+        if (adaptiveColorEnabled && !activeArtworkUrl.isNullOrBlank()) {
+            val hue = ArtworkColorHelper.extractDominantHue(context, activeArtworkUrl)
+            onDominantHueChange(hue)
+        } else if (!adaptiveColorEnabled) {
+            onDominantHueChange(null)
         }
     }
 
@@ -279,7 +284,7 @@ fun MinimalPulseAppRoot(
         }
     }
 
-    val noOverlayOpen = !isPlayerExpanded && !showQueueSheet && !showSuggestionsSheet && !showSettingsScreen
+    val noOverlayOpen = !isPlayerExpanded && !showQueueSheet && !showSuggestionsSheet && !showSettingsScreen && albumSheet == null
     BackHandler(enabled = noOverlayOpen && currentTab != AppTab.HOME) {
         currentTab = AppTab.HOME
     }
@@ -294,12 +299,11 @@ fun MinimalPulseAppRoot(
         label = "settingsParallax"
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+    EchooAmbientBackdrop(
+        strongGlow = false,
+        bottomContrastScrim = false
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -309,7 +313,7 @@ fun MinimalPulseAppRoot(
                 }
                 .statusBarsPadding()
         ) {
-            Box(modifier = Modifier.weight(1f)) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = currentTab,
                     transitionSpec = {
@@ -345,7 +349,10 @@ fun MinimalPulseAppRoot(
                             onTogglePlayPause = viewModel.queueManager::togglePlayPause,
                             onSeekTo = viewModel.queueManager::seekTo,
                             onPlayTrack = { track, _ -> playTrackWithOfflineGuard(track, null) },
-                            onMoreClick = { track -> selectedTrackForMenu = track to null }
+                            onMoreClick = { track -> selectedTrackForMenu = track to null },
+                            userDisplayName = syncSession?.username,
+                            playlists = playlists,
+                            offlineTracks = downloadedTracks
                         )
 
                         AppTab.SEARCH -> SearchScreen(
@@ -382,62 +389,28 @@ fun MinimalPulseAppRoot(
                     }
                 }
 
-                // Always composed so MiniPlayerBar's internal AnimatedVisibility animates smoothly on tab switches
+                // Always composed so MiniPlayerBar's internal AnimatedVisibility animates smoothly
                 MiniPlayerBar(
                     state = playerState,
-                    visible = currentTab != AppTab.HOME && playerState.currentTrack != null,
+                    visible = playerState.currentTrack != null,
                     onExpand = { isPlayerExpanded = true },
                     onTogglePlayPause = viewModel.queueManager::togglePlayPause,
                     onOpenQueue = { showQueueSheet = true },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 82.dp)
+                )
+
+                EchooFloatingDock(
+                    currentTab = currentTab,
+                    onSelectTab = { tab ->
+                        if (currentTab != tab) {
+                            currentTab = tab
+                        }
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
-            }
-
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.navigationBarsPadding()
-            ) {
-                AppTab.entries.forEach { tab ->
-                    val selected = currentTab == tab
-                    val iconPopState = animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 1f,
-                        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
-                        label = "navIconPop"
-                    )
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            if (currentTab != tab) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                currentTab = tab
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                modifier = Modifier.graphicsLayer {
-                                    val s = iconPopState.value
-                                    scaleX = s
-                                    scaleY = s
-                                }
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = tab.label,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    )
-                }
             }
         }
 
@@ -455,6 +428,8 @@ fun MinimalPulseAppRoot(
                 themeMode = themeMode,
                 palette = palette,
                 oledPureBlack = oledPureBlack,
+                adaptiveColorEnabled = adaptiveColorEnabled,
+                onAdaptiveColorChange = onAdaptiveColorChange,
                 isDark = isDark,
                 sleepRemainingSec = playerState.sleepRemainingSec,
                 playlistCount = playlists.size,
