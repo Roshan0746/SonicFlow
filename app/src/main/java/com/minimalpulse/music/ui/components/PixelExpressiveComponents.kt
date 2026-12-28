@@ -234,27 +234,12 @@ fun WavySeekbar(
     tooltipFormatter: ((Float) -> String)? = null
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
 
-    // Unconditional phase transition so pause/resume smoothly flattens wave instead of snapping
-    val transition = rememberInfiniteTransition(label = "wavePhase")
-    val phaseState = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phaseVal"
-    )
-    val amplitudeState = animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "waveAmp"
-    )
+    // M3 Expressive Thick Split Seekbar (zero idle infinite loop = cooler & smoother 120Hz)
 
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
@@ -266,7 +251,6 @@ fun WavySeekbar(
         animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
         label = "thumbMorph"
     )
-    val wavePath = remember { Path() }
 
     Box(
         modifier = modifier
@@ -371,69 +355,47 @@ fun WavySeekbar(
             } else {
                 (progressProvider?.invoke() ?: progress).coerceIn(0f, 1f)
             }
-            val playedX = w * liveFrac
-            val strokePx = 3.5.dp.toPx()
-            val phase = phaseState.value
-            val ampFactor = amplitudeState.value
             val thumbT = thumbMorphState.value
-
-            // Inactive straight track
-            drawLine(
-                color = trackColor,
-                start = Offset(playedX, cy),
-                end = Offset(w, cy),
-                strokeWidth = strokePx,
-                cap = StrokeCap.Round
-            )
-
-            // Active wavy (when playing) or smoothly flattened straight track
-            if (playedX > 2f) {
-                val amp = 3.5.dp.toPx() * ampFactor * (1f - thumbT * 0.45f)
-                if (amp > 0.25f) {
-                    val wavelength = 24.dp.toPx()
-                    wavePath.rewind()
-                    val step = 2.dp.toPx()
-                    var x = 0f
-                    var first = true
-                    while (x <= playedX) {
-                        val y = cy + sin((x / wavelength) * (2f * PI) - phase).toFloat() * amp
-                        if (first) {
-                            wavePath.moveTo(x, y)
-                            first = false
-                        } else {
-                            wavePath.lineTo(x, y)
-                        }
-                        x += step
-                    }
-                    drawPath(
-                        path = wavePath,
-                        color = activeColor,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                    )
-                } else {
-                    drawLine(
-                        color = activeColor,
-                        start = Offset(0f, cy),
-                        end = Offset(playedX, cy),
-                        strokeWidth = strokePx,
-                        cap = StrokeCap.Round
-                    )
-                }
-            }
-
-            // Expressive vertical thumb pill + touch halo morphing strictly in DrawScope
+            val playedX = w * liveFrac
+            val trackH = with(density) { lerp(7f, 9f, thumbT).dp.toPx() }
+            val trackR = trackH / 2f
             val thumbW = with(density) { lerp(4.5f, 6f, thumbT).dp.toPx() }
-            val thumbH = with(density) { lerp(18f, 26f, thumbT).dp.toPx() }
+            val thumbH = with(density) { lerp(20f, 26f, thumbT).dp.toPx() }
+            val gapPx = with(density) { lerp(5f, 6.5f, thumbT).dp.toPx() }
             val thumbCenterX = playedX.coerceIn(thumbW / 2f, (w - thumbW / 2f).coerceAtLeast(thumbW / 2f))
 
+            // Left played chunky rounded bar (with clean split gap before thumb)
+            val leftEnd = (thumbCenterX - thumbW / 2f - gapPx).coerceAtLeast(0f)
+            if (leftEnd > 1f) {
+                drawRoundRect(
+                    color = activeColor,
+                    topLeft = Offset(0f, cy - trackH / 2f),
+                    size = Size(leftEnd, trackH),
+                    cornerRadius = CornerRadius(trackR, trackR)
+                )
+            }
+
+            // Right unplayed chunky rounded bar (with clean split gap after thumb)
+            val rightStart = (thumbCenterX + thumbW / 2f + gapPx).coerceAtMost(w)
+            if (w - rightStart > 1f) {
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(rightStart, cy - trackH / 2f),
+                    size = Size(w - rightStart, trackH),
+                    cornerRadius = CornerRadius(trackR, trackR)
+                )
+            }
+
+            // Soft drag glow behind thumb
             if (thumbT > 0.01f) {
                 drawCircle(
-                    color = activeColor.copy(alpha = 0.18f * thumbT),
-                    radius = with(density) { lerp(8f, 15f, thumbT).dp.toPx() },
+                    color = activeColor.copy(alpha = 0.22f * thumbT),
+                    radius = with(density) { lerp(9f, 16f, thumbT).dp.toPx() },
                     center = Offset(thumbCenterX, cy)
                 )
             }
 
+            // Crisp M3 Expressive vertical capsule thumb
             drawRoundRect(
                 color = activeColor,
                 topLeft = Offset(thumbCenterX - thumbW / 2f, cy - thumbH / 2f),

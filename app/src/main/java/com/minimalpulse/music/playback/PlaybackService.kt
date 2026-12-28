@@ -44,7 +44,20 @@ import com.minimalpulse.music.R
 import com.minimalpulse.music.core.audio.AudioEffectSessionHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.widget.PixelMiniWidgetProvider
+import com.minimalpulse.music.data.download.DownloadOrigin
+import com.minimalpulse.music.data.download.OfflineDownloadManager
+import com.minimalpulse.music.data.local.dao.MusicDao
+import com.minimalpulse.music.domain.model.DownloadStatus
+import com.minimalpulse.music.domain.model.Track
+import com.minimalpulse.music.domain.model.TrackSource
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /**
  * Foreground Media3 MediaSessionService for uninterrupted background playback
@@ -56,9 +69,22 @@ import dagger.hilt.android.AndroidEntryPoint
 class PlaybackService : MediaSessionService() {
 
     companion object {
-        const val ACTION_TOGGLE_SHUFFLE = "com.minimalpulse.music.action.TOGGLE_SHUFFLE"
-        const val ACTION_CYCLE_REPEAT = "com.minimalpulse.music.action.CYCLE_REPEAT"
+        const val ACTION_DOWNLOAD_OFFLINE = "com.minimalpulse.music.action.DOWNLOAD_OFFLINE"
     }
+
+    @Inject
+    lateinit var musicDao: MusicDao
+
+    @Inject
+    lateinit var downloadManager: OfflineDownloadManager
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    @Volatile
+    private var downloadStatusMap: Map<String, String> = emptyMap()
+
+    @Volatile
+    private var optimisticDownloadingIds: Set<String> = emptySet()
 
     private var mediaSession: MediaSession? = null
     private var exoPlayer: ExoPlayer? = null
@@ -103,36 +129,31 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun currentTrackId(player: Player): String? {
+        val raw = player.currentMediaItem?.mediaId ?: return null
+        return raw.substringBefore("::").takeIf { it.isNotBlank() }
+    }
+
     private fun buildCustomLayout(player: Player): ImmutableList<CommandButton> {
-        val shuffleIcon = if (player.shuffleModeEnabled) {
-            android.R.drawable.ic_menu_rotate
-        } else {
-            android.R.drawable.ic_menu_sort_by_size
-        }
-        val repeatLabel = when (player.repeatMode) {
-            Player.REPEAT_MODE_ONE -> "Repeat 1"
-            Player.REPEAT_MODE_ALL -> "Repeat All"
-            else -> "Repeat Off"
-        }
-        val repeatIcon = if (player.repeatMode == Player.REPEAT_MODE_OFF) {
-            android.R.drawable.ic_menu_revert
-        } else {
-            android.R.drawable.ic_popup_sync
+        val trackId = currentTrackId(player)
+        val status = if (trackId != null) downloadStatusMap[trackId] else null
+        val isOptimistic = trackId != null && trackId in optimisticDownloadingIds
+
+        val (iconRes, label) = when {
+            status == DownloadStatus.DOWNLOADED.name -> R.drawable.ic_notif_downloaded to "Saved offline"
+            status == DownloadStatus.DOWNLOADING.name ||
+                status == DownloadStatus.QUEUED.name ||
+                isOptimistic -> R.drawable.ic_notif_downloading to "Downloading..."
+            else -> R.drawable.ic_notif_download to "Save offline"
         }
 
-        val shuffleButton = CommandButton.Builder()
-            .setDisplayName(if (player.shuffleModeEnabled) "Shuffle On" else "Shuffle Off")
-            .setIconResId(shuffleIcon)
-            .setSessionCommand(SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY))
+        val downloadButton = CommandButton.Builder()
+            .setDisplayName(label)
+            .setIconResId(iconRes)
+            .setSessionCommand(SessionCommand(ACTION_DOWNLOAD_OFFLINE, Bundle.EMPTY))
             .build()
 
-        val repeatButton = CommandButton.Builder()
-            .setDisplayName(repeatLabel)
-            .setIconResId(repeatIcon)
-            .setSessionCommand(SessionCommand(ACTION_CYCLE_REPEAT, Bundle.EMPTY))
-            .build()
-
-        return ImmutableList.of(shuffleButton, repeatButton)
+        return ImmutableList.of(downloadButton)
     }
 
     @OptIn(UnstableApi::class)
@@ -265,6 +286,7 @@ class PlaybackService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 mediaSession?.let { session ->
+                    session.setCustomLayout(buildCustomLayout(player))
                     onUpdateNotification(session, player.isPlaying)
                 }
             }
@@ -324,8 +346,7 @@ class PlaybackService : MediaSessionService() {
             ): MediaSession.ConnectionResult {
                 val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                     .buildUpon()
-                    .add(SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY))
-                    .add(SessionCommand(ACTION_CYCLE_REPEAT, Bundle.EMPTY))
+                    .add(SessionCommand(ACTION_DOWNLOAD_OFFLINE, Bundle.EMPTY))
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(sessionCommands)
@@ -338,18 +359,41 @@ class PlaybackService : MediaSessionService() {
                 customCommand: SessionCommand,
                 args: Bundle
             ): ListenableFuture<SessionResult> {
-                when (customCommand.customAction) {
-                    ACTION_TOGGLE_SHUFFLE -> {
-                        session.player.shuffleModeEnabled = !session.player.shuffleModeEnabled
+                if (customCommand.customAction == ACTION_DOWNLOAD_OFFLINE) {
+                    val item = session.player.currentMediaItem
+                    val trackId = item?.mediaId?.substringBefore("::")?.takeIf { it.isNotBlank() }
+                    val status = if (trackId != null) downloadStatusMap[trackId] else null
+                    if (
+                        item != null &&
+                        trackId != null &&
+                        status != DownloadStatus.DOWNLOADED.name &&
+                        status != DownloadStatus.DOWNLOADING.name &&
+                        status != DownloadStatus.QUEUED.name
+                    ) {
+                        // Flip notification icon to downloading circle immediately
+                        optimisticDownloadingIds = optimisticDownloadingIds + trackId
                         session.setCustomLayout(buildCustomLayout(session.player))
-                    }
-                    ACTION_CYCLE_REPEAT -> {
-                        session.player.repeatMode = when (session.player.repeatMode) {
-                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                            else -> Player.REPEAT_MODE_OFF
+
+                        val meta = item.mediaMetadata
+                        val track = Track(
+                            id = trackId,
+                            title = meta.title?.toString().orEmpty().ifBlank { "Track" },
+                            artist = meta.artist?.toString().orEmpty(),
+                            album = meta.albumTitle?.toString().orEmpty(),
+                            artworkUrl = meta.artworkUri?.toString(),
+                            streamUrl = item.localConfiguration?.uri?.toString().orEmpty(),
+                            source = TrackSource.ONLINE
+                        )
+                        serviceScope.launch(Dispatchers.IO) {
+                            runCatching {
+                                downloadManager.enqueueDownload(track, DownloadOrigin.PINNED)
+                            }.onFailure {
+                                optimisticDownloadingIds = optimisticDownloadingIds - trackId
+                                launch(Dispatchers.Main.immediate) {
+                                    mediaSession?.setCustomLayout(buildCustomLayout(session.player))
+                                }
+                            }
                         }
-                        session.setCustomLayout(buildCustomLayout(session.player))
                     }
                 }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -361,6 +405,23 @@ class PlaybackService : MediaSessionService() {
             .setCallback(callback)
             .setCustomLayout(buildCustomLayout(player))
             .build()
+
+        // Live-sync offline download status (arrow -> downloading circle -> tick) in notification shade
+        serviceScope.launch {
+            musicDao.observeAllTracks().collectLatest { entities ->
+                val map = HashMap<String, String>(entities.size)
+                entities.forEach { map[it.id] = it.downloadStatus }
+                downloadStatusMap = map
+                // Clear optimistic flag once Room reflects real state
+                optimisticDownloadingIds = optimisticDownloadingIds.filter { id ->
+                    val s = map[id]
+                    s == null || s == DownloadStatus.NOT_DOWNLOADED.name
+                }.toSet()
+                mediaSession?.let { session ->
+                    session.setCustomLayout(buildCustomLayout(session.player))
+                }
+            }
+        }
 
         if (PlayerSettingsPreferences.isExternalEqEnabled(this)) {
             val sessionId = player.audioSessionId
@@ -402,6 +463,7 @@ class PlaybackService : MediaSessionService() {
 
     @OptIn(UnstableApi::class)
     override fun onDestroy() {
+        serviceScope.cancel()
         runCatching { unregisterReceiver(externalEqReceiver) }
         runCatching { unregisterReceiver(widgetControlReceiver) }
         runCatching { unregisterReceiver(btResumeReceiver) }

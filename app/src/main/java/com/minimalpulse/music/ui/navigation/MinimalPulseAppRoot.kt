@@ -429,129 +429,51 @@ fun MinimalPulseAppRoot(
                 )
             }
 
-            // Style 1: Floating Frosted Glass Dock with sliding warm spring capsule
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 0.dp,
+                windowInsets = NavigationBarDefaults.windowInsets
             ) {
-                val dockShape = androidx.compose.foundation.shape.RoundedCornerShape(32.dp)
-                val tabs = AppTab.entries
-                val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
-
-                androidx.compose.foundation.layout.BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .clip(dockShape)
-                        .background(
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f)
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            shape = dockShape
-                        )
-                        .padding(6.dp)
-                ) {
-                    val slotWidth = maxWidth / tabs.size
-                    val pillOffset by androidx.compose.animation.core.animateDpAsState(
-                        targetValue = slotWidth * selectedIndex,
-                        animationSpec = spring(
-                            dampingRatio = 0.78f,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
-                        label = "dockSlidingPill"
+                AppTab.entries.forEach { tab ->
+                    val selected = currentTab == tab
+                    val iconPopState = animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1f,
+                        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+                        label = "navIconPop"
                     )
-
-                    // Sliding frosted warm pill indicator
-                    Box(
-                        modifier = Modifier
-                            .offset(x = pillOffset)
-                            .width(slotWidth)
-                            .fillMaxHeight()
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.88f)
-                                    )
-                                )
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            if (currentTab != tab) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentTab = tab
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                modifier = Modifier.graphicsLayer {
+                                    val s = iconPopState.value
+                                    scaleX = s
+                                    scaleY = s
+                                }
                             )
-                            .border(
-                                width = 0.8.dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp)
+                        },
+                        label = {
+                            Text(
+                                text = tab.label,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        tabs.forEach { tab ->
-                            val selected = currentTab == tab
-                            val iconPopState = animateFloatAsState(
-                                targetValue = if (selected) 1.12f else 1f,
-                                animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
-                                label = "navIconPop"
-                            )
-                            val iconLiftState = animateFloatAsState(
-                                targetValue = if (selected) -2f else 0f,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
-                                label = "navIconLift"
-                            )
-                            val contentTint = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
-                                    .bouncyPress(
-                                        scale = 0.92f,
-                                        showRipple = false,
-                                        onClick = {
-                                            if (currentTab != tab) {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                currentTab = tab
-                                            }
-                                        }
-                                    ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.label,
-                                    tint = contentTint,
-                                    modifier = Modifier
-                                        .size(21.dp)
-                                        .graphicsLayer {
-                                            val s = iconPopState.value
-                                            scaleX = s
-                                            scaleY = s
-                                            translationY = iconLiftState.value
-                                        }
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = tab.label,
-                                    color = contentTint,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
