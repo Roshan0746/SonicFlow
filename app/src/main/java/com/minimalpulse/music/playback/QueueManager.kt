@@ -126,7 +126,12 @@ class QueueManager @Inject constructor(
         override fun onPlayerError(error: PlaybackException) {
             _state.update { it.copy(isBuffering = false) }
             val httpCode = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
-            val detail = if (httpCode != null) "${error.errorCodeName} (HTTP $httpCode)" else error.errorCodeName
+            val detail = when (httpCode) {
+                451 -> "Blocked in your region / copyright (HTTP 451)"
+                403 -> "Stream rejected (HTTP 403) — try another version"
+                null -> error.errorCodeName
+                else -> "${error.errorCodeName} (HTTP $httpCode)"
+            }
             Toast.makeText(
                 context,
                 "Playback error: $detail",

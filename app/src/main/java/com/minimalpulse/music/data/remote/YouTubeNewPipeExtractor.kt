@@ -85,7 +85,11 @@ object YouTubeNewPipeExtractor {
             val chosen = candidates.firstOrNull { stream ->
                 val u = stream.content
                 !u.isNullOrBlank() && probeStream(okHttpClient, u)
-            } ?: candidates.firstOrNull() ?: return null
+            }
+            if (chosen == null) {
+                lastError = "Stream probe failed (403/451)"
+                return null
+            }
             lastError = null
             YouTubeInnerTubeClient.ResolvedStream(
                 url = chosen.content,
@@ -101,7 +105,7 @@ object YouTubeNewPipeExtractor {
         val req = okhttp3.Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
-            .header("Range", "bytes=0-1")
+            .header("Range", "bytes=0-1023")
             .build()
         client.newCall(req).execute().use { resp ->
             resp.code == 200 || resp.code == 206
