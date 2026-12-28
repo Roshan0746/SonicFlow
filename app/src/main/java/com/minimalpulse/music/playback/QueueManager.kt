@@ -170,20 +170,14 @@ class QueueManager @Inject constructor(
                 lastAutoRetriedTrackId != currentTrack.id
             ) {
                 lastAutoRetriedTrackId = currentTrack.id
-                _state.update { it.copy(isBuffering = true) }
-                scope.launch {
-                    delay(240L)
-                    player.seekTo(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L))
-                    player.prepare()
-                    player.play()
-                }
+                retryCurrentTrack()
                 return
             }
 
             _state.update { it.copy(isBuffering = false) }
             val detail = when (httpCode) {
                 451 -> "Blocked in region (451)"
-                403 -> "Stream rejected (403) — tap retry"
+                403 -> "Stream rejected (403)"
                 null -> "Playback error"
                 else -> "Stream error (HTTP $httpCode)"
             }
@@ -271,6 +265,47 @@ class QueueManager @Inject constructor(
             mediaTrack.toMediaItem(item.queueId)
         }
         player.setMediaItems(mediaItems, startIndex, 0L)
+        player.prepare()
+        player.play()
+    }
+
+
+    fun retryCurrentTrack() {
+        val player = controller ?: return
+        val snapshot = _state.value
+        val curTrack = snapshot.currentTrack ?: return
+        val curIdx = snapshot.currentIndex.coerceIn(0, (snapshot.queue.size - 1).coerceAtLeast(0))
+        val curItem = snapshot.queue.getOrNull(curIdx) ?: return
+        val resumePos = player.currentPosition.coerceAtLeast(0L)
+        val reqId = ++playRequestSeq
+        resolvePlayJob?.cancel()
+
+        val needsResolve = !curTrack.isLocal && !curTrack.isDownloaded && curTrack.streamUrl.startsWith("yt://")
+        _state.update { it.copy(isBuffering = true) }
+
+        if (needsResolve && onResolveStreamUrl != null) {
+            resolvePlayJob = scope.launch {
+                val freshUrl = onResolveStreamUrl?.invoke(curTrack)
+                if (reqId != playRequestSeq) return@launch
+                if (freshUrl.isNullOrBlank()) {
+                    _state.update { it.copy(isBuffering = false) }
+                    emitQueueNotice("Stream error — tap retry")
+                    return@launch
+                }
+                val freshMediaItem = curTrack.copy(streamUrl = freshUrl).toMediaItem(curItem.queueId)
+                if (curIdx < player.mediaItemCount) {
+                    player.replaceMediaItem(curIdx, freshMediaItem)
+                } else {
+                    player.setMediaItem(freshMediaItem)
+                }
+                player.seekTo(curIdx, resumePos)
+                player.prepare()
+                player.play()
+            }
+            return
+        }
+
+        player.seekTo(curIdx, resumePos)
         player.prepare()
         player.play()
     }
@@ -383,6 +418,10 @@ class QueueManager @Inject constructor(
                 player.volume = 1f
             }
         } else {
+            if (player.playbackState == Player.STATE_IDLE && _state.value.currentTrack != null) {
+                retryCurrentTrack()
+                return
+            }
             player.volume = 0.15f
             player.play()
             fadeJob = scope.launch {

@@ -1,10 +1,7 @@
-What's New in Pixel Player V44
-- Queue fixed: Autoplay no longer forces songs into your Queue — songs are added only when you tap Add to queue
-- Autoplay now plays suggested songs smoothly only after your Queue finishes
-- Queue popup pill moved neatly under the status bar (no longer covers the Search bar or header)
-- Search "Jump back in" cleaned up: hides raw filenames (01_ / _), spam tags (pagalworld), duplicate songs, and blank artwork cards
-- Breathing Halo glow ring around the Play button while music is playing (Home, Mini Player & Now Playing)
-- Subtle Pixel play/pause button morph animation in Now Playing
-- Expressive Chunky Bars bottom navigation icons (Home, Search & Library)
-- Refined app icon padding (75% safe-zone scaling)
-- Simpler English wording across the entire app (Downloads, songs, Queue, Suggestions, Autoplay)
+What's New in Pixel Player V45
+- True Dynamic Material 3 colors from album art: extracts the real dominant hue (36-bin histogram) so red covers turn crimson-red, teal turns teal, and gold turns gold with rich tonal card & surface tints
+- Fixed Light Mode contrast on Now Playing "Suggestions" and "Queue" pill buttons
+- Made Now Playing transport buttons ~5% more compact (balanced feel)
+- Fixed HTTP 403 retry: auto-retry and Now Playing Play button now fetch a fresh stream URL instead of replaying the expired link
+- Error popup pill now shows "Retry" (directly re-resolves the song) instead of opening the Queue sheet
+- Queue stays user-controlled (Autoplay plays suggested songs only after your Queue finishes)

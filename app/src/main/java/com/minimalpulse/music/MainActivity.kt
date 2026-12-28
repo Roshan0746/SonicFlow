@@ -55,12 +55,14 @@ class MainActivity : ComponentActivity() {
             var themeMode by remember { mutableStateOf(ThemePreferences.getThemeMode(this)) }
             var palette by remember { mutableStateOf(ThemePreferences.getPalette(this)) }
             var oledPureBlack by remember { mutableStateOf(ThemePreferences.getOled(this)) }
+            var dynamicSeedArgb by remember { mutableStateOf<Int?>(null) }
             var colorTransitionMs by remember { mutableStateOf(320) }
 
             MinimalPulseTheme(
                 themeMode = themeMode,
                 palette = palette,
                 oledPureBlack = oledPureBlack,
+                dynamicSeedArgb = dynamicSeedArgb,
                 colorTransitionMs = colorTransitionMs
             ) {
                 val pendingShare by sharedTextState
@@ -77,13 +79,18 @@ class MainActivity : ComponentActivity() {
                     },
                     onPaletteChange = {
                         colorTransitionMs = 320
+                        dynamicSeedArgb = null
                         palette = it
                         ThemePreferences.setPalette(this, it)
                     },
                     onAutoPaletteChange = {
-                        colorTransitionMs = 500
+                        colorTransitionMs = 420
                         palette = it
                         ThemePreferences.setPalette(this, it)
+                    },
+                    onDynamicSeedChange = { seed ->
+                        colorTransitionMs = 420
+                        dynamicSeedArgb = seed
                     },
                     onOledChange = {
                         colorTransitionMs = 320

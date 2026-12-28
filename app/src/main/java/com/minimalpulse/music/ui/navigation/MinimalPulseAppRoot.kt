@@ -132,6 +132,7 @@ fun MinimalPulseAppRoot(
     onThemeModeChange: (ThemeMode) -> Unit,
     onPaletteChange: (PixelPalette) -> Unit,
     onAutoPaletteChange: (PixelPalette) -> Unit = onPaletteChange,
+    onDynamicSeedChange: (Int?) -> Unit = {},
     onOledChange: (Boolean) -> Unit,
     viewModel: MainViewModel = hiltViewModel()
 ) {
@@ -250,10 +251,16 @@ fun MinimalPulseAppRoot(
     val activeTrackId = playerState.currentTrack?.id
     LaunchedEffect(activeTrackId, activeArtworkUrl, autoMatchArt) {
         if (autoMatchArt && !activeArtworkUrl.isNullOrBlank()) {
-            val extracted = ArtworkColorHelper.extractBestPalette(context, activeArtworkUrl)
-            if (extracted != null && extracted != palette) {
-                onAutoPaletteChange(extracted)
+            val seed = ArtworkColorHelper.extractSeedColor(context, activeArtworkUrl)
+            onDynamicSeedChange(seed)
+            if (seed == null) {
+                val extracted = ArtworkColorHelper.extractBestPalette(context, activeArtworkUrl)
+                if (extracted != null && extracted != palette) {
+                    onAutoPaletteChange(extracted)
+                }
             }
+        } else if (!autoMatchArt) {
+            onDynamicSeedChange(null)
         }
     }
 
@@ -791,8 +798,11 @@ fun MinimalPulseAppRoot(
                     .height(14.dp)
                     .background(Color.White.copy(alpha = 0.16f))
             )
+            val isErrorNotice = noticeText.startsWith("Stream ") ||
+                noticeText.startsWith("Playback error") ||
+                noticeText.startsWith("Blocked in region")
             Text(
-                text = "View",
+                text = if (isErrorNotice) "Retry" else "View",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -800,7 +810,11 @@ fun MinimalPulseAppRoot(
                     .clip(CircleShape)
                     .clickable {
                         viewModel.queueManager.dismissQueueNotice()
-                        showQueueSheet = true
+                        if (isErrorNotice) {
+                            viewModel.queueManager.retryCurrentTrack()
+                        } else {
+                            showQueueSheet = true
+                        }
                     }
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             )

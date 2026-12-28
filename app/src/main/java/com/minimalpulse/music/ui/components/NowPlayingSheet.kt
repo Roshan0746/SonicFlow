@@ -557,8 +557,8 @@ fun NowPlayingSheet(
                         modifier = Modifier
                             .height(34.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.13f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f))
+                            .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), CircleShape)
                             .bouncyPress(
                                 scale = 0.93f,
                                 haptic = HapticFeedbackType.TextHandleMove,
@@ -571,22 +571,22 @@ fun NowPlayingSheet(
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = "Suggestions",
-                            tint = Color.White.copy(alpha = 0.92f),
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "Suggestions",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.94f)
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Row(
                         modifier = Modifier
                             .height(34.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.13f))
-                            .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f))
+                            .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), CircleShape)
                             .bouncyPress(
                                 scale = 0.93f,
                                 haptic = HapticFeedbackType.TextHandleMove,
@@ -599,14 +599,14 @@ fun NowPlayingSheet(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                             contentDescription = "Queue",
-                            tint = Color.White.copy(alpha = 0.92f),
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = "Queue",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.94f)
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -763,7 +763,7 @@ fun NowPlayingSheet(
                 )
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(46.dp)
                         .clip(CircleShape)
                         .background(shuffleBg)
                         .bouncyPress(
@@ -783,8 +783,8 @@ fun NowPlayingSheet(
                 val kickPx = with(density) { 4.dp.toPx() }
                 Box(
                     modifier = Modifier
-                        .width(64.dp)
-                        .height(54.dp)
+                        .width(61.dp)
+                        .height(51.dp)
                         .graphicsLayer { translationX = prevKick.value }
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.secondaryContainer)
@@ -811,23 +811,23 @@ fun NowPlayingSheet(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous",
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
 
                 MorphingPlayPauseButton(
                     isPlaying = state.isPlaying,
                     onClick = onTogglePlayPause,
-                    playingWidthBonus = 12.dp,
-                    size = 78.dp,
-                    iconSize = 36.dp,
-                    playingCorner = 26.dp
+                    playingWidthBonus = 11.dp,
+                    size = 74.dp,
+                    iconSize = 34.dp,
+                    playingCorner = 24.dp
                 )
 
                 Box(
                     modifier = Modifier
-                        .width(64.dp)
-                        .height(54.dp)
+                        .width(61.dp)
+                        .height(51.dp)
                         .graphicsLayer { translationX = nextKick.value }
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.secondaryContainer)
@@ -854,7 +854,7 @@ fun NowPlayingSheet(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next",
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
 
@@ -873,7 +873,7 @@ fun NowPlayingSheet(
                 )
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(46.dp)
                         .clip(CircleShape)
                         .background(repeatBg)
                         .bouncyPress(

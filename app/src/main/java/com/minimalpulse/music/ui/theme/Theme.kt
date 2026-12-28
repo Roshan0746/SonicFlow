@@ -127,6 +127,7 @@ fun MinimalPulseTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     palette: PixelPalette = PixelPalette.SAGE,
     oledPureBlack: Boolean = false,
+    dynamicSeedArgb: Int? = null,
     colorTransitionMs: Int = 320,
     content: @Composable () -> Unit
 ) {
@@ -137,11 +138,19 @@ fun MinimalPulseTheme(
         ThemeMode.DARK -> true
     }
 
-    val targetScheme = buildPixelColorScheme(
-        palette = palette,
-        isDark = isDark,
-        oledPureBlack = oledPureBlack && isDark
-    )
+    val targetScheme = if (dynamicSeedArgb != null) {
+        buildDynamicSeedColorScheme(
+            seedArgb = dynamicSeedArgb,
+            isDark = isDark,
+            oledPureBlack = oledPureBlack && isDark
+        )
+    } else {
+        buildPixelColorScheme(
+            palette = palette,
+            isDark = isDark,
+            oledPureBlack = oledPureBlack && isDark
+        )
+    }
     val smoothScheme = animateColorScheme(targetScheme, colorTransitionMs)
 
     // Ensure status bar & navigation bar icons flip to crisp DARK ink in Light Mode

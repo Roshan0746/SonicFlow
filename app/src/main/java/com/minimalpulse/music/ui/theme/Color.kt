@@ -315,3 +315,86 @@ fun buildPixelColorScheme(
 
 // Legacy static aliases kept only for safe fallback
 val PulseError = Color(0xFFFF6B6B)
+
+/**
+ * Generates a rich, readable Material 3 Expressive ColorScheme directly from an album-art
+ * ARGB seed color (preserves exact hue — red stays crimson-red, teal stays teal, gold stays gold).
+ */
+fun buildDynamicSeedColorScheme(
+    seedArgb: Int,
+    isDark: Boolean,
+    oledPureBlack: Boolean
+): ColorScheme {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(seedArgb, hsv)
+    val hue = hsv[0]
+    val baseSat = hsv[1].coerceIn(0.28f, 0.88f)
+    val tertHue = (hue + 28f) % 360f
+
+    fun tone(h: Float, s: Float, v: Float): Color {
+        return Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
+    }
+
+    return if (isDark) {
+        val bg = if (oledPureBlack) Color(0xFF000000) else tone(hue, baseSat * 0.30f, 0.055f)
+        val scLowest = if (oledPureBlack) Color(0xFF050404) else tone(hue, baseSat * 0.32f, 0.045f)
+        val scLow = tone(hue, baseSat * 0.32f, 0.085f)
+        val sc = tone(hue, baseSat * 0.30f, 0.115f)
+        val scHigh = tone(hue, baseSat * 0.30f, 0.15f)
+        val scHighest = tone(hue, baseSat * 0.28f, 0.19f)
+
+        darkColorScheme(
+            primary = tone(hue, (baseSat * 0.62f).coerceIn(0.36f, 0.62f), 0.96f),
+            onPrimary = tone(hue, (baseSat * 0.85f).coerceAtMost(0.88f), 0.22f),
+            primaryContainer = tone(hue, (baseSat * 0.72f).coerceIn(0.38f, 0.74f), 0.44f),
+            onPrimaryContainer = tone(hue, baseSat * 0.22f, 0.98f),
+            secondaryContainer = tone(hue, baseSat * 0.34f, 0.25f),
+            onSecondaryContainer = tone(hue, baseSat * 0.16f, 0.95f),
+            tertiary = tone(tertHue, (baseSat * 0.48f).coerceIn(0.30f, 0.56f), 0.92f),
+            onTertiary = tone(tertHue, 0.75f, 0.20f),
+            tertiaryContainer = tone(tertHue, baseSat * 0.58f, 0.34f),
+            onTertiaryContainer = tone(tertHue, 0.18f, 0.96f),
+            background = bg,
+            onBackground = Color(0xFFF6F1F0),
+            surface = sc,
+            onSurface = Color(0xFFF6F1F0),
+            surfaceVariant = scHigh,
+            onSurfaceVariant = tone(hue, baseSat * 0.14f, 0.78f),
+            surfaceContainerLowest = scLowest,
+            surfaceContainerLow = scLow,
+            surfaceContainer = sc,
+            surfaceContainerHigh = scHigh,
+            surfaceContainerHighest = scHighest,
+            outline = Color.White.copy(alpha = 0.16f),
+            outlineVariant = tone(hue, baseSat * 0.24f, 0.26f),
+            error = Color(0xFFFFB4AB)
+        )
+    } else {
+        lightColorScheme(
+            primary = tone(hue, (baseSat * 0.84f).coerceIn(0.50f, 0.84f), 0.48f),
+            onPrimary = Color.White,
+            primaryContainer = tone(hue, (baseSat * 0.26f).coerceIn(0.18f, 0.30f), 0.93f),
+            onPrimaryContainer = tone(hue, (baseSat * 0.85f).coerceAtMost(0.85f), 0.18f),
+            secondaryContainer = tone(hue, baseSat * 0.18f, 0.91f),
+            onSecondaryContainer = tone(hue, baseSat * 0.55f, 0.20f),
+            tertiary = tone(tertHue, (baseSat * 0.68f).coerceIn(0.42f, 0.72f), 0.44f),
+            onTertiary = Color.White,
+            tertiaryContainer = tone(tertHue, 0.22f, 0.92f),
+            onTertiaryContainer = tone(tertHue, 0.72f, 0.18f),
+            background = tone(hue, baseSat * 0.08f, 0.985f),
+            onBackground = Color(0xFF1C1717),
+            surface = tone(hue, baseSat * 0.10f, 0.955f),
+            onSurface = Color(0xFF1C1717),
+            surfaceVariant = tone(hue, baseSat * 0.14f, 0.90f),
+            onSurfaceVariant = tone(hue, baseSat * 0.22f, 0.34f),
+            surfaceContainerLowest = Color.White,
+            surfaceContainerLow = tone(hue, baseSat * 0.09f, 0.96f),
+            surfaceContainer = tone(hue, baseSat * 0.12f, 0.935f),
+            surfaceContainerHigh = tone(hue, baseSat * 0.14f, 0.905f),
+            surfaceContainerHighest = tone(hue, baseSat * 0.16f, 0.875f),
+            outline = Color(0x1F1C1717),
+            outlineVariant = tone(hue, baseSat * 0.18f, 0.80f),
+            error = Color(0xFFBA1A1A)
+        )
+    }
+}
