@@ -23,6 +23,18 @@ android {
         buildConfigField("String", "API_BASE_URL", "\"https://dishes-toolbar-lance-beauty.trycloudflare.com/\"")
     }
 
+    signingConfigs {
+        getByName("debug") {
+            val persistentKeystore = file(System.getProperty("user.home") + "/.android/debug.keystore")
+            if (persistentKeystore.exists()) {
+                storeFile = persistentKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
