@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimalpulse.music.core.audio.AudioEffectSessionHelper
 import com.minimalpulse.music.core.update.OtaUpdateInfo
+import com.minimalpulse.music.ui.components.OtaUpdateDialog
 import com.minimalpulse.music.core.update.OtaUpdateHelper
 import com.minimalpulse.music.BuildConfig
 import com.minimalpulse.music.core.backup.BackupHelper
@@ -128,6 +130,8 @@ fun PixelSettingsScreen(
     var otaUpdateInfo by remember { mutableStateOf<OtaUpdateInfo?>(null) }
     var otaDownloading by remember { mutableStateOf(false) }
     var otaProgress by remember { mutableFloatStateOf(0f) }
+    var otaDownloadedBytes by remember { mutableLongStateOf(0L) }
+    var otaTotalBytes by remember { mutableLongStateOf(0L) }
     var btAutoResume by remember { mutableStateOf(PlayerSettingsPreferences.isBluetoothAutoResumeEnabled(context)) }
     var autoDlPlaylist by remember { mutableStateOf(PlayerSettingsPreferences.isAutoDownloadPlaylistEnabled(context)) }
     var autoSave30s by remember { mutableStateOf(PlayerSettingsPreferences.isAutoSave30sEnabled(context)) }
@@ -769,7 +773,7 @@ fun PixelSettingsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "OTA Verified • Direct from GitHub Releases",
+                        text = "Direct in-place update from GitHub Releases",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -946,52 +950,33 @@ fun PixelSettingsScreen(
     }
 
     otaUpdateInfo?.let { info ->
-        AlertDialog(
-            onDismissRequest = { if (!otaDownloading) otaUpdateInfo = null },
-            title = { Text("Update Available: ${info.versionName}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(info.notes, fontSize = 12.5.sp)
-                    if (otaDownloading) {
-                        LinearProgressIndicator(
-                            progress = { otaProgress },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = "Downloading ${(otaProgress * 100).toInt()}%...",
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+        OtaUpdateDialog(
+            info = info,
+            isDownloading = otaDownloading,
+            progress = otaProgress,
+            downloadedBytes = otaDownloadedBytes,
+            totalBytes = otaTotalBytes,
+            onDismiss = { otaUpdateInfo = null },
+            onUpdateClick = {
+                otaDownloading = true
+                otaProgress = 0f
+                otaDownloadedBytes = 0L
+                otaTotalBytes = info.sizeBytes
+                scope.launch {
+                    val res = OtaUpdateHelper.downloadAndInstall(context, info.apkUrl) { pct, dl, tot ->
+                        otaProgress = pct
+                        otaDownloadedBytes = dl
+                        otaTotalBytes = tot
+                    }
+                    otaDownloading = false
+                    res.onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            "OTA failed: ${err.message ?: "error"}",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !otaDownloading,
-                    onClick = {
-                        otaDownloading = true
-                        otaProgress = 0f
-                        scope.launch {
-                            val res = OtaUpdateHelper.downloadAndInstall(context, info.apkUrl) { pct ->
-                                otaProgress = pct
-                            }
-                            otaDownloading = false
-                            res.onFailure { err ->
-                                Toast.makeText(
-                                    context,
-                                    "OTA failed: ${err.message ?: "error"}",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }
-                    }
-                ) { Text(if (otaDownloading) "Downloading..." else "Download & Update") }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !otaDownloading,
-                    onClick = { otaUpdateInfo = null }
-                ) { Text("Later") }
             }
         )
     }

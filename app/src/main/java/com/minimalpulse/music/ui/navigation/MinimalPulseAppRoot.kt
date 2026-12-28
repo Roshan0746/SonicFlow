@@ -56,7 +56,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +76,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.minimalpulse.music.core.permission.AudioPermissionManager
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
+import com.minimalpulse.music.ui.components.OtaUpdateDialog
+import com.minimalpulse.music.core.update.OtaUpdateInfo
+import com.minimalpulse.music.core.update.OtaUpdateHelper
 import com.minimalpulse.music.core.spotify.SpotifyImportHelper
 import com.minimalpulse.music.ui.components.MiniPlayerBar
 import com.minimalpulse.music.ui.components.NowPlayingSheet
@@ -107,6 +114,7 @@ fun MinimalPulseAppRoot(
     viewModel: MainViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val playerState by viewModel.playerState.collectAsState()
@@ -141,6 +149,11 @@ fun MinimalPulseAppRoot(
 
     var currentTab by remember { mutableStateOf(AppTab.HOME) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
+    var autoOtaInfo by remember { mutableStateOf<OtaUpdateInfo?>(null) }
+    var autoOtaDownloading by remember { mutableStateOf(false) }
+    var autoOtaProgress by remember { mutableFloatStateOf(0f) }
+    var autoOtaDownloaded by remember { mutableLongStateOf(0L) }
+    var autoOtaTotal by remember { mutableLongStateOf(0L) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showSuggestionsSheet by remember { mutableStateOf(false) }
     val suggestions by viewModel.suggestions.collectAsState()
@@ -200,6 +213,12 @@ fun MinimalPulseAppRoot(
 
     LaunchedEffect(Unit) {
         YouTubeNewPipeExtractor.preferredQuality = PlayerSettingsPreferences.getAudioQuality(context)
+        OtaUpdateHelper.checkForUpdate().onSuccess { info ->
+            if (info != null) {
+                OtaUpdateHelper.postUpdateNotificationIfNew(context, info)
+                autoOtaInfo = info
+            }
+        }
     }
 
     LaunchedEffect(isPlayerExpanded) {
@@ -473,7 +492,39 @@ fun MinimalPulseAppRoot(
             )
         }
 
-        if (showSpotifyDialog) {
+        autoOtaInfo?.let { info ->
+        OtaUpdateDialog(
+            info = info,
+            isDownloading = autoOtaDownloading,
+            progress = autoOtaProgress,
+            downloadedBytes = autoOtaDownloaded,
+            totalBytes = autoOtaTotal,
+            onDismiss = { autoOtaInfo = null },
+            onUpdateClick = {
+                autoOtaDownloading = true
+                autoOtaProgress = 0f
+                autoOtaDownloaded = 0L
+                autoOtaTotal = info.sizeBytes
+                coroutineScope.launch {
+                    val res = OtaUpdateHelper.downloadAndInstall(context, info.apkUrl) { pct, dl, tot ->
+                        autoOtaProgress = pct
+                        autoOtaDownloaded = dl
+                        autoOtaTotal = tot
+                    }
+                    autoOtaDownloading = false
+                    res.onFailure { err ->
+                        Toast.makeText(
+                            context,
+                            "OTA failed: ${err.message ?: "error"}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (showSpotifyDialog) {
             AlertDialog(
                 onDismissRequest = { showSpotifyDialog = false },
                 title = { Text("Import Spotify Playlist") },
