@@ -4,13 +4,14 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.minimalpulse.music.core.backup.BackupHelper
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,14 +21,18 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -56,16 +61,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimalpulse.music.core.audio.AudioEffectSessionHelper
+import com.minimalpulse.music.core.backup.BackupHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.sync.CloudSyncSession
+import com.minimalpulse.music.ui.theme.PixelPalette
+import com.minimalpulse.music.ui.theme.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import com.minimalpulse.music.ui.theme.PixelPalette
-import com.minimalpulse.music.ui.theme.ThemeMode
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/**
+ * Redesigned Pixel Player Settings (M3 Expressive + Geist):
+ * - Hero Account & Cloud Sync card right at the top
+ * - 4 tightly grouped cards (Appearance, Smart Brain & Audio, Auto-Offline & Library, Playback & Timer)
+ * - Collapsible Advanced card (Backend Server URL + JSON Backup)
+ */
 @Composable
 fun PixelSettingsScreen(
     themeMode: ThemeMode,
@@ -73,6 +87,7 @@ fun PixelSettingsScreen(
     oledPureBlack: Boolean,
     isDark: Boolean,
     sleepRemainingSec: Int,
+    playlistCount: Int = 0,
     onThemeModeChange: (ThemeMode) -> Unit,
     onPaletteChange: (PixelPalette) -> Unit,
     onOledChange: (Boolean) -> Unit,
@@ -103,14 +118,24 @@ fun PixelSettingsScreen(
     var autoSave30s by remember { mutableStateOf(PlayerSettingsPreferences.isAutoSave30sEnabled(context)) }
     var autoWifiOnly by remember { mutableStateOf(PlayerSettingsPreferences.isAutoOfflineWifiOnly(context)) }
     var smartAutoplay by remember { mutableStateOf(PlayerSettingsPreferences.isSmartAutoplayEnabled(context)) }
+    var crossfadeSec by remember { mutableIntStateOf(PlayerSettingsPreferences.getCrossfadeSec(context)) }
+    var backendUrl by remember { mutableStateOf(PlayerSettingsPreferences.getBackendUrl(context)) }
+    var pingStatus by remember { mutableStateOf("Not pinged yet") }
+    var pingOk by remember { mutableStateOf<Boolean?>(null) }
+    var pinging by remember { mutableStateOf(false) }
+    var syncUserInput by remember { mutableStateOf("") }
+    var syncPinInput by remember { mutableStateOf("") }
+    var advancedExpanded by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
-            BackupHelper.exportToUri(context, uri)
-                .onSuccess { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
-                .onFailure { Toast.makeText(context, "Backup failed", Toast.LENGTH_SHORT).show() }
+            scope.launch {
+                val res = withContext(Dispatchers.IO) { BackupHelper.exportToUri(context, uri) }
+                res.onSuccess { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+                    .onFailure { Toast.makeText(context, "Backup failed", Toast.LENGTH_SHORT).show() }
+            }
         }
     }
 
@@ -118,27 +143,23 @@ fun PixelSettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            BackupHelper.importFromUri(context, uri)
-                .onSuccess { payload ->
+            scope.launch {
+                val res = withContext(Dispatchers.IO) { BackupHelper.importFromUri(context, uri) }
+                res.onSuccess { payload ->
                     onBackupRestored()
                     Toast.makeText(
                         context,
                         "Restored ${payload.playlists.size} playlist(s) & ${payload.history.size} history item(s)",
                         Toast.LENGTH_SHORT
                     ).show()
+                }.onFailure {
+                    Toast.makeText(context, "Invalid backup file", Toast.LENGTH_SHORT).show()
                 }
-                .onFailure { Toast.makeText(context, "Invalid backup file", Toast.LENGTH_SHORT).show() }
+            }
         }
     }
-    var crossfadeSec by remember { mutableIntStateOf(PlayerSettingsPreferences.getCrossfadeSec(context)) }
-    var backendUrl by remember { mutableStateOf(PlayerSettingsPreferences.getBackendUrl(context)) }
-    var syncUserInput by remember { mutableStateOf("") }
-    var syncPinInput by remember { mutableStateOf("") }
-    var pingStatus by remember { mutableStateOf("Not pinged yet") }
-    var pingOk by remember { mutableStateOf<Boolean?>(null) }
-    var pinging by remember { mutableStateOf(false) }
 
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = true, onBack = onBack)
 
     Column(
         modifier = Modifier
@@ -147,53 +168,254 @@ fun PixelSettingsScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header with Back Arrow
+        // Compact Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = "Settings",
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Sync, theme, brain & audio",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
-                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            Column {
-                Text(
-                    text = "Settings",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Theme, Poweramp EQ, playback & backend",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                    Text(
+                        text = if (syncSession != null) "Synced" else "Local",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
 
-        // Appearance Card
-        SettingsCard(title = "APPEARANCE") {
+        // 1. HERO ACCOUNT & CLOUD SYNC CARD (TOP)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.surfaceContainer
+                        )
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(26.dp)
+                )
+                .padding(15.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (syncSession == null) {
+                    Text(
+                        text = "ACCOUNT & CLOUD SYNC",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.9.sp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = "Sign in with Username + PIN (auto-creates on first login). Syncs playlists, history & Day/Night taste across phones.",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = syncUserInput,
+                            onValueChange = { syncUserInput = it },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            label = { Text("Username") },
+                            modifier = Modifier.weight(1.35f)
+                        )
+                        OutlinedTextField(
+                            value = syncPinInput,
+                            onValueChange = { syncPinInput = it },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            label = { Text("PIN") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Button(
+                        enabled = !syncBusy && syncUserInput.trim().length >= 2 && syncPinInput.trim().length >= 4,
+                        onClick = { onCloudSignIn(syncUserInput, syncPinInput) },
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (syncBusy) "Connecting…" else "Sign In / Create Account",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    val syncedText = if (syncSession.lastSyncedMs > 0L) {
+                        SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(syncSession.lastSyncedMs))
+                    } else {
+                        "Ready to sync"
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = syncSession.username.firstOrNull()?.uppercase() ?: "R",
+                                    fontSize = 19.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "@${syncSession.username}",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "$syncedText • $playlistCount playlist(s)",
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
+                                .clickable(onClick = onCloudLogout)
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Logout",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            enabled = !syncBusy,
+                            onClick = onCloudPushNow,
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (syncBusy) "Syncing…" else "Sync Now",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Button(
+                            enabled = !syncBusy,
+                            onClick = onCloudPullNow,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "Restore Cloud",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. APPEARANCE
+        SettingsCard(
+            title = "APPEARANCE",
+            trailing = palette.label.uppercase(Locale.getDefault())
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 ThemeMode.entries.forEach { mode ->
                     val selected = mode == themeMode
@@ -203,12 +425,12 @@ fun PixelSettingsScreen(
                             .clip(CircleShape)
                             .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                             .clickable { onThemeModeChange(mode) }
-                            .padding(vertical = 9.dp),
+                            .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = mode.label,
-                            fontSize = 12.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (selected) MaterialTheme.colorScheme.onPrimary
                             else MaterialTheme.colorScheme.onSurface
@@ -220,7 +442,7 @@ fun PixelSettingsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -228,7 +450,7 @@ fun PixelSettingsScreen(
                     val active = p == palette
                     Box(
                         modifier = Modifier
-                            .size(if (active) 40.dp else 34.dp)
+                            .size(if (active) 38.dp else 32.dp)
                             .clip(CircleShape)
                             .background(Brush.linearGradient(listOf(p.swatchPrimary, p.swatchContainer)))
                             .border(
@@ -241,9 +463,11 @@ fun PixelSettingsScreen(
                 }
             }
 
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+
             SettingsSwitchRow(
                 title = "Auto-Match Album Art",
-                subtitle = "Shift accent palette per playing song",
+                subtitle = "Shift accent hue per playing song",
                 checked = autoMatchArt,
                 onCheckedChange = { enabled ->
                     autoMatchArt = enabled
@@ -254,75 +478,187 @@ fun PixelSettingsScreen(
 
             SettingsSwitchRow(
                 title = "OLED Pure Black",
-                subtitle = if (isDark) "True #000000 canvas" else "Switch to Dark Mode to enable",
+                subtitle = if (isDark) "True #000000 dark canvas" else "Switch to Dark Mode to enable",
                 checked = isDark && oledPureBlack,
                 enabled = isDark,
                 onCheckedChange = onOledChange
             )
         }
 
-        // External Equalizer (Poweramp EQ Compatible)
-        SettingsCard(title = "EXTERNAL EQUALIZER") {
+        // 3. SMART BRAIN & AUDIO
+        SettingsCard(
+            title = "SMART BRAIN & AUDIO",
+            trailing = "Reset taste",
+            onTrailingClick = onResetTasteProfile
+        ) {
             SettingsSwitchRow(
-                title = "Poweramp EQ / Audio Effects",
-                subtitle = "Broadcasts ExoPlayer audio session ID for Poweramp EQ, Wavelet & system EQ",
-                checked = externalEqEnabled,
-                onCheckedChange = { enabled ->
-                    externalEqEnabled = enabled
-                    PlayerSettingsPreferences.setExternalEqEnabled(context, enabled)
-                    AudioEffectSessionHelper.notifyExternalEqToggle(context, enabled)
+                title = "Smart Autoplay (YT Radio)",
+                subtitle = "Synced Day/Night taste picks next song",
+                checked = smartAutoplay,
+                onCheckedChange = {
+                    smartAutoplay = it
+                    PlayerSettingsPreferences.setSmartAutoplayEnabled(context, it)
                 }
             )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = if (externalEqEnabled) "Session broadcast active" else "Session broadcast off",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (externalEqEnabled) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(
-                    onClick = { AudioEffectSessionHelper.openSystemEqualizer(context) },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurface
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Poweramp EQ / Audio Effects",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
+                    Text(
+                        text = if (externalEqEnabled) "Session broadcast active" else "Broadcast paused",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .clickable {
+                            externalEqEnabled = true
+                            PlayerSettingsPreferences.setExternalEqEnabled(context, true)
+                            AudioEffectSessionHelper.openSystemEqualizer(context)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text("Open System EQ", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Open EQ",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+
+            SettingsSwitchRow(
+                title = "Bluetooth Auto-Resume",
+                subtitle = "Resume when earbuds connect",
+                checked = btAutoResume,
+                onCheckedChange = {
+                    btAutoResume = it
+                    PlayerSettingsPreferences.setBluetoothAutoResumeEnabled(context, it)
+                }
+            )
         }
 
-        // Playback (Gapless + Crossfade)
-        SettingsCard(title = "PLAYBACK") {
+        // 4. AUTO-OFFLINE & LIBRARY
+        SettingsCard(title = "AUTO-OFFLINE & LIBRARY") {
             SettingsSwitchRow(
-                title = "Gapless + Crossfade",
-                subtitle = "Smooth transition between consecutive tracks",
-                checked = gaplessEnabled,
-                onCheckedChange = { enabled ->
-                    gaplessEnabled = enabled
-                    PlayerSettingsPreferences.setGaplessEnabled(context, enabled)
+                title = "Auto-download playlist songs",
+                subtitle = "Save online tracks when added to playlist",
+                checked = autoDlPlaylist,
+                onCheckedChange = {
+                    autoDlPlaylist = it
+                    PlayerSettingsPreferences.setAutoDownloadPlaylistEnabled(context, it)
+                }
+            )
+            SettingsSwitchRow(
+                title = "Auto-save played songs (30s)",
+                subtitle = "Download online track after 30s playback",
+                checked = autoSave30s,
+                onCheckedChange = {
+                    autoSave30s = it
+                    PlayerSettingsPreferences.setAutoSave30sEnabled(context, it)
+                    onAutoSave30sChange(it)
+                }
+            )
+            SettingsSwitchRow(
+                title = "Wi-Fi only auto-offline",
+                subtitle = "Protect mobile data usage",
+                checked = autoWifiOnly,
+                onCheckedChange = {
+                    autoWifiOnly = it
+                    PlayerSettingsPreferences.setAutoOfflineWifiOnly(context, it)
                 }
             )
 
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+
+            SettingsSwitchRow(
+                title = "Hide short clips (< 30s)",
+                subtitle = "Skip voice notes & call recordings",
+                checked = hideShortClips,
+                onCheckedChange = {
+                    hideShortClips = it
+                    PlayerSettingsPreferences.setHideShortClipsEnabled(context, it)
+                    onHideShortClipsChange(it)
+                }
+            )
+        }
+
+        // 5. PLAYBACK & SLEEP TIMER
+        SettingsCard(
+            title = "PLAYBACK & SLEEP TIMER",
+            trailing = if (sleepRemainingSec > 0) formatCountdown(sleepRemainingSec) else "Off"
+        ) {
+            val options = listOf(0, 15, 30, 45, 60)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                options.forEach { min ->
+                    val active = (min == 0 && sleepRemainingSec == 0) ||
+                        (min > 0 && ((sleepRemainingSec + 59) / 60) == min)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (active) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            .clickable { onSetSleepTimerMinutes(min) }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (min == 0) "Off" else "${min}m",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (active) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+
+            SettingsSwitchRow(
+                title = "Gapless + Crossfade",
+                subtitle = "Smooth transition between tracks",
+                checked = gaplessEnabled,
+                onCheckedChange = {
+                    gaplessEnabled = it
+                    PlayerSettingsPreferences.setGaplessEnabled(context, it)
+                }
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = "Crossfade duration",
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "${crossfadeSec}s",
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -342,297 +678,133 @@ fun PixelSettingsScreen(
             )
         }
 
-        // Sleep Timer Card
-        SettingsCard(title = "SLEEP TIMER") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Smooth 10s volume fade-out before pausing",
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
+        // 6. COLLAPSIBLE ADVANCED (Backend Server + JSON Backup)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                    shape = RoundedCornerShape(24.dp)
                 )
-                Text(
-                    text = if (sleepRemainingSec > 0) formatCountdown(sleepRemainingSec) else "Off",
-                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { advancedExpanded = !advancedExpanded },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "ADVANCED",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.9.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Backend Server & JSON Backup",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Icon(
+                    imageVector = if (advancedExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = "Expand advanced",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            val options = listOf(0, 15, 30, 45, 60)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                options.forEach { min ->
-                    val active = (min == 0 && sleepRemainingSec == 0) ||
-                        (min > 0 && ((sleepRemainingSec + 59) / 60) == min)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                if (active) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant
-                            )
-                            .clickable { onSetSleepTimerMinutes(min) }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
+            AnimatedVisibility(visible = advancedExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+                    OutlinedTextField(
+                        value = backendUrl,
+                        onValueChange = { backendUrl = it },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        label = { Text("API Base URL") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (min == 0) "Off" else "${min}m",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (active) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-        }
-
-        // Backend Server URL + Live Ping
-        SettingsCard(title = "BACKEND SERVER") {
-            OutlinedTextField(
-                value = backendUrl,
-                onValueChange = { backendUrl = it },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                label = { Text("API Base URL") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = pingStatus,
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = when (pingOk) {
-                        true -> MaterialTheme.colorScheme.primary
-                        false -> MaterialTheme.colorScheme.error
-                        null -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.size(8.dp))
-                Button(
-                    enabled = !pinging,
-                    onClick = {
-                        val normalized = PlayerSettingsPreferences.normalizeBaseUrl(backendUrl)
-                        backendUrl = normalized
-                        PlayerSettingsPreferences.setBackendUrl(context, normalized)
-                        pinging = true
-                        pingStatus = "Pinging..."
-                        pingOk = null
-                        scope.launch {
-                            val result = PlayerSettingsPreferences.pingBackendHealth(normalized)
-                            pingOk = result.ok
-                            pingStatus = result.message
-                            pinging = false
-                        }
-                    },
-                    shape = CircleShape
-                ) {
-                    Text(
-                        text = if (pinging) "Testing..." else "Save & Ping",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        // Library Cleanup, Bluetooth Resume & JSON Backup Card
-        // Account & Cloud Sync (2-user AWS SQLite DB)
-        SettingsCard(title = "ACCOUNT & SYNC") {
-            if (syncSession == null) {
-                Text(
-                    text = "Sign in with Username + PIN (auto-creates account on first login). Syncs playlists & play history across phones.",
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = syncUserInput,
-                    onValueChange = { syncUserInput = it },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    label = { Text("Username") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = syncPinInput,
-                    onValueChange = { syncPinInput = it },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    label = { Text("PIN (4+ chars)") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    enabled = !syncBusy && syncUserInput.trim().length >= 2 && syncPinInput.trim().length >= 4,
-                    onClick = { onCloudSignIn(syncUserInput, syncPinInput) },
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = if (syncBusy) "Connecting…" else "Sign In / Create Account",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            } else {
-                val syncedText = if (syncSession.lastSyncedMs > 0L) {
-                    SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(syncSession.lastSyncedMs))
-                } else {
-                    "Not synced yet"
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "@${syncSession.username}",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Last sync: $syncedText",
+                            text = pingStatus,
                             fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = when (pingOk) {
+                                true -> MaterialTheme.colorScheme.primary
+                                false -> MaterialTheme.colorScheme.error
+                                null -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.weight(1f)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            enabled = !pinging,
+                            onClick = {
+                                val normalized = PlayerSettingsPreferences.normalizeBaseUrl(backendUrl)
+                                backendUrl = normalized
+                                PlayerSettingsPreferences.setBackendUrl(context, normalized)
+                                pinging = true
+                                pingStatus = "Pinging…"
+                                pingOk = null
+                                scope.launch {
+                                    val result = PlayerSettingsPreferences.pingBackendHealth(normalized)
+                                    pingOk = result.ok
+                                    pingStatus = result.message
+                                    pinging = false
+                                }
+                            },
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = if (pinging) "Testing…" else "Save & Ping",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
-                    TextButton(onClick = onCloudLogout) {
-                        Text("Logout", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        enabled = !syncBusy,
-                        onClick = onCloudPushNow,
-                        shape = CircleShape,
-                        modifier = Modifier.weight(1f)
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(if (syncBusy) "Syncing…" else "Upload Sync", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = { exportLauncher.launch("pixel_player_backup.json") },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Export JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Restore JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Button(
-                        enabled = !syncBusy,
-                        onClick = onCloudPullNow,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        ),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Restore", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // Smart Recommendation Brain (YT Radio + Cloud-Synced Taste Profile)
-        SettingsCard(title = "SMART BRAIN") {
-            SettingsSwitchRow(
-                title = "Smart Autoplay (Radio Brain)",
-                subtitle = "Queue similar tracks when your manual queue ends using YT Music Radio & your synced Day/Night taste",
-                checked = smartAutoplay,
-                onCheckedChange = {
-                    smartAutoplay = it
-                    PlayerSettingsPreferences.setSmartAutoplayEnabled(context, it)
-                }
-            )
-            TextButton(onClick = onResetTasteProfile) {
-                Text(
-                    text = "Reset Taste Profile",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        }
-
-        // Killer Feature: Smart Auto-Offline Engine
-        SettingsCard(title = "AUTO-OFFLINE") {
-            SettingsSwitchRow(
-                title = "Auto-download playlist songs",
-                subtitle = "Save online tracks offline when added to any playlist",
-                checked = autoDlPlaylist,
-                onCheckedChange = {
-                    autoDlPlaylist = it
-                    PlayerSettingsPreferences.setAutoDownloadPlaylistEnabled(context, it)
-                }
-            )
-            SettingsSwitchRow(
-                title = "Auto-save played songs (30s)",
-                subtitle = "Download online track after playing for 30 seconds",
-                checked = autoSave30s,
-                onCheckedChange = {
-                    autoSave30s = it
-                    PlayerSettingsPreferences.setAutoSave30sEnabled(context, it)
-                    onAutoSave30sChange(it)
-                }
-            )
-            SettingsSwitchRow(
-                title = "Wi-Fi only for auto-offline",
-                subtitle = "Avoid using mobile data for automatic downloads",
-                checked = autoWifiOnly,
-                onCheckedChange = {
-                    autoWifiOnly = it
-                    PlayerSettingsPreferences.setAutoOfflineWifiOnly(context, it)
-                }
-            )
-        }
-
-        SettingsCard(title = "LIBRARY & BACKUP") {
-            SettingsSwitchRow(
-                title = "Hide short clips (< 30s)",
-                subtitle = "Skip voice notes, ringtones & call recordings",
-                checked = hideShortClips,
-                onCheckedChange = {
-                    hideShortClips = it
-                    PlayerSettingsPreferences.setHideShortClipsEnabled(context, it)
-                    onHideShortClipsChange(it)
-                }
-            )
-            SettingsSwitchRow(
-                title = "Bluetooth & headset auto-resume",
-                subtitle = "Resume queued song when earbuds connect",
-                checked = btAutoResume,
-                onCheckedChange = {
-                    btAutoResume = it
-                    PlayerSettingsPreferences.setBluetoothAutoResumeEnabled(context, it)
-                }
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = { exportLauncher.launch("pixel-player-backup.json") },
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Export JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-                Button(
-                    onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                    shape = CircleShape,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Restore JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -644,23 +816,52 @@ fun PixelSettingsScreen(
 @Composable
 private fun SettingsCard(
     title: String,
-    content: @Composable () -> Unit
+    trailing: String? = null,
+    onTrailingClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                shape = RoundedCornerShape(24.dp)
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = title,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.9.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (trailing != null) {
+                Text(
+                    text = trailing,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = if (onTrailingClick != null) {
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onTrailingClick)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    } else {
+                        Modifier
+                    }
+                )
+            }
+        }
         content()
     }
 }
@@ -683,20 +884,21 @@ private fun SettingsSwitchRow(
                 text = title,
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = if (enabled) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 text = subtitle,
-                fontSize = 11.5.sp,
-                lineHeight = 15.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2
             )
         }
-        Spacer(modifier = Modifier.size(10.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         Switch(
             checked = checked,
-            enabled = enabled,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedTrackColor = MaterialTheme.colorScheme.primary
@@ -705,7 +907,8 @@ private fun SettingsSwitchRow(
     }
 }
 
-private fun formatCountdown(totalSec: Int): String {
-    val safe = totalSec.coerceAtLeast(0)
-    return "%d:%02d".format(safe / 60, safe % 60)
+private fun formatCountdown(seconds: Int): String {
+    val m = seconds / 60
+    val s = seconds % 60
+    return String.format(Locale.getDefault(), "%02d:%02d", m, s)
 }

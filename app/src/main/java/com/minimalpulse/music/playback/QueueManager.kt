@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -120,6 +121,15 @@ class QueueManager @Inject constructor(
         override fun onRepeatModeChanged(repeatMode: Int) {
             _state.update { it.copy(repeatMode = repeatMode.toDomainRepeat()) }
         }
+
+        override fun onPlayerError(error: PlaybackException) {
+            _state.update { it.copy(isBuffering = false) }
+            Toast.makeText(
+                context,
+                "Playback error: ${error.errorCodeName}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     fun setSleepTimerMinutes(minutes: Int) {
@@ -185,7 +195,9 @@ class QueueManager @Inject constructor(
             it.copy(
                 queue = queueItems,
                 currentIndex = startIndex,
-                currentTrack = queueItems[startIndex].track
+                currentTrack = queueItems[startIndex].track,
+                positionMs = 0L,
+                durationMs = 0L
             )
         }
 
@@ -382,10 +394,12 @@ class QueueManager @Inject constructor(
         val idx = player.currentMediaItemIndex
         val track = _state.value.queue.getOrNull(idx)?.track
         _state.update {
+            val changed = track != null && track.id != it.currentTrack?.id
             it.copy(
                 currentIndex = idx,
                 currentTrack = track ?: it.currentTrack,
-                durationMs = player.duration.coerceAtLeast(0L)
+                positionMs = if (changed) 0L else it.positionMs,
+                durationMs = if (changed) 0L else player.duration.coerceAtLeast(0L)
             )
         }
         if (track != null && track.id != lastRecordedTrackId) {

@@ -56,16 +56,18 @@ class DownloadWorker @AssistedInject constructor(
         )
         postForegroundSafely(notificationId, initialNotification)
 
-        val streamUrl = if (rawStreamUrl.startsWith("yt://")) {
-            YouTubeInnerTubeClient.resolveStreamUrl(okHttpClient, rawStreamUrl)
+        val resolvedYt = if (rawStreamUrl.startsWith("yt://")) {
+            YouTubeInnerTubeClient.resolveStream(okHttpClient, rawStreamUrl)
                 ?: run {
                     NotificationManagerCompat.from(applicationContext).cancel(notificationId)
                     musicDao.updateDownloadState(trackId, DownloadStatus.FAILED.name, 0f)
                     return@withContext Result.failure()
                 }
         } else {
-            rawStreamUrl
+            null
         }
+        val streamUrl = resolvedYt?.url ?: rawStreamUrl
+        val streamUserAgent = resolvedYt?.userAgent
 
         musicDao.updateDownloadState(
             trackId = trackId,
@@ -78,7 +80,11 @@ class DownloadWorker @AssistedInject constructor(
         val targetFile = File(downloadsDir, "$safeName.audio")
 
         try {
-            val request = Request.Builder().url(streamUrl).build()
+            val requestBuilder = Request.Builder().url(streamUrl)
+            if (!streamUserAgent.isNullOrBlank()) {
+                requestBuilder.header("User-Agent", streamUserAgent)
+            }
+            val request = requestBuilder.build()
             var finalBytes = 0L
 
             okHttpClient.newCall(request).execute().use { response ->
@@ -163,6 +169,7 @@ class DownloadWorker @AssistedInject constructor(
                 localPath = targetFile.absolutePath
             )
 
+            runCatching { NotificationManagerCompat.from(applicationContext).cancel(notificationId) }
             postCompletionNotification(
                 notificationId = notificationId + 100_000,
                 title = title,

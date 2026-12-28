@@ -17,6 +17,10 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultDataSource
+import android.net.Uri
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import com.minimalpulse.music.data.remote.YouTubeInnerTubeClient
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -192,12 +196,41 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true) // Auto-pause when headphones disconnect
             .setWakeMode(C.WAKE_MODE_NETWORK) // Keep CPU + network awake during screen-off / Clear All
 
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent(YouTubeInnerTubeClient.DEFAULT_STREAM_USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(15_000)
+        val defaultSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        val resolvingFactory = ResolvingDataSource.Factory(defaultSourceFactory) { dataSpec ->
+            val rawUri = dataSpec.uri.toString()
+            if (rawUri.startsWith("yt://")) {
+                val resolved = YouTubeInnerTubeClient.resolveStreamSync(rawUri)
+                if (resolved != null) {
+                    dataSpec.buildUpon()
+                        .setUri(Uri.parse(resolved.url))
+                        .setHttpRequestHeaders(mapOf("User-Agent" to resolved.userAgent))
+                        .build()
+                } else {
+                    dataSpec
+                }
+            } else if (dataSpec.uri.host?.contains("googlevideo.com") == true) {
+                val matchedUa = YouTubeInnerTubeClient.getUserAgentForUrl(rawUri)
+                    ?: YouTubeInnerTubeClient.lastResolvedUserAgent
+                dataSpec.withRequestHeaders(mapOf("User-Agent" to matchedUa))
+            } else {
+                dataSpec
+            }
+        }
+
         if (localCache != null) {
             val cacheFactory = CacheDataSource.Factory()
                 .setCache(localCache)
-                .setUpstreamDataSourceFactory(DefaultDataSource.Factory(this))
+                .setUpstreamDataSourceFactory(resolvingFactory)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             playerBuilder.setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+        } else {
+            playerBuilder.setMediaSourceFactory(DefaultMediaSourceFactory(resolvingFactory))
         }
 
         val player = playerBuilder.build()

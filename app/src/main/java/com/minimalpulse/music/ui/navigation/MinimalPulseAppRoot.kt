@@ -63,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -104,6 +106,8 @@ fun MinimalPulseAppRoot(
     viewModel: MainViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val playerState by viewModel.playerState.collectAsState()
     val allTracks by viewModel.allTracks.collectAsState()
     val downloadedTracks by viewModel.downloadedTracks.collectAsState()
@@ -191,6 +195,13 @@ fun MinimalPulseAppRoot(
     LaunchedEffect(playerState.currentTrack?.id) {
         val cur = playerState.currentTrack
         if (cur != null) viewModel.refreshSuggestions(cur)
+    }
+
+    LaunchedEffect(isPlayerExpanded) {
+        if (isPlayerExpanded) {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
     }
 
     LaunchedEffect(hasAudioPermission) {
@@ -328,6 +339,7 @@ fun MinimalPulseAppRoot(
                 oledPureBlack = oledPureBlack,
                 isDark = isDark,
                 sleepRemainingSec = playerState.sleepRemainingSec,
+                playlistCount = playlists.size,
                 onThemeModeChange = onThemeModeChange,
                 onPaletteChange = onPaletteChange,
                 onOledChange = onOledChange,

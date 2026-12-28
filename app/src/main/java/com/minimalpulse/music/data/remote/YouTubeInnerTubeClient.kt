@@ -10,6 +10,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /**
  * Direct client-side YouTube Music InnerTube API client.
@@ -27,6 +29,34 @@ object YouTubeInnerTubeClient {
     private const val WEB_SEARCH_URL = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
     private const val SONGS_PARAMS = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    const val DEFAULT_STREAM_USER_AGENT = "com.google.android.apps.youtube.music/7.03.52 (Linux; U; Android 12) gzip"
+    @Volatile var lastResolvedUserAgent: String = DEFAULT_STREAM_USER_AGENT
+    private val urlUserAgents = ConcurrentHashMap<String, String>()
+    private val internalHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
+
+    data class ResolvedStream(val url: String, val userAgent: String)
+
+    fun getUserAgentForUrl(url: String): String? = urlUserAgents[url]
+
+    fun resolveStreamSync(videoId: String): ResolvedStream? {
+        val cleanId = videoId.removePrefix("yt://").removePrefix("yt:").trim()
+        if (cleanId.isEmpty()) return null
+        return resolveStreamBlocking(internalHttpClient, cleanId)
+    }
+
+    private fun rememberUrlUserAgent(url: String, userAgent: String) {
+        if (urlUserAgents.size > 120) {
+            urlUserAgents.clear()
+        }
+        urlUserAgents[url] = userAgent
+        lastResolvedUserAgent = userAgent
+    }
 
     suspend fun searchSongs(
         okHttpClient: OkHttpClient,
@@ -166,31 +196,53 @@ object YouTubeInnerTubeClient {
     suspend fun resolveStreamUrl(
         okHttpClient: OkHttpClient,
         videoId: String
-    ): String? = withContext(Dispatchers.IO) {
+    ): String? = resolveStream(okHttpClient, videoId)?.url
+
+    suspend fun resolveStream(
+        okHttpClient: OkHttpClient,
+        videoId: String
+    ): ResolvedStream? = withContext(Dispatchers.IO) {
         val cleanId = videoId.removePrefix("yt://").removePrefix("yt:").trim()
         if (cleanId.isEmpty()) return@withContext null
+        resolveStreamBlocking(okHttpClient, cleanId)
+    }
 
+    private fun resolveStreamBlocking(
+        okHttpClient: OkHttpClient,
+        cleanId: String
+    ): ResolvedStream? {
         val profiles = listOf(
             PlayerProfile(
+                clientName = "ANDROID_VR",
+                clientNameId = "28",
+                clientVersion = "1.60.19",
+                userAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                androidSdkVersion = 32
+            ),
+            PlayerProfile(
                 clientName = "ANDROID_MUSIC",
-                clientVersion = "6.42.52",
-                userAgent = "com.google.android.apps.youtube.music/6.42.52 (Linux; U; Android 11) gzip",
-                androidSdkVersion = 30
+                clientNameId = "21",
+                clientVersion = "7.03.52",
+                userAgent = "com.google.android.apps.youtube.music/7.03.52 (Linux; U; Android 12) gzip",
+                androidSdkVersion = 31
             ),
             PlayerProfile(
                 clientName = "ANDROID",
-                clientVersion = "19.09.37",
-                userAgent = "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip",
-                androidSdkVersion = 30
+                clientNameId = "3",
+                clientVersion = "19.45.38",
+                userAgent = "com.google.android.youtube/19.45.38 (Linux; U; Android 12) gzip",
+                androidSdkVersion = 31
             ),
             PlayerProfile(
                 clientName = "IOS",
-                clientVersion = "19.09.3",
-                userAgent = "com.google.ios.youtube/19.09.3 (iPhone14,3; U; CPU iOS 15_6 like Mac OS X)",
+                clientNameId = "5",
+                clientVersion = "19.45.4",
+                userAgent = "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X)",
                 androidSdkVersion = null
             )
         )
 
+        var firstUnprobed: ResolvedStream? = null
         for (profile in profiles) {
             val resolved = runCatching {
                 val clientJson = JSONObject().apply {
@@ -211,6 +263,7 @@ object YouTubeInnerTubeClient {
                 val request = Request.Builder()
                     .url(PLAYER_URL)
                     .header("User-Agent", profile.userAgent)
+                    .header("X-YouTube-Client-Name", profile.clientNameId)
                     .header("X-YouTube-Client-Version", profile.clientVersion)
                     .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build()
@@ -222,10 +275,32 @@ object YouTubeInnerTubeClient {
                 }
             }.getOrNull()
 
-            if (!resolved.isNullOrBlank()) return@withContext resolved
+            if (!resolved.isNullOrBlank()) {
+                val candidate = ResolvedStream(url = resolved, userAgent = profile.userAgent)
+                if (firstUnprobed == null) firstUnprobed = candidate
+                if (probeStreamUrl(okHttpClient, resolved, profile.userAgent)) {
+                    rememberUrlUserAgent(resolved, profile.userAgent)
+                    return candidate
+                }
+            }
         }
-        null
+        return firstUnprobed?.also { rememberUrlUserAgent(it.url, it.userAgent) }
     }
+
+    private fun probeStreamUrl(
+        okHttpClient: OkHttpClient,
+        url: String,
+        userAgent: String
+    ): Boolean = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent)
+            .header("Range", "bytes=0-1")
+            .build()
+        okHttpClient.newCall(req).execute().use { resp ->
+            resp.code == 200 || resp.code == 206
+        }
+    }.getOrDefault(false)
 
     private fun buildWebRemixContext(): JSONObject {
         val client = JSONObject().apply {
@@ -351,28 +426,36 @@ object YouTubeInnerTubeClient {
         val streamingData = root.optJSONObject("streamingData") ?: return null
         val adaptive = streamingData.optJSONArray("adaptiveFormats") ?: return null
 
-        var bestMp4Url: String? = null
-        var bestMp4Bitrate = -1
+        var bestAacUrl: String? = null
+        var bestAacBitrate = -1
+        var bestOpusUrl: String? = null
+        var bestOpusBitrate = -1
         var bestAnyAudioUrl: String? = null
         var bestAnyBitrate = -1
 
         for (i in 0 until adaptive.length()) {
             val fmt = adaptive.optJSONObject(i) ?: continue
-            val mime = fmt.optString("mimeType")
+            val mime = fmt.optString("mimeType").lowercase()
             if (!mime.startsWith("audio/")) continue
+            if (mime.contains("ec-3") || mime.contains("ac-3") || mime.contains("dtsc")) continue
             val url = fmt.optString("url").takeIf { it.isNotBlank() } ?: continue
+            val itag = fmt.optInt("itag", -1)
             val bitrate = fmt.optInt("bitrate", 0)
 
-            if (mime.startsWith("audio/mp4") && bitrate > bestMp4Bitrate) {
-                bestMp4Bitrate = bitrate
-                bestMp4Url = url
+            if ((itag == 140 || (mime.startsWith("audio/mp4") && mime.contains("mp4a.40"))) && bitrate > bestAacBitrate) {
+                bestAacBitrate = bitrate
+                bestAacUrl = url
+            }
+            if ((itag == 251 || mime.startsWith("audio/webm")) && bitrate > bestOpusBitrate) {
+                bestOpusBitrate = bitrate
+                bestOpusUrl = url
             }
             if (bitrate > bestAnyBitrate) {
                 bestAnyBitrate = bitrate
                 bestAnyAudioUrl = url
             }
         }
-        return bestMp4Url ?: bestAnyAudioUrl
+        return bestAacUrl ?: bestOpusUrl ?: bestAnyAudioUrl
     }
 
     private fun isDurationToken(token: String): Boolean {
@@ -504,6 +587,7 @@ object YouTubeInnerTubeClient {
 
     private data class PlayerProfile(
         val clientName: String,
+        val clientNameId: String,
         val clientVersion: String,
         val userAgent: String,
         val androidSdkVersion: Int?
