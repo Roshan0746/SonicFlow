@@ -15,8 +15,9 @@ android {
         applicationId = "com.minimalpulse.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        val buildNum = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 24
+        versionCode = buildNum
+        versionName = "1.0.$buildNum"
 
         // Replace with your legal music backend / self-hosted Navidrome / Subsonic / REST API base URL
         buildConfigField("String", "API_BASE_URL", "\"https://dishes-toolbar-lance-beauty.trycloudflare.com/\"")
