@@ -544,6 +544,7 @@ fun PixelSettingsScreen(
                     }
                 }
             }
+            }
         }
 
         // 2. APPEARANCE (Clean 3-control card — zero manual swatches)
@@ -1221,7 +1222,6 @@ fun PixelSettingsScreen(
                         }
                     }
                 }
-            }
             }
         }
 
