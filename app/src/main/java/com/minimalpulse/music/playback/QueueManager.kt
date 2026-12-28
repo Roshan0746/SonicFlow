@@ -600,7 +600,10 @@ class QueueManager @Inject constructor(
             artist = track.artist,
             artworkUrl = track.artworkUrl,
             isPlaying = snapshot.isPlaying,
-            progressPercent = pct
+            progressPercent = pct,
+            positionMs = snapshot.positionMs,
+            durationMs = snapshot.durationMs,
+            isOffline = track.isLocal || track.isDownloaded
         )
     }
 

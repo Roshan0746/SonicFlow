@@ -1,7 +1,6 @@
-What's New in Pixel Player V45
-- True Dynamic Material 3 colors from album art: extracts the real dominant hue (36-bin histogram) so red covers turn crimson-red, teal turns teal, and gold turns gold with rich tonal card & surface tints
-- Fixed Light Mode contrast on Now Playing "Suggestions" and "Queue" pill buttons
-- Made Now Playing transport buttons ~5% more compact (balanced feel)
-- Fixed HTTP 403 retry: auto-retry and Now Playing Play button now fetch a fresh stream URL instead of replaying the expired link
-- Error popup pill now shows "Retry" (directly re-resolves the song) instead of opening the Queue sheet
-- Queue stays user-controlled (Autoplay plays suggested songs only after your Queue finishes)
+What's New in Pixel Player V46
+- Brand-new 3-size Material 3 Expressive Home Screen Widgets (all adapt dynamically to the playing album art color):
+  - 2x2 Frosted Split Poster: blurred art backdrop, mini art orb, Offline/Stream badge, Save button, live time, Prev/Play/Next
+  - 4x1 Progress-Ring Capsule: circular album art wrapped in a live progress arc + segmented Prev/Play/Next tray
+  - 4x2 Full-Bleed Glass Hero: ambient blurred art glow, 34-bar waveform seekbar, Prev/Shuffle/Play/Queue/Next deck
+- Includes V45 True Dynamic M3 album-art seed colors, fresh HTTP 403 retry, 5% smaller Now Playing buttons, and Light Mode pill fix

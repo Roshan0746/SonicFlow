@@ -100,6 +100,12 @@ class PlaybackService : MediaSessionService() {
                 }
                 PixelMiniWidgetProvider.SERVICE_NEXT -> player.seekToNextMediaItem()
                 PixelMiniWidgetProvider.SERVICE_PREV -> player.seekToPreviousMediaItem()
+                com.minimalpulse.music.widget.PixelWidgetHub.SERVICE_SHUFFLE -> {
+                    player.shuffleModeEnabled = !player.shuffleModeEnabled
+                }
+                com.minimalpulse.music.widget.PixelWidgetHub.SERVICE_SAVE -> {
+                    enqueueCurrentTrackDownload(player)
+                }
             }
         }
     }
@@ -313,6 +319,8 @@ class PlaybackService : MediaSessionService() {
             addAction(PixelMiniWidgetProvider.SERVICE_PLAY_PAUSE)
             addAction(PixelMiniWidgetProvider.SERVICE_NEXT)
             addAction(PixelMiniWidgetProvider.SERVICE_PREV)
+            addAction(com.minimalpulse.music.widget.PixelWidgetHub.SERVICE_SHUFFLE)
+            addAction(com.minimalpulse.music.widget.PixelWidgetHub.SERVICE_SAVE)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.registerReceiver(this, widgetControlReceiver, widgetFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -442,6 +450,43 @@ class PlaybackService : MediaSessionService() {
         } else if (!enabled && effectSessionOpened) {
             AudioEffectSessionHelper.closeSession(this, sessionId)
             effectSessionOpened = false
+        }
+    }
+
+
+    private fun enqueueCurrentTrackDownload(player: Player) {
+        val item = player.currentMediaItem ?: return
+        val trackId = item.mediaId.substringBefore("::").takeIf { it.isNotBlank() } ?: return
+        val status = downloadStatusMap[trackId]
+        if (
+            status == DownloadStatus.DOWNLOADED.name ||
+            status == DownloadStatus.DOWNLOADING.name ||
+            status == DownloadStatus.QUEUED.name
+        ) {
+            return
+        }
+        optimisticDownloadingIds = optimisticDownloadingIds + trackId
+        mediaSession?.setCustomLayout(buildCustomLayout(player))
+
+        val meta = item.mediaMetadata
+        val track = Track(
+            id = trackId,
+            title = meta.title?.toString().orEmpty().ifBlank { "Song" },
+            artist = meta.artist?.toString().orEmpty(),
+            album = meta.albumTitle?.toString().orEmpty(),
+            artworkUrl = meta.artworkUri?.toString(),
+            streamUrl = item.localConfiguration?.uri?.toString().orEmpty(),
+            source = TrackSource.ONLINE
+        )
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                downloadManager.enqueueDownload(track, DownloadOrigin.PINNED)
+            }.onFailure {
+                optimisticDownloadingIds = optimisticDownloadingIds - trackId
+                launch(Dispatchers.Main.immediate) {
+                    mediaSession?.setCustomLayout(buildCustomLayout(player))
+                }
+            }
         }
     }
 

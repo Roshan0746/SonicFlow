@@ -93,16 +93,45 @@
         <receiver
             android:name=".widget.PixelMiniWidgetProvider"
             android:exported="true"
-            android:label="Pixel Player Mini">
+            android:label="Pixel Player 2×2">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.minimalpulse.music.widget.ACTION_PLAY_PAUSE" />
                 <action android:name="com.minimalpulse.music.widget.ACTION_NEXT" />
                 <action android:name="com.minimalpulse.music.widget.ACTION_PREV" />
+                <action android:name="com.minimalpulse.music.widget.ACTION_SHUFFLE" />
+                <action android:name="com.minimalpulse.music.widget.ACTION_SAVE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/pixel_mini_widget_info" />
+        </receiver>
+
+    
+        <!-- 4x1 Progress-Ring Art Orb Capsule Widget -->
+        <receiver
+            android:name=".widget.PixelCapsuleWidgetProvider"
+            android:exported="true"
+            android:label="Pixel Player 4×1">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pixel_capsule_widget_info" />
+        </receiver>
+
+        <!-- 4x2 Full-Bleed Glass Hero + Waveform Widget -->
+        <receiver
+            android:name=".widget.PixelHeroWidgetProvider"
+            android:exported="true"
+            android:label="Pixel Player 4×2">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pixel_hero_widget_info" />
         </receiver>
 
     </application>
