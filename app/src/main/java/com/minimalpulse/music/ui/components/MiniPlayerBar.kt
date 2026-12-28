@@ -33,14 +33,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +70,8 @@ fun MiniPlayerBar(
     onExpand: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onOpenQueue: () -> Unit,
+    onSkipNext: () -> Unit = {},
+    onSkipPrevious: () -> Unit = {},
     modifier: Modifier = Modifier,
     visible: Boolean = state.currentTrack != null
 ) {
@@ -101,10 +113,72 @@ fun MiniPlayerBar(
         val primaryColor = MaterialTheme.colorScheme.primary
         val trackBgColor = MaterialTheme.colorScheme.surface
 
+        val haptics = LocalHapticFeedback.current
+        val scope = rememberCoroutineScope()
+        val dragOffsetX = remember { Animatable(0f) }
+        val swipeThresholdPx = 155f
+        val expandThresholdPx = 95f
+        var triggeredHaptic by remember { mutableStateOf(false) }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
+                .graphicsLayer {
+                    translationX = dragOffsetX.value
+                }
+                .pointerInput(track.id) {
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    detectDragGestures(
+                        onDragStart = {
+                            totalDx = 0f
+                            totalDy = 0f
+                            triggeredHaptic = false
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            totalDx += dragAmount.x
+                            totalDy += dragAmount.y
+                            if (kotlin.math.abs(totalDx) >= kotlin.math.abs(totalDy)) {
+                                val clamped = (totalDx * 0.65f).coerceIn(-160f, 160f)
+                                scope.launch { dragOffsetX.snapTo(clamped) }
+                                if (!triggeredHaptic && kotlin.math.abs(totalDx) >= swipeThresholdPx) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    triggeredHaptic = true
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            when {
+                                totalDy <= -expandThresholdPx && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) -> {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onExpand()
+                                }
+                                totalDx <= -swipeThresholdPx -> {
+                                    onSkipNext()
+                                }
+                                totalDx >= swipeThresholdPx -> {
+                                    onSkipPrevious()
+                                }
+                            }
+                            scope.launch {
+                                dragOffsetX.animateTo(
+                                    0f,
+                                    spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                dragOffsetX.animateTo(
+                                    0f,
+                                    spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium)
+                                )
+                            }
+                        }
+                    )
+                }
                 .clip(PixelShapes.Card)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .bouncyPress(scale = 0.98f, onClick = onExpand)

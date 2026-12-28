@@ -38,15 +38,12 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -98,35 +95,17 @@ fun TrackOptionsBottomSheet(
 ) {
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    val dismissAndRun: (Boolean, () -> Unit) -> Unit = { useHaptic, action ->
-        if (useHaptic) {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-        scope.launch {
-            sheetState.hide()
-        }.invokeOnCompletion {
-            if (!sheetState.isVisible) {
-                onDismiss()
-                action()
+    InWindowBottomSheet(
+        onDismiss = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) { requestDismiss ->
+        val dismissAndRun: (Boolean, () -> Unit) -> Unit = { useHaptic, action ->
+            if (useHaptic) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
+            requestDismiss()
+            action()
         }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = PixelShapes.Sheet,
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
-            )
-        }
-    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

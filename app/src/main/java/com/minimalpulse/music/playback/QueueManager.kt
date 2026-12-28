@@ -106,10 +106,18 @@ class QueueManager @Inject constructor(
         )
     }
 
+    @Volatile
+    private var lastAutoRetriedTrackId: String? = null
+
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying) }
-            if (isPlaying) startProgressTicker() else stopProgressTicker()
+            if (isPlaying) {
+                lastAutoRetriedTrackId = null
+                startProgressTicker()
+            } else {
+                stopProgressTicker()
+            }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -134,19 +142,35 @@ class QueueManager @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            _state.update { it.copy(isBuffering = false) }
             val httpCode = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
-            val detail = when (httpCode) {
-                451 -> "Blocked in your region / copyright (HTTP 451)"
-                403 -> "Stream rejected (HTTP 403) — try another version"
-                null -> error.errorCodeName
-                else -> "${error.errorCodeName} (HTTP $httpCode)"
+            val currentTrack = _state.value.currentTrack
+            val player = controller
+            // Auto-refresh & silently retry once on cold YouTube HTTP 403/410/503
+            if (
+                currentTrack != null &&
+                player != null &&
+                httpCode in listOf(403, 410, 503) &&
+                lastAutoRetriedTrackId != currentTrack.id
+            ) {
+                lastAutoRetriedTrackId = currentTrack.id
+                _state.update { it.copy(isBuffering = true) }
+                scope.launch {
+                    delay(240L)
+                    player.seekTo(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L))
+                    player.prepare()
+                    player.play()
+                }
+                return
             }
-            Toast.makeText(
-                context,
-                "Playback error: $detail",
-                Toast.LENGTH_SHORT
-            ).show()
+
+            _state.update { it.copy(isBuffering = false) }
+            val detail = when (httpCode) {
+                451 -> "Blocked in region (451)"
+                403 -> "Stream rejected (403) — tap retry"
+                null -> "Playback error"
+                else -> "Stream error (HTTP $httpCode)"
+            }
+            emitQueueNotice(detail)
         }
     }
 

@@ -349,7 +349,7 @@ fun QueueBottomSheet(
                 ) {
                     itemsIndexed(
                         items = localEntries,
-                        key = { _, entry -> entry.item.queueId }
+                        key = { _, entry -> entry.item.queueId }, contentType = { _, _ -> "queueTrack" }
                     ) { _, entry ->
                         val track = entry.item.track
                         val isDragging = draggingQueueId == entry.item.queueId
