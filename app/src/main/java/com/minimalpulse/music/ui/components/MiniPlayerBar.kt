@@ -142,7 +142,7 @@ fun MiniPlayerBar(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = state.isPlaying,
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(160))

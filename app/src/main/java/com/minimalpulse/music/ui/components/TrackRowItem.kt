@@ -131,7 +131,7 @@ fun TrackRowItem(
                 )
             }
 
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = isCurrentTrack,
                 enter = fadeIn(tween(180)),
                 exit = fadeOut(tween(140))
