@@ -769,7 +769,7 @@ fun PixelSettingsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Direct in-place update from GitHub Releases",
+                        text = "OTA Verified • Direct from GitHub Releases",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
