@@ -109,8 +109,7 @@ object OtaUpdateHelper {
                     !line.startsWith("**Full Changelog**:", ignoreCase = true) &&
                     !line.startsWith("Full Changelog:", ignoreCase = true)
             }
-            .joinToString("
-") { line ->
+            .joinToString("\n") { line ->
                 line.replace("**", "")
                     .replace("## ", "")
                     .replace("* ", "• ")

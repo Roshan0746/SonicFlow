@@ -205,9 +205,7 @@ class MainViewModel @Inject constructor(
                 val candidates = runCatching {
                     repository.fuzzySearch(q, includeOnline = true)
                 }.getOrDefault(emptyList())
-                val best = candidates.firstOrNull { !it.isLocal && it.id.startsWith("js:") }
-                    ?: candidates.firstOrNull { !it.isLocal && it.id.startsWith("yt:") }
-                    ?: candidates.firstOrNull()
+                val best = pickBestSpotifyMatch(seed, candidates)
                 if (best != null) {
                     val (updated, added) = PlaylistStore.addTrack(appContext, playlistId, best)
                     _playlists.value = updated
@@ -229,6 +227,91 @@ class MainViewModel @Inject constructor(
                 Toast.LENGTH_LONG
             ).show()
         }
+    }
+
+
+    private fun pickBestSpotifyMatch(
+        seed: com.minimalpulse.music.core.spotify.SpotifyTrackSeed,
+        candidates: List<Track>
+    ): Track? {
+        if (candidates.isEmpty()) return null
+
+        val nonChars = Regex("[^\\p{L}\\p{N}\\s]")
+        fun norm(str: String): String = str.lowercase().replace(nonChars, " ").replace(Regex("\\s+"), " ").trim()
+        fun tokens(str: String): Set<String> = norm(str).split(" ").filter { it.length >= 2 }.toSet()
+
+        val seedTitleNorm = norm(seed.title)
+        val seedTitleTokens = tokens(seed.title)
+        val primaryArtist = seed.artist.split(",", "&", "feat.", "ft.", "x ").firstOrNull().orEmpty()
+        val seedArtistTokens = tokens(primaryArtist).ifEmpty { tokens(seed.artist) }
+        val allSeedArtistTokens = tokens(seed.artist)
+
+        val junkWords = listOf(
+            "karaoke", "originally performed", "originally perfomed", "tribute",
+            "cover", "ringtone", "lullaby", "piano version", "guitar version",
+            "8d audio", "slowed", "sped up", "nightcore", "chipmunk", "melody version"
+        )
+
+        var bestTrack: Track? = null
+        var bestScore = Int.MIN_VALUE
+
+        for (c in candidates) {
+            if (c.isLocal) continue
+            val cTitleNorm = norm(c.title)
+            val cArtistNorm = norm(c.artist)
+            val cCombined = "$cTitleNorm $cArtistNorm"
+            val cTitleTokens = tokens(c.title)
+            val cArtistTokens = tokens(c.artist)
+
+            var score = 0
+
+            // 1. Title similarity
+            if (cTitleNorm == seedTitleNorm) {
+                score += 60
+            } else if (seedTitleTokens.isNotEmpty()) {
+                val titleHits = seedTitleTokens.count { it in cTitleTokens || it in cCombined }
+                val ratio = titleHits.toFloat() / seedTitleTokens.size.toFloat()
+                score += (ratio * 40).toInt()
+                if (ratio < 0.5f) score -= 30
+            }
+
+            // 2. Artist matching (CRITICAL: prevents wrong covers/karaoke with same title!)
+            val primaryHits = seedArtistTokens.count { it in cArtistTokens }
+            val allArtistHits = allSeedArtistTokens.count { it in cArtistTokens }
+            val artistInTitle = seedArtistTokens.count { it in cTitleTokens }
+            when {
+                seedArtistTokens.isEmpty() -> score += 0
+                primaryHits == seedArtistTokens.size -> score += 50
+                primaryHits > 0 || allArtistHits > 0 -> score += 32
+                artistInTitle == seedArtistTokens.size -> score += 28
+                artistInTitle > 0 -> score += 16
+                else -> score -= 45
+            }
+
+            // 3. Reject karaoke / covers / tributes unless the Spotify seed itself has that word
+            for (bad in junkWords) {
+                if (cCombined.contains(bad) && !seedTitleNorm.contains(bad)) {
+                    score -= 70
+                    break
+                }
+            }
+
+            // 4. Small bonus for official YT Music / JioSaavn matches over random Audius uploads
+            if (c.id.startsWith("yt:")) score += 6
+            else if (c.id.startsWith("js:")) score += 5
+
+            // 5. Reject extra unrelated fluff words in title slightly
+            val extraLen = (cTitleNorm.length - seedTitleNorm.length).coerceAtLeast(0)
+            score -= (extraLen / 12).coerceAtMost(12)
+
+            if (score > bestScore) {
+                bestScore = score
+                bestTrack = c
+            }
+        }
+
+        // Only accept confident matches (prevents adding completely wrong songs)
+        return if (bestScore >= 25) bestTrack else null
     }
 
     init {
