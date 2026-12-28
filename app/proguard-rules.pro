@@ -39,3 +39,10 @@
 # Keep NewPipeExtractor runtime classes
 -keep class org.schabi.newpipe.extractor.** { *; }
 -dontwarn org.schabi.newpipe.extractor.**
+
+# Desktop JDK classes referenced optionally by Rhino (NewPipeExtractor)
+-dontwarn java.beans.**
+-dontwarn javax.script.**
+-dontwarn jdk.dynalink.**
+-dontwarn org.mozilla.javascript.engine.**
+-dontwarn org.mozilla.javascript.optimizer.**
