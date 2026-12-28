@@ -294,8 +294,8 @@ fun SearchScreen(
                 SearchViewState.IDLE -> {
                     val context = LocalContext.current
                     val jumpBackTracks = remember(liveTracks) {
-                        val spamPattern = Regex("(pagalworld|pagalwor|djmaza|songs\.pk|wapking|mp3khan|jatt\.fm)", RegexOption.IGNORE_CASE)
-                        val rawFilePattern = Regex("^\d{1,3}[._\s-]|_+")
+                        val spamPattern = Regex("""(pagalworld|pagalwor|djmaza|songs\.pk|wapking|mp3khan|jatt\.fm)""", RegexOption.IGNORE_CASE)
+                        val rawFilePattern = Regex("""^\d{1,3}[._\s-]|_+""")
                         val seenTitles = mutableSetOf<String>()
                         liveTracks
                             .filter { track ->
