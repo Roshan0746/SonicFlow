@@ -44,7 +44,7 @@ import com.minimalpulse.music.R
 import com.minimalpulse.music.core.audio.AudioEffectSessionHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.widget.PixelMiniWidgetProvider
-import com.minimalpulse.music.data.download.DownloadOrigin
+import com.minimalpulse.music.core.prefs.DownloadOrigin
 import com.minimalpulse.music.data.download.OfflineDownloadManager
 import com.minimalpulse.music.data.local.dao.MusicDao
 import com.minimalpulse.music.domain.model.DownloadStatus
