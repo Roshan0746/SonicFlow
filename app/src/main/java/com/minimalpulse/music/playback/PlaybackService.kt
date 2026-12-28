@@ -13,6 +13,8 @@ import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -259,6 +261,18 @@ class PlaybackService : MediaSessionService() {
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 mediaSession?.setCustomLayout(buildCustomLayout(player))
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                mediaSession?.let { session ->
+                    onUpdateNotification(session, player.isPlaying)
+                }
+            }
+
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                mediaSession?.let { session ->
+                    onUpdateNotification(session, player.isPlaying)
+                }
             }
 
             override fun onRepeatModeChanged(repeatMode: Int) {

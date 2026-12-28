@@ -18,12 +18,19 @@ import com.minimalpulse.music.domain.model.DownloadStatus
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicLong
+import java.io.RandomAccessFile
 import java.util.Locale
 
 /**
@@ -80,80 +87,193 @@ class DownloadWorker @AssistedInject constructor(
         val targetFile = File(downloadsDir, "$safeName.audio")
 
         try {
-            val requestBuilder = Request.Builder().url(streamUrl)
-            if (!streamUserAgent.isNullOrBlank()) {
-                requestBuilder.header("User-Agent", streamUserAgent)
-            }
-            val request = requestBuilder.build()
-            var finalBytes = 0L
+            val startTimeNs = System.nanoTime()
+            var lastUpdateNs = startTimeNs
+            var lastBytesSample = 0L
+            var smoothedSpeed = 0.0
+            var lastReportedPercent = -1
+            val reportLock = Any()
 
-            okHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IllegalStateException("HTTP ${response.code}")
-                }
-                val body = response.body ?: throw IllegalStateException("Empty response body")
-                val totalBytes = body.contentLength()
-                var bytesReadTotal = 0L
-                val startTimeNs = System.nanoTime()
-                var lastUpdateNs = startTimeNs
-                var lastBytesSample = 0L
-                var smoothedSpeed = 0.0
-                var lastReportedPercent = -1
-
-                body.byteStream().use { input ->
-                    FileOutputStream(tempFile).use { output ->
-                        val buffer = ByteArray(16 * 1024)
-                        while (true) {
-                            if (isStopped) throw CancellationException("Download stopped")
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            output.write(buffer, 0, read)
-                            bytesReadTotal += read
-
-                            val nowNs = System.nanoTime()
-                            val dtSec = (nowNs - lastUpdateNs) / 1_000_000_000.0
-                            val fraction = if (totalBytes > 0L) {
-                                (bytesReadTotal.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+            suspend fun reportProgress(downloaded: Long, totalBytes: Long) {
+                val shouldEmit: Boolean
+                val percent: Int
+                val uiProgress: Float
+                val speedNow: Double
+                synchronized(reportLock) {
+                    val nowNs = System.nanoTime()
+                    val dtSec = (nowNs - lastUpdateNs) / 1_000_000_000.0
+                    val fraction = if (totalBytes > 0L) {
+                        (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    percent = (fraction * 100).toInt()
+                    val isDone = totalBytes > 0L && downloaded >= totalBytes
+                    shouldEmit = dtSec >= 0.45 || isDone || (percent >= lastReportedPercent + 8 && totalBytes > 0L)
+                    if (shouldEmit) {
+                        if (dtSec > 0.05) {
+                            val instantSpeed = (downloaded - lastBytesSample) / dtSec
+                            smoothedSpeed = if (smoothedSpeed == 0.0) {
+                                instantSpeed
                             } else {
-                                0f
+                                smoothedSpeed * 0.65 + instantSpeed * 0.35
                             }
-                            val percent = (fraction * 100).toInt()
-                            val isDone = totalBytes > 0L && bytesReadTotal >= totalBytes
+                            lastBytesSample = downloaded
+                            lastUpdateNs = nowNs
+                        }
+                        lastReportedPercent = percent
+                    }
+                    uiProgress = if (totalBytes > 0L) fraction else 0.05f
+                    speedNow = smoothedSpeed
+                }
+                if (shouldEmit) {
+                    musicDao.updateDownloadState(
+                        trackId = trackId,
+                        status = DownloadStatus.DOWNLOADING.name,
+                        progress = uiProgress
+                    )
+                    setProgress(workDataOf(KEY_PROGRESS to uiProgress))
+                    val progressNotification = buildProgressNotification(
+                        title = title,
+                        percent = percent,
+                        bytesDownloaded = downloaded,
+                        totalBytes = totalBytes,
+                        speedBytesPerSec = speedNow
+                    )
+                    runCatching {
+                        NotificationManagerCompat.from(applicationContext).notify(notificationId, progressNotification)
+                    }
+                }
+            }
 
-                            if (dtSec >= 0.45 || isDone || (percent >= lastReportedPercent + 8 && totalBytes > 0L)) {
-                                if (dtSec > 0.05) {
-                                    val instantSpeed = (bytesReadTotal - lastBytesSample) / dtSec
-                                    smoothedSpeed = if (smoothedSpeed == 0.0) {
-                                        instantSpeed
-                                    } else {
-                                        smoothedSpeed * 0.65 + instantSpeed * 0.35
+            fun newStreamRequest(rangeHeader: String? = null): Request {
+                val builder = Request.Builder().url(streamUrl)
+                if (!streamUserAgent.isNullOrBlank()) {
+                    builder.header("User-Agent", streamUserAgent)
+                }
+                if (!rangeHeader.isNullOrBlank()) {
+                    builder.header("Range", rangeHeader)
+                }
+                return builder.build()
+            }
+
+            var finalBytes = 0L
+            val isGoogleVideo = streamUrl.contains("googlevideo.com")
+
+            // Fast parallel chunked HTTP Range download for YouTube (bypasses ~70 KB/s single-socket throttling)
+            val chunkedTotalBytes: Long? = if (isGoogleVideo) {
+                runCatching {
+                    okHttpClient.newCall(newStreamRequest("bytes=0-0")).execute().use { probe ->
+                        if (probe.code == 206) {
+                            probe.header("Content-Range")
+                                ?.substringAfter('/')
+                                ?.trim()
+                                ?.toLongOrNull()
+                                ?.takeIf { it > 0L }
+                        } else {
+                            null
+                        }
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+
+            if (chunkedTotalBytes != null && chunkedTotalBytes > 512L * 1024L) {
+                val chunkSize = 512L * 1024L
+                val ranges = ArrayList<Pair<Long, Long>>()
+                var cursor = 0L
+                while (cursor < chunkedTotalBytes) {
+                    val end = (cursor + chunkSize - 1L).coerceAtMost(chunkedTotalBytes - 1L)
+                    ranges.add(cursor to end)
+                    cursor = end + 1L
+                }
+
+                RandomAccessFile(tempFile, "rw").use { raf ->
+                    raf.setLength(chunkedTotalBytes)
+                }
+
+                val totalDownloaded = AtomicLong(0L)
+                val semaphore = Semaphore(6)
+                val rafWriteLock = Any()
+
+                RandomAccessFile(tempFile, "rw").use { raf ->
+                    coroutineScope {
+                        ranges.map { (start, end) ->
+                            async(Dispatchers.IO) {
+                                semaphore.withPermit {
+                                    if (isStopped) throw CancellationException("Download stopped")
+                                    val expected = (end - start) + 1L
+                                    var attempt = 0
+                                    while (true) {
+                                        if (isStopped) throw CancellationException("Download stopped")
+                                        var chunkRead = 0L
+                                        try {
+                                            okHttpClient.newCall(newStreamRequest("bytes=$start-$end")).execute().use { resp ->
+                                                if (resp.code != 206 && resp.code != 200) {
+                                                    throw IllegalStateException("HTTP ${resp.code}")
+                                                }
+                                                val body = resp.body ?: throw IllegalStateException("Empty chunk body")
+                                                body.byteStream().use { input ->
+                                                    val buffer = ByteArray(64 * 1024)
+                                                    var writeOffset = start
+                                                    while (true) {
+                                                        if (isStopped) throw CancellationException("Download stopped")
+                                                        val read = input.read(buffer)
+                                                        if (read == -1) break
+                                                        synchronized(rafWriteLock) {
+                                                            raf.seek(writeOffset)
+                                                            raf.write(buffer, 0, read)
+                                                        }
+                                                        writeOffset += read
+                                                        chunkRead += read
+                                                        val currentTotal = totalDownloaded.addAndGet(read.toLong())
+                                                        reportProgress(currentTotal, chunkedTotalBytes)
+                                                    }
+                                                }
+                                            }
+                                            if (chunkRead < expected) {
+                                                throw IllegalStateException("Short chunk read: $chunkRead/$expected")
+                                            }
+                                            break
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            totalDownloaded.addAndGet(-chunkRead)
+                                            attempt += 1
+                                            if (attempt >= 3) throw e
+                                        }
                                     }
-                                    lastBytesSample = bytesReadTotal
-                                    lastUpdateNs = nowNs
                                 }
+                            }
+                        }.awaitAll()
+                    }
+                }
+                finalBytes = chunkedTotalBytes
+            } else {
+                okHttpClient.newCall(newStreamRequest()).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("HTTP ${response.code}")
+                    }
+                    val body = response.body ?: throw IllegalStateException("Empty response body")
+                    val totalBytes = body.contentLength()
+                    var bytesReadTotal = 0L
 
-                                lastReportedPercent = percent
-                                val uiProgress = if (totalBytes > 0L) fraction else 0.05f
-                                musicDao.updateDownloadState(
-                                    trackId = trackId,
-                                    status = DownloadStatus.DOWNLOADING.name,
-                                    progress = uiProgress
-                                )
-                                setProgress(workDataOf(KEY_PROGRESS to uiProgress))
-
-                                val progressNotification = buildProgressNotification(
-                                    title = title,
-                                    percent = percent,
-                                    bytesDownloaded = bytesReadTotal,
-                                    totalBytes = totalBytes,
-                                    speedBytesPerSec = smoothedSpeed
-                                )
-                                postForegroundSafely(notificationId, progressNotification)
+                    body.byteStream().use { input ->
+                        FileOutputStream(tempFile).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                if (isStopped) throw CancellationException("Download stopped")
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                output.write(buffer, 0, read)
+                                bytesReadTotal += read
+                                reportProgress(bytesReadTotal, totalBytes)
                             }
                         }
                     }
+                    finalBytes = bytesReadTotal
                 }
-                finalBytes = bytesReadTotal
             }
 
             if (targetFile.exists()) targetFile.delete()
