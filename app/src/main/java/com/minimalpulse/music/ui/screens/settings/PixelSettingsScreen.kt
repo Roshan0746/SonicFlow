@@ -60,6 +60,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -181,13 +182,22 @@ fun PixelSettingsScreen(
     var smartAutoplay by remember { mutableStateOf(PlayerSettingsPreferences.isSmartAutoplayEnabled(context)) }
     var crossfadeSec by remember { mutableIntStateOf(PlayerSettingsPreferences.getCrossfadeSec(context)) }
     var backendUrl by remember { mutableStateOf(PlayerSettingsPreferences.getBackendUrl(context)) }
-    var pingStatus by remember { mutableStateOf("Not pinged yet") }
+    var pingStatus by remember { mutableStateOf("Checking server…") }
     var pingOk by remember { mutableStateOf<Boolean?>(null) }
     var pinging by remember { mutableStateOf(false) }
     var syncNameInput by remember { mutableStateOf("") }
     var syncPhoneInput by remember { mutableStateOf("") }
     var syncPinInput by remember { mutableStateOf("") }
     var advancedExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val url = PlayerSettingsPreferences.normalizeBaseUrl(backendUrl)
+        pinging = true
+        val result = PlayerSettingsPreferences.pingBackendHealth(url)
+        pingOk = result.ok
+        pingStatus = result.message
+        pinging = false
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -1141,7 +1151,7 @@ fun PixelSettingsScreen(
                             shape = CircleShape
                         ) {
                             Text(
-                                text = if (pinging) "Testing…" else "Save & Ping",
+                                text = if (pinging) "Checking…" else if (devModeUnlocked) "Save & Ping" else "Refresh",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )

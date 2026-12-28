@@ -16,7 +16,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="8dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -26,28 +26,48 @@
 
             <ImageView
                 android:id="@+id/w2_mini_orb"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_music"
                 android:contentDescription="Album art"/>
 
-            <TextView
-                android:id="@+id/w2_badge"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="5dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
                 android:background="@drawable/widget_glass_pill_bg"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp"
-                android:text="OFFLINE"
-                android:textColor="#FFFFFFFF"
-                android:textSize="9sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.06"
-                android:maxLines="1"/>
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp">
+
+                <ViewFlipper
+                    android:id="@+id/w2_eq"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:layout_marginEnd="3dp"
+                    android:autoStart="true"
+                    android:flipInterval="280"
+                    android:visibility="gone">
+                    <ImageView android:layout_width="10dp" android:layout_height="10dp" android:src="@drawable/widget_eq_frame_1" android:contentDescription="@null"/>
+                    <ImageView android:layout_width="10dp" android:layout_height="10dp" android:src="@drawable/widget_eq_frame_2" android:contentDescription="@null"/>
+                    <ImageView android:layout_width="10dp" android:layout_height="10dp" android:src="@drawable/widget_eq_frame_3" android:contentDescription="@null"/>
+                </ViewFlipper>
+
+                <TextView
+                    android:id="@+id/w2_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="STREAM"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="7.5sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.06"
+                    android:maxLines="1"/>
+            </LinearLayout>
 
             <TextView
                 android:layout_width="0dp"
@@ -57,10 +77,10 @@
 
             <ImageButton
                 android:id="@+id/w2_save"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:background="@drawable/widget_glass_pill_bg"
-                android:padding="6dp"
+                android:padding="5dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_download"
                 android:contentDescription="Save offline"/>
@@ -77,7 +97,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:background="@drawable/widget_glass_deck_bg"
-            android:padding="10dp">
+            android:padding="7dp">
 
             <TextView
                 android:id="@+id/w2_title"
@@ -85,7 +105,7 @@
                 android:layout_height="wrap_content"
                 android:text="Pixel Player"
                 android:textColor="#FFFFFFFF"
-                android:textSize="14.5sp"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 android:maxLines="1"
                 android:ellipsize="end"/>
@@ -104,7 +124,7 @@
                     android:layout_weight="1"
                     android:text="Tap to play"
                     android:textColor="#CCFFFFFF"
-                    android:textSize="10sp"
+                    android:textSize="9sp"
                     android:maxLines="1"
                     android:ellipsize="end"/>
 
@@ -112,10 +132,10 @@
                     android:id="@+id/w2_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
+                    android:layout_marginStart="4dp"
                     android:text="0:00/0:00"
                     android:textColor="#E6FFFFFF"
-                    android:textSize="9.5sp"
+                    android:textSize="8.5sp"
                     android:textStyle="bold"
                     android:maxLines="1"/>
             </LinearLayout>
@@ -124,8 +144,8 @@
                 android:id="@+id/w2_progress"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent"
-                android:layout_height="3.5dp"
-                android:layout_marginTop="6dp"
+                android:layout_height="3dp"
+                android:layout_marginTop="4dp"
                 android:max="100"
                 android:progress="0"
                 android:progressDrawable="@drawable/widget_hair_progress"/>
@@ -134,15 +154,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:gravity="center_vertical">
 
                 <ImageButton
                     android:id="@+id/w2_prev"
-                    android:layout_width="34dp"
-                    android:layout_height="32dp"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
                     android:background="@drawable/widget_btn_circle_soft"
-                    android:padding="7dp"
+                    android:padding="5dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/widget_ic_prev"
                     android:contentDescription="Previous"/>
@@ -150,22 +170,22 @@
                 <ImageButton
                     android:id="@+id/w2_play_pause"
                     android:layout_width="0dp"
-                    android:layout_height="34dp"
+                    android:layout_height="28dp"
                     android:layout_weight="1"
-                    android:layout_marginStart="6dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_marginStart="5dp"
+                    android:layout_marginEnd="5dp"
                     android:background="@drawable/widget_play_circle"
-                    android:padding="7dp"
+                    android:padding="5dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/widget_ic_play"
                     android:contentDescription="Play or pause"/>
 
                 <ImageButton
                     android:id="@+id/w2_next"
-                    android:layout_width="34dp"
-                    android:layout_height="32dp"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
                     android:background="@drawable/widget_btn_circle_soft"
-                    android:padding="7dp"
+                    android:padding="5dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/widget_ic_next"
                     android:contentDescription="Next"/>

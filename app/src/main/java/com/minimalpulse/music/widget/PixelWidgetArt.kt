@@ -141,6 +141,13 @@ object PixelWidgetArt {
             color = accentColor
         }
         val sweep = (progressPercent.coerceIn(0, 100) / 100f) * 360f
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = stroke + 6f
+            strokeCap = Paint.Cap.ROUND
+            color = Color.argb(72, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        }
+        canvas.drawArc(arcRect, -90f, sweep.coerceAtLeast(6f), false, glowPaint)
         canvas.drawArc(arcRect, -90f, sweep.coerceAtLeast(6f), false, progPaint)
 
         if (circleArt != null) {
@@ -166,7 +173,13 @@ object PixelWidgetArt {
             val left = i * slot + (slot - barW) / 2f
             val top = (h - bh) / 2f
             paint.color = if (i < activeCount) Color.WHITE else Color.argb(82, 255, 255, 255)
-            if (i == activeCount - 1) paint.color = accentColor
+            if (i == activeCount - 1) {
+                val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(85, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                }
+                canvas.drawRoundRect(RectF(left - 2.5f, (top - 2.5f).coerceAtLeast(0f), left + barW + 2.5f, (top + bh + 2.5f).coerceAtMost(h.toFloat())), barW, barW, glow)
+                paint.color = accentColor
+            }
             canvas.drawRoundRect(RectF(left, top, left + barW, top + bh), barW / 2f, barW / 2f, paint)
         }
         return out

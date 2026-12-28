@@ -96,7 +96,9 @@ class PlaybackService : MediaSessionService() {
             val player = exoPlayer ?: return
             when (intent?.action) {
                 PixelMiniWidgetProvider.SERVICE_PLAY_PAUSE -> {
-                    if (player.isPlaying) player.pause() else player.play()
+                    val willPlay = !player.playWhenReady
+                    if (willPlay) player.play() else player.pause()
+                    com.minimalpulse.music.widget.PixelWidgetHub.setPlayingState(this@PlaybackService, willPlay)
                 }
                 PixelMiniWidgetProvider.SERVICE_NEXT -> player.seekToNextMediaItem()
                 PixelMiniWidgetProvider.SERVICE_PREV -> player.seekToPreviousMediaItem()
