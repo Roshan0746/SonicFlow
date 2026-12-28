@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,6 +90,7 @@ import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.sync.CloudSyncSession
 import com.minimalpulse.music.core.update.OtaUpdateHelper
 import com.minimalpulse.music.core.update.OtaUpdateInfo
+import com.minimalpulse.music.data.download.OfflineStorageCleaner
 import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
 import com.minimalpulse.music.ui.components.OtaUpdateDialog
 import com.minimalpulse.music.ui.components.bouncyPress
@@ -124,6 +126,10 @@ fun PixelSettingsScreen(
     onAutoMatchArtChange: (Boolean) -> Unit,
     onHideShortClipsChange: (Boolean) -> Unit,
     onAutoSave30sChange: (Boolean) -> Unit = {},
+    offlineOnly: Boolean = false,
+    onOfflineOnlyChange: (Boolean) -> Unit = {},
+    offlineStorageCapMb: Int = 0,
+    onOfflineStorageCapChange: (Int) -> Unit = {},
     syncSession: CloudSyncSession? = null,
     syncBusy: Boolean = false,
     onCloudSignIn: (String, String) -> Unit = { _, _ -> },
@@ -145,6 +151,9 @@ fun PixelSettingsScreen(
     var gaplessEnabled by remember { mutableStateOf(PlayerSettingsPreferences.isGaplessEnabled(context)) }
     var hideShortClips by remember { mutableStateOf(PlayerSettingsPreferences.isHideShortClipsEnabled(context)) }
     var audioQuality by remember { mutableStateOf(PlayerSettingsPreferences.getAudioQuality(context)) }
+    val usedOfflineBytes by produceState(initialValue = 0L, offlineStorageCapMb) {
+        value = OfflineStorageCleaner.getOfflineAudioBytes(context)
+    }
     var showClearOfflineStep1 by remember { mutableStateOf(false) }
     var showClearOfflineStep2 by remember { mutableStateOf(false) }
     var otaChecking by remember { mutableStateOf(false) }
