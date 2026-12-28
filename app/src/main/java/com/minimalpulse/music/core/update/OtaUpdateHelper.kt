@@ -109,14 +109,14 @@ object OtaUpdateHelper {
 
     suspend fun fetchRecentChangelogs(limit: Int = 10): Result<List<ReleaseChangelogItem>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatching<List<ReleaseChangelogItem>> {
                 val url = "https://api.github.com/repos/Roshan0746/SonicFlow/releases?per_page=$limit"
                 val req = Request.Builder()
                     .url(url)
                     .header("Accept", "application/vnd.github+json")
                     .header("User-Agent", "PixelPlayer-OTA")
                     .build()
-                httpClient.newCall(req).execute().use { resp ->
+                client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
                         throw IllegalStateException("GitHub API ${resp.code}")
                     }

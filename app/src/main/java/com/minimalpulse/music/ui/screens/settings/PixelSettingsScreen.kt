@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -90,6 +91,7 @@ import com.minimalpulse.music.BuildConfig
 import com.minimalpulse.music.core.backup.BackupHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.sync.CloudSyncSession
+import com.minimalpulse.music.core.sync.CloudSyncClient
 import com.minimalpulse.music.core.update.OtaUpdateHelper
 import com.minimalpulse.music.core.update.OtaUpdateInfo
 import com.minimalpulse.music.core.update.ReleaseChangelogItem
