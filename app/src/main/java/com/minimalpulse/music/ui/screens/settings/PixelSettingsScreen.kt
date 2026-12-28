@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -46,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,6 +64,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimalpulse.music.core.audio.AudioEffectSessionHelper
+import com.minimalpulse.music.core.update.OtaUpdateInfo
+import com.minimalpulse.music.core.update.OtaUpdateHelper
+import com.minimalpulse.music.BuildConfig
 import com.minimalpulse.music.core.backup.BackupHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.sync.CloudSyncSession
@@ -119,6 +124,10 @@ fun PixelSettingsScreen(
     var audioQuality by remember { mutableStateOf(PlayerSettingsPreferences.getAudioQuality(context)) }
     var showClearOfflineStep1 by remember { mutableStateOf(false) }
     var showClearOfflineStep2 by remember { mutableStateOf(false) }
+    var otaChecking by remember { mutableStateOf(false) }
+    var otaUpdateInfo by remember { mutableStateOf<OtaUpdateInfo?>(null) }
+    var otaDownloading by remember { mutableStateOf(false) }
+    var otaProgress by remember { mutableFloatStateOf(0f) }
     var btAutoResume by remember { mutableStateOf(PlayerSettingsPreferences.isBluetoothAutoResumeEnabled(context)) }
     var autoDlPlaylist by remember { mutableStateOf(PlayerSettingsPreferences.isAutoDownloadPlaylistEnabled(context)) }
     var autoSave30s by remember { mutableStateOf(PlayerSettingsPreferences.isAutoSave30sEnabled(context)) }
@@ -742,6 +751,66 @@ fun PixelSettingsScreen(
             )
         }
 
+        // 5b. APP UPDATES (GitHub Releases OTA)
+        SettingsCard(
+            title = "APP UPDATES",
+            trailing = "v${BuildConfig.VERSION_NAME}"
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (otaChecking) "Checking GitHub..." else "Pixel Player OTA Updater",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Direct in-place update from GitHub Releases",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .clickable(enabled = !otaChecking && !otaDownloading) {
+                            otaChecking = true
+                            scope.launch {
+                                val res = OtaUpdateHelper.checkForUpdate()
+                                otaChecking = false
+                                res.onSuccess { info ->
+                                    if (info != null) {
+                                        otaUpdateInfo = info
+                                    } else {
+                                        Toast.makeText(context, "You're on the latest version!", Toast.LENGTH_SHORT).show()
+                                    }
+                                }.onFailure { err ->
+                                    Toast.makeText(
+                                        context,
+                                        "Update check failed: ${err.message ?: "network error"}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (otaChecking) "..." else "Check",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        }
+
         // 6. COLLAPSIBLE ADVANCED (Backend Server + JSON Backup)
         Column(
             modifier = Modifier
@@ -874,6 +943,57 @@ fun PixelSettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    otaUpdateInfo?.let { info ->
+        AlertDialog(
+            onDismissRequest = { if (!otaDownloading) otaUpdateInfo = null },
+            title = { Text("Update Available: ${info.versionName}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(info.notes, fontSize = 12.5.sp)
+                    if (otaDownloading) {
+                        LinearProgressIndicator(
+                            progress = { otaProgress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "Downloading ${(otaProgress * 100).toInt()}%...",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !otaDownloading,
+                    onClick = {
+                        otaDownloading = true
+                        otaProgress = 0f
+                        scope.launch {
+                            val res = OtaUpdateHelper.downloadAndInstall(context, info.apkUrl) { pct ->
+                                otaProgress = pct
+                            }
+                            otaDownloading = false
+                            res.onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    "OTA failed: ${err.message ?: "error"}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
+                ) { Text(if (otaDownloading) "Downloading..." else "Download & Update") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !otaDownloading,
+                    onClick = { otaUpdateInfo = null }
+                ) { Text("Later") }
+            }
+        )
     }
 
     if (showClearOfflineStep1) {

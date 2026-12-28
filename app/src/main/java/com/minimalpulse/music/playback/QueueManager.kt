@@ -440,12 +440,12 @@ class QueueManager @Inject constructor(
                     ) {
                         onTrackCompleted?.invoke(curTrack)
                     }
-                    // Smart Autoplay: silently append best similar track when on last queue item
+                    // Eager Smart Autoplay: immediately queue next taste-matched track when on last queue item
+                    // (keeps Next button active on notification/lock screen & enables seamless earbuds skip)
                     val curIdx = _state.value.currentIndex
                     val qSize = _state.value.queue.size
                     val isLastItem = qSize > 0 && curIdx >= qSize - 1
-                    if (curTrack != null && isLastItem && curDur >= 20_000L &&
-                        curPos >= curDur - 15_000L && onRequestAutoplayNext != null &&
+                    if (curTrack != null && isLastItem && onRequestAutoplayNext != null &&
                         autoplayRequestedForTrackIds.add(curTrack.id)
                     ) {
                         val existingIds = _state.value.queue.map { it.track.id }.toSet()
