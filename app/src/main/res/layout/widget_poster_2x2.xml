@@ -49,10 +49,11 @@
                 android:letterSpacing="0.06"
                 android:maxLines="1"/>
 
-            <View
+            <TextView
                 android:layout_width="0dp"
                 android:layout_height="1dp"
-                android:layout_weight="1"/>
+                android:layout_weight="1"
+                android:text=""/>
 
             <ImageButton
                 android:id="@+id/w2_save"
@@ -65,10 +66,11 @@
                 android:contentDescription="Save offline"/>
         </LinearLayout>
 
-        <View
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"/>
+            android:layout_weight="1"
+            android:text=""/>
 
         <LinearLayout
             android:layout_width="match_parent"

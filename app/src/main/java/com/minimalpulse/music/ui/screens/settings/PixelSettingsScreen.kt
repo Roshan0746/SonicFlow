@@ -92,6 +92,7 @@ import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.sync.CloudSyncSession
 import com.minimalpulse.music.core.update.OtaUpdateHelper
 import com.minimalpulse.music.core.update.OtaUpdateInfo
+import com.minimalpulse.music.core.update.ReleaseChangelogItem
 import com.minimalpulse.music.data.download.OfflineStorageCleaner
 import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
 import com.minimalpulse.music.ui.components.OtaUpdateDialog
@@ -167,6 +168,10 @@ fun PixelSettingsScreen(
     var otaProgress by remember { mutableFloatStateOf(0f) }
     var otaDownloadedBytes by remember { mutableLongStateOf(0L) }
     var otaTotalBytes by remember { mutableLongStateOf(0L) }
+    var showChangelogDialog by remember { mutableStateOf(false) }
+    var changelogLoading by remember { mutableStateOf(false) }
+    var changelogItems by remember { mutableStateOf<List<ReleaseChangelogItem>>(emptyList()) }
+    var changelogError by remember { mutableStateOf<String?>(null) }
     var btAutoResume by remember { mutableStateOf(PlayerSettingsPreferences.isBluetoothAutoResumeEnabled(context)) }
     var autoDlPlaylist by remember { mutableStateOf(PlayerSettingsPreferences.isAutoDownloadPlaylistEnabled(context)) }
     var autoSave30s by remember { mutableStateOf(PlayerSettingsPreferences.isAutoSave30sEnabled(context)) }
@@ -463,44 +468,34 @@ fun PixelSettingsScreen(
                         }
                     }
 
+                    val syncPending = CloudSyncClient.isPending(context)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            enabled = !syncBusy,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onCloudPushNow()
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (syncPending) Color(0xFFFFB74D) else Color(0xFF66BB6A)
+                                )
+                        )
+                        Text(
+                            text = if (syncPending) {
+                                "Auto-sync pending — will retry when online"
+                            } else {
+                                "Auto-sync active — playlists & saved songs stay backed up"
                             },
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = if (syncBusy) "Syncing…" else "Sync Now",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Button(
-                            enabled = !syncBusy,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onCloudPullNow()
-                            },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurface
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = "Restore Cloud",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
                     }
                 }
             }
@@ -950,6 +945,36 @@ fun PixelSettingsScreen(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .bouncyPress(
+                            scale = 0.92f,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            onClick = {
+                                showChangelogDialog = true
+                                changelogLoading = true
+                                changelogError = null
+                                scope.launch {
+                                    val res = OtaUpdateHelper.fetchRecentChangelogs(10)
+                                    changelogLoading = false
+                                    res.onSuccess { items -> changelogItems = items }
+                                        .onFailure { err -> changelogError = err.message ?: "Failed to load" }
+                                }
+                            }
+                        )
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Changelog",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
                         .bouncyPress(
                             scale = 0.92f,
@@ -1155,6 +1180,92 @@ fun PixelSettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    if (showChangelogDialog) {
+        AlertDialog(
+            onDismissRequest = { showChangelogDialog = false },
+            shape = PixelShapes.Dialog,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Recent Changelogs", fontWeight = FontWeight.Bold) },
+            text = {
+                Box(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+                    when {
+                        changelogLoading -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text("Loading release notes...", fontSize = 12.5.sp)
+                            }
+                        }
+                        changelogError != null -> {
+                            Text(
+                                text = "Could not load changelogs: ${changelogError}",
+                                fontSize = 12.5.sp,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        changelogItems.isEmpty() -> {
+                            Text("No releases found yet.", fontSize = 12.5.sp)
+                        }
+                        else -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                for (item in changelogItems) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                            .padding(11.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = item.name,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            if (item.publishedDate.isNotBlank()) {
+                                                Text(
+                                                    text = item.publishedDate,
+                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = item.notes,
+                                            fontSize = 11.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            lineHeight = 16.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showChangelogDialog = false }) {
+                    Text("Close", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 
     otaUpdateInfo?.let { info ->

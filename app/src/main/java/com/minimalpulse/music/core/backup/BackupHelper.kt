@@ -5,6 +5,8 @@ import android.net.Uri
 import com.minimalpulse.music.core.prefs.PlayHistoryEntry
 import com.minimalpulse.music.core.prefs.PlayHistoryStore
 import com.minimalpulse.music.core.prefs.PlaylistStore
+import com.minimalpulse.music.core.prefs.SavedOfflineStore
+import com.minimalpulse.music.core.prefs.SavedOfflineTrack
 import com.minimalpulse.music.core.prefs.TasteProfile
 import com.minimalpulse.music.core.prefs.TasteProfileStore
 import com.minimalpulse.music.core.prefs.UserPlaylist
@@ -18,7 +20,8 @@ data class PixelBackupPayload(
     val exportedAtMs: Long = System.currentTimeMillis(),
     val playlists: List<UserPlaylist> = emptyList(),
     val history: List<PlayHistoryEntry> = emptyList(),
-    val tasteProfile: TasteProfile? = null
+    val tasteProfile: TasteProfile? = null,
+    val savedOfflineTracks: List<SavedOfflineTrack> = emptyList()
 )
 
 object BackupHelper {
@@ -31,13 +34,14 @@ object BackupHelper {
         val payload = PixelBackupPayload(
             playlists = PlaylistStore.load(context),
             history = PlayHistoryStore.load(context),
-            tasteProfile = TasteProfileStore.load(context)
+            tasteProfile = TasteProfileStore.load(context),
+            savedOfflineTracks = SavedOfflineStore.load(context)
         )
         val encoded = json.encodeToString(payload)
         val out = context.contentResolver.openOutputStream(uri)
             ?: throw IllegalStateException("Could not open backup destination")
         out.use { it.write(encoded.toByteArray(Charsets.UTF_8)) }
-        "Exported ${payload.playlists.size} playlist(s) & ${payload.history.size} history item(s)"
+        "Exported ${payload.playlists.size} playlist(s), ${payload.savedOfflineTracks.size} offline song(s)"
     }
 
     fun importFromUri(context: Context, uri: Uri): Result<PixelBackupPayload> = runCatching {
@@ -53,6 +57,9 @@ object BackupHelper {
             prefs.edit().putString("history_json", json.encodeToString(payload.history)).apply()
         }
         payload.tasteProfile?.let { TasteProfileStore.mergeRemote(context, it) }
+        if (payload.savedOfflineTracks.isNotEmpty()) {
+            SavedOfflineStore.mergeRemote(context, payload.savedOfflineTracks)
+        }
         payload
     }
 }

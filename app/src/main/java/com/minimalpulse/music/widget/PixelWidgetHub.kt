@@ -5,7 +5,9 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.os.Build
 import android.widget.RemoteViews
 import com.minimalpulse.music.MainActivity
 import com.minimalpulse.music.R
@@ -85,6 +87,13 @@ object PixelWidgetHub {
         }
     }
 
+
+    private fun applyPlayTint(views: RemoteViews, viewId: Int, accentColor: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(accentColor))
+        }
+    }
+
     private fun formatTime(ms: Long): String {
         val total = (ms / 1000L).coerceAtLeast(0L)
         return "${total / 60}:${(total % 60).toString().padStart(2, '0')}"
@@ -139,6 +148,7 @@ object PixelWidgetHub {
                     )
                     setOnClickPendingIntent(R.id.w2_root, openApp)
                     setOnClickPendingIntent(R.id.w2_prev, piPrev)
+                    applyPlayTint(this, R.id.w2_play_pause, accent)
                     setOnClickPendingIntent(R.id.w2_play_pause, piPlay)
                     setOnClickPendingIntent(R.id.w2_next, piNext)
                     setOnClickPendingIntent(R.id.w2_save, piSave)
@@ -166,6 +176,7 @@ object PixelWidgetHub {
                     )
                     setOnClickPendingIntent(R.id.w41_root, openApp)
                     setOnClickPendingIntent(R.id.w41_prev, piPrev)
+                    applyPlayTint(this, R.id.w41_play_pause, accent)
                     setOnClickPendingIntent(R.id.w41_play_pause, piPlay)
                     setOnClickPendingIntent(R.id.w41_next, piNext)
                 }
@@ -199,6 +210,7 @@ object PixelWidgetHub {
                     setOnClickPendingIntent(R.id.w42_root, openApp)
                     setOnClickPendingIntent(R.id.w42_prev, piPrev)
                     setOnClickPendingIntent(R.id.w42_shuffle, piShuffle)
+                    applyPlayTint(this, R.id.w42_play_pause, accent)
                     setOnClickPendingIntent(R.id.w42_play_pause, piPlay)
                     setOnClickPendingIntent(R.id.w42_queue, openApp)
                     setOnClickPendingIntent(R.id.w42_next, piNext)

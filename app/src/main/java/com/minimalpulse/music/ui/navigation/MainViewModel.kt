@@ -11,6 +11,7 @@ import com.minimalpulse.music.core.prefs.OfflineMetaStore
 import com.minimalpulse.music.core.util.AlbumResolver
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.PlaylistStore
+import com.minimalpulse.music.core.prefs.SavedOfflineStore
 import com.minimalpulse.music.core.prefs.UserPlaylist
 import com.minimalpulse.music.core.prefs.TasteProfileStore
 import com.minimalpulse.music.core.spotify.SpotifyImportHelper
@@ -283,9 +284,15 @@ class MainViewModel @Inject constructor(
     private val _spotifyImportStatus = MutableStateFlow<SpotifyImportUiState?>(null)
     val spotifyImportStatus: StateFlow<SpotifyImportUiState?> = _spotifyImportStatus.asStateFlow()
 
+    private var autoSyncDebounceJob: kotlinx.coroutines.Job? = null
+    private var initialOfflineSnapshotSeen = false
+
     private fun autoPushSyncIfSignedIn() {
         if (CloudSyncClient.getSession(appContext) == null) return
-        viewModelScope.launch {
+        CloudSyncClient.markPending(appContext, true)
+        autoSyncDebounceJob?.cancel()
+        autoSyncDebounceJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(2500L)
             val res = CloudSyncClient.pushData(appContext, okHttpClient)
             if (res.ok) _syncSession.value = CloudSyncClient.getSession(appContext)
         }
@@ -302,7 +309,7 @@ class MainViewModel @Inject constructor(
                     CloudSyncClient.pushData(appContext, okHttpClient)
                 } else {
                     val pulled = CloudSyncClient.pullData(appContext, okHttpClient)
-                    if (pulled.ok && (pulled.playlistsCount > 0 || pulled.historyCount > 0)) {
+                    if (pulled.ok && (pulled.playlistsCount > 0 || pulled.historyCount > 0 || pulled.offlineCount > 0)) {
                         reloadAfterRestore()
                     } else if (pulled.ok) {
                         CloudSyncClient.pushData(appContext, okHttpClient)
@@ -527,7 +534,20 @@ class MainViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            downloadedTracks.collect { refreshOfflineMeta() }
+            downloadedTracks.collect { list ->
+                refreshOfflineMeta()
+                val changed = SavedOfflineStore.syncFromTracks(appContext, list)
+                if (initialOfflineSnapshotSeen && changed) {
+                    autoPushSyncIfSignedIn()
+                }
+                initialOfflineSnapshotSeen = true
+            }
+        }
+        viewModelScope.launch {
+            if (CloudSyncClient.getSession(appContext) != null && CloudSyncClient.isPending(appContext)) {
+                val res = CloudSyncClient.pushData(appContext, okHttpClient)
+                if (res.ok) _syncSession.value = CloudSyncClient.getSession(appContext)
+            }
         }
         viewModelScope.launch {
             allTracks.collect { _failedDownloads.value = OfflineMetaStore.loadFailedDownloads(appContext) }
@@ -746,6 +766,22 @@ class MainViewModel @Inject constructor(
     fun reloadAfterRestore() {
         _playlists.value = PlaylistStore.load(appContext)
         queueManager.reloadHistory()
+        // Auto re-download any restored offline songs missing on this device
+        val saved = SavedOfflineStore.load(appContext)
+        val localIds = downloadedTracks.value.map { it.id }.toSet()
+        val missing = saved.filter { it.id !in localIds }
+        if (missing.isNotEmpty() && !PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)) {
+            Toast.makeText(
+                appContext,
+                "Restoring ${missing.size} saved song(s) in background...",
+                Toast.LENGTH_LONG
+            ).show()
+            viewModelScope.launch {
+                for (item in missing) {
+                    runCatching { repository.downloadTrack(item.toDomain(), DownloadOrigin.PINNED) }
+                }
+            }
+        }
     }
 }
 

@@ -1,6 +1,7 @@
-What's New in Pixel Player V46
-- Brand-new 3-size Material 3 Expressive Home Screen Widgets (all adapt dynamically to the playing album art color):
-  - 2x2 Frosted Split Poster: blurred art backdrop, mini art orb, Offline/Stream badge, Save button, live time, Prev/Play/Next
-  - 4x1 Progress-Ring Capsule: circular album art wrapped in a live progress arc + segmented Prev/Play/Next tray
-  - 4x2 Full-Bleed Glass Hero: ambient blurred art glow, 34-bar waveform seekbar, Prev/Shuffle/Play/Queue/Next deck
-- Includes V45 True Dynamic M3 album-art seed colors, fresh HTTP 403 retry, 5% smaller Now Playing buttons, and Light Mode pill fix
+What's New in Pixel Player V47
+- Fixed 2x2 widget "Can't load widget" crash (replaced unsupported View spacers for RemoteViews)
+- Fixed 4x1 widget vertical padding so the live timestamp never gets clipped
+- Dynamic Play/Pause button color on ALL 3 widgets (2x2, 4x1, 4x2) now matches the exact album-art color instead of green
+- Automatic Cloud Sync for ALL offline saved songs (2.5s debounced) + offline pending retry flag
+- Reinstall recovery: signing in merges playlists, history, and auto re-downloads missing saved offline songs
+- Cleaner Settings Sync card with live Auto-sync status badge + new "Changelog" button in OTA Updater

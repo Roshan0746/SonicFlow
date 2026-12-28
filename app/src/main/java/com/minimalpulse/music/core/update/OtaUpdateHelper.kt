@@ -26,6 +26,13 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
 
+data class ReleaseChangelogItem(
+    val tag: String,
+    val name: String,
+    val notes: String,
+    val publishedDate: String
+)
+
 data class OtaUpdateInfo(
     val versionName: String,
     val buildNumber: Int,
@@ -98,6 +105,36 @@ object OtaUpdateHelper {
             }
         }
     }
+
+
+    suspend fun fetchRecentChangelogs(limit: Int = 10): Result<List<ReleaseChangelogItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = "https://api.github.com/repos/Roshan0746/SonicFlow/releases?per_page=$limit"
+                val req = Request.Builder()
+                    .url(url)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "PixelPlayer-OTA")
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("GitHub API ${resp.code}")
+                    }
+                    val raw = resp.body?.string() ?: throw IllegalStateException("Empty response")
+                    val arr = org.json.JSONArray(raw)
+                    val out = mutableListOf<ReleaseChangelogItem>()
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val tag = obj.optString("tag_name").ifBlank { "Release" }
+                        val name = obj.optString("name").ifBlank { tag }
+                        val date = obj.optString("published_at").take(10)
+                        val body = formatChangelog(obj.optString("body").trim())
+                        out.add(ReleaseChangelogItem(tag = tag, name = name, notes = body, publishedDate = date))
+                    }
+                    out
+                }
+            }
+        }
 
     private fun formatChangelog(raw: String): String {
         if (raw.isBlank()) return "• Performance improvements & bug fixes."

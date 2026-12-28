@@ -5,6 +5,7 @@ import com.minimalpulse.music.core.backup.PixelBackupPayload
 import com.minimalpulse.music.core.prefs.PlayHistoryStore
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.PlaylistStore
+import com.minimalpulse.music.core.prefs.SavedOfflineStore
 import com.minimalpulse.music.core.prefs.TasteProfileStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,7 +30,8 @@ data class SyncResult(
     val message: String,
     val isNewUser: Boolean = false,
     val playlistsCount: Int = 0,
-    val historyCount: Int = 0
+    val historyCount: Int = 0,
+    val offlineCount: Int = 0
 )
 
 /**
@@ -38,6 +40,17 @@ data class SyncResult(
  */
 object CloudSyncClient {
     private const val PREFS_NAME = "pixel_player_cloud_sync"
+    private const val KEY_SYNC_PENDING = "sync_pending_dirty"
+
+    fun markPending(context: Context, pending: Boolean = true) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_SYNC_PENDING, pending).apply()
+    }
+
+    fun isPending(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SYNC_PENDING, false)
+    }
     private const val KEY_USERNAME = "username"
     private const val KEY_DISPLAY_NAME = "display_name"
     private const val KEY_PHONE = "phone"
@@ -176,7 +189,8 @@ object CloudSyncClient {
                     })
                 },
                 history = PlayHistoryStore.load(context),
-                tasteProfile = TasteProfileStore.load(context)
+                tasteProfile = TasteProfileStore.load(context),
+                savedOfflineTracks = SavedOfflineStore.load(context)
             )
             val encodedPayload = json.encodeToString(payload)
             val nowMs = System.currentTimeMillis()
@@ -195,15 +209,18 @@ object CloudSyncClient {
                     return@use SyncResult(false, "Sync upload failed (${res.code})")
                 }
                 updateLastSync(context, nowMs)
+                markPending(context, false)
                 SyncResult(
                     ok = true,
-                    message = "Synced ${payload.playlists.size} playlist(s)",
+                    message = "Synced ${payload.playlists.size} playlist(s) & ${payload.savedOfflineTracks.size} saved song(s)",
                     playlistsCount = payload.playlists.size,
-                    historyCount = payload.history.size
+                    historyCount = payload.history.size,
+                    offlineCount = payload.savedOfflineTracks.size
                 )
             }
         }.getOrElse { e ->
-            SyncResult(false, "Sync failed: ${e.message ?: "network error"}")
+            markPending(context, true)
+            SyncResult(false, "Sync pending (offline): ${e.message ?: "network error"}")
         }
     }
 
@@ -249,6 +266,9 @@ object CloudSyncClient {
                     histPrefs.edit().putString("history_json", json.encodeToString(payload.history)).apply()
                 }
                 payload.tasteProfile?.let { TasteProfileStore.mergeRemote(context, it) }
+                if (payload.savedOfflineTracks.isNotEmpty()) {
+                    SavedOfflineStore.mergeRemote(context, payload.savedOfflineTracks)
+                }
                 updateLastSync(
                     context,
                     if (updatedAt > 0L) updatedAt else System.currentTimeMillis(),
@@ -260,7 +280,8 @@ object CloudSyncClient {
                     ok = true,
                     message = "Restored ${payload.playlists.size} playlist(s)",
                     playlistsCount = payload.playlists.size,
-                    historyCount = payload.history.size
+                    historyCount = payload.history.size,
+                    offlineCount = payload.savedOfflineTracks.size
                 )
             }
         }.getOrElse { e ->
