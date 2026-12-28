@@ -61,5 +61,6 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: Pixel Player v1.0.${{ github.run_number }}
           files: PixelPlayer-latest.apk
-          generate_release_notes: true
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: false
           make_latest: true

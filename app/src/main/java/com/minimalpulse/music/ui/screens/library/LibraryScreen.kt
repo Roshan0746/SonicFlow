@@ -587,7 +587,7 @@ fun LibraryScreen(
                                             style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
                                         )
                                         Text(
-                                            text = "${downloadedTracks.size} offline track(s)",
+                                            text = "${downloadedTracks.size} downloaded songs",
                                             fontSize = 11.5.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
@@ -895,7 +895,7 @@ fun LibraryScreen(
                         if (downloadedTracks.isEmpty()) {
                             item(key = "dl_empty") {
                                 Text(
-                                    text = "No offline tracks yet. Tap ⋮ on any song and hit Save offline.",
+                                    text = "No downloads yet. Tap ⋮ on any song to save offline.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)

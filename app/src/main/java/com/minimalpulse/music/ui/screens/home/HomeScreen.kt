@@ -537,7 +537,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Offline Vault",
+                        text = "Downloads",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
@@ -548,7 +548,7 @@ fun HomeScreen(
                         label = "offlineCountAnim"
                     ) { count ->
                         Text(
-                            text = "$count tracks",
+                            text = "$count songs",
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -573,7 +573,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Up Next Queue",
+                        text = "Queue",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
@@ -707,7 +707,7 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No tracks yet. Tap Search or grant storage permission to scan local music.",
+                        text = "No songs yet. Tap Search or allow storage to scan phone music.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

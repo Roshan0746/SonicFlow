@@ -450,8 +450,13 @@ fun MinimalPulseAppRoot(
                             }
                         },
                         icon = {
+                            val iconRes = when (tab) {
+                                AppTab.HOME -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_home_active else com.minimalpulse.music.R.drawable.ic_nav_home_idle
+                                AppTab.SEARCH -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_search_active else com.minimalpulse.music.R.drawable.ic_nav_search_idle
+                                AppTab.LIBRARY -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_library_active else com.minimalpulse.music.R.drawable.ic_nav_library_idle
+                            }
                             Icon(
-                                imageVector = tab.icon,
+                                painter = androidx.compose.ui.res.painterResource(iconRes),
                                 contentDescription = tab.label,
                                 modifier = Modifier.graphicsLayer {
                                     val s = iconPopState.value
@@ -746,7 +751,7 @@ fun MinimalPulseAppRoot(
         modifier = Modifier
             .align(Alignment.TopCenter)
             .statusBarsPadding()
-            .padding(top = 56.dp, start = 16.dp, end = 16.dp)
+            .padding(top = 8.dp, start = 16.dp, end = 16.dp)
     ) {
         val noticeText = queueNotice?.second.orEmpty()
         Row(

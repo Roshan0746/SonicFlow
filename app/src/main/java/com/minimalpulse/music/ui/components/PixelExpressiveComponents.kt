@@ -418,6 +418,8 @@ fun MorphingPlayPauseButton(
     size: Dp = 52.dp,
     iconSize: Dp = 24.dp,
     playingCorner: Dp = 16.dp,
+    showHalo: Boolean = true,
+    playingWidthBonus: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
@@ -429,15 +431,39 @@ fun MorphingPlayPauseButton(
     val morphState = animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = 0.65f,
+            dampingRatio = 0.68f,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "morphCornerFraction"
     )
+    val animatedWidth by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (isPlaying) size + playingWidthBonus else size,
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "morphPlayWidth"
+    )
+    // Ambient breathing halo runs strictly while playing (zero idle frames when paused)
+    val haloPulse: Float = if (isPlaying && showHalo) {
+        val haloTransition = rememberInfiniteTransition(label = "playHalo")
+        haloTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "playHaloVal"
+        ).value
+    } else {
+        0f
+    }
 
     Box(
         modifier = modifier
-            .size(size)
+            .width(animatedWidth)
+            .height(size)
             .graphicsLayer {
                 val s = pressScaleState.value
                 scaleX = s
@@ -447,6 +473,18 @@ fun MorphingPlayPauseButton(
                 val fullRadius = this.size.minDimension / 2f
                 val targetCorner = playingCorner.toPx()
                 val r = lerp(fullRadius, targetCorner, morphState.value)
+
+                if (showHalo && morphState.value > 0.05f) {
+                    val expandPx = lerp(3f, 8.5f, haloPulse).dp.toPx() * morphState.value
+                    val haloAlpha = lerp(0.10f, 0.28f, haloPulse) * morphState.value
+                    drawRoundRect(
+                        color = primaryColor.copy(alpha = haloAlpha),
+                        topLeft = Offset(-expandPx, -expandPx),
+                        size = Size(this.size.width + expandPx * 2f, this.size.height + expandPx * 2f),
+                        cornerRadius = CornerRadius(r + expandPx, r + expandPx)
+                    )
+                }
+
                 drawRoundRect(
                     color = primaryColor,
                     cornerRadius = CornerRadius(r, r)

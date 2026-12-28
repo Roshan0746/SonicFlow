@@ -294,14 +294,28 @@ fun SearchScreen(
                 SearchViewState.IDLE -> {
                     val context = LocalContext.current
                     val jumpBackTracks = remember(liveTracks) {
-                        liveTracks.filter { it.isDownloaded || !it.artworkUrl.isNullOrBlank() }.take(10)
+                        val spamPattern = Regex("(pagalworld|pagalwor|djmaza|songs\.pk|wapking|mp3khan|jatt\.fm)", RegexOption.IGNORE_CASE)
+                        val rawFilePattern = Regex("^\d{1,3}[._\s-]|_+")
+                        val seenTitles = mutableSetOf<String>()
+                        liveTracks
+                            .filter { track ->
+                                !track.artworkUrl.isNullOrBlank() &&
+                                    !rawFilePattern.containsMatchIn(track.title.trim()) &&
+                                    !spamPattern.containsMatchIn(track.title) &&
+                                    !spamPattern.containsMatchIn(track.artist)
+                            }
+                            .filter { track ->
+                                val normKey = track.title.lowercase().replace(Regex("[^a-z0-9]"), "")
+                                normKey.isNotEmpty() && seenTitles.add(normKey)
+                            }
+                            .take(10)
                     }
                     val moodTiles = remember {
                         listOf(
                             Triple("Bollywood 2000s", "Nostalgic hits", listOf(Color(0xFF5F2D21), Color(0xFF2A120D))),
                             Triple("Late Night Lo-Fi", "Chill & warm", listOf(Color(0xFF2A3552), Color(0xFF131929))),
                             Triple("Workout Boost", "High energy", listOf(Color(0xFF5C3A18), Color(0xFF26180A))),
-                            Triple("Indie Acoustic", "Unplugged vibes", listOf(Color(0xFF28473B), Color(0xFF11201A))),
+                            Triple("Acoustic", "Soft & unplugged", listOf(Color(0xFF28473B), Color(0xFF11201A))),
                             Triple("Party Hits", "Dancefloor mix", listOf(Color(0xFF5A2444), Color(0xFF240E1C))),
                             Triple("90s Classics", "Golden melodies", listOf(Color(0xFF473F28), Color(0xFF1E1A10)))
                         )
@@ -610,7 +624,7 @@ fun SearchScreen(
                             modifier = Modifier.size(32.dp)
                         )
                         Text(
-                            text = "No matching tracks found",
+                            text = "No songs found",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

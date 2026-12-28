@@ -185,7 +185,7 @@ class MainViewModel @Inject constructor(
                 if (evicted > 0) {
                     Toast.makeText(
                         appContext,
-                        "Cleaned $evicted oldest auto-offline track(s)",
+                        "Cleaned $evicted old auto-downloads",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -629,7 +629,7 @@ class MainViewModel @Inject constructor(
                 it.downloadStatus != DownloadStatus.DOWNLOADING
         }.distinctBy { it.id }
         if (pending.isEmpty()) {
-            Toast.makeText(appContext, "All tracks are already offline", Toast.LENGTH_SHORT).show()
+            Toast.makeText(appContext, "All songs already downloaded", Toast.LENGTH_SHORT).show()
             return
         }
         viewModelScope.launch {
@@ -678,7 +678,7 @@ class MainViewModel @Inject constructor(
             OfflineMetaStore.clearOrigins(appContext)
             refreshOfflineMeta()
         }
-        Toast.makeText(appContext, "Cleared ${saved.size} offline tracks", Toast.LENGTH_SHORT).show()
+        Toast.makeText(appContext, "Deleted ${saved.size} downloads", Toast.LENGTH_SHORT).show()
     }
 
     fun updateTrackTags(track: Track, newTitle: String, newArtist: String) {
@@ -740,7 +740,7 @@ class MainViewModel @Inject constructor(
     fun resetTasteProfile() {
         TasteProfileStore.reset(appContext)
         autoPushSyncIfSignedIn()
-        Toast.makeText(appContext, "Taste profile reset", Toast.LENGTH_SHORT).show()
+        Toast.makeText(appContext, "History reset", Toast.LENGTH_SHORT).show()
     }
 
     fun reloadAfterRestore() {

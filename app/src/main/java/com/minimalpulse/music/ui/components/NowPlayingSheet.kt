@@ -818,6 +818,7 @@ fun NowPlayingSheet(
                 MorphingPlayPauseButton(
                     isPlaying = state.isPlaying,
                     onClick = onTogglePlayPause,
+                    playingWidthBonus = 12.dp,
                     size = 78.dp,
                     iconSize = 36.dp,
                     playingCorner = 26.dp

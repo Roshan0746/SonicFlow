@@ -127,6 +127,23 @@ class QueueManager @Inject constructor(
                     durationMs = controller?.duration?.coerceAtLeast(0L) ?: it.durationMs
                 )
             }
+            if (playbackState == Player.STATE_ENDED) {
+                val curTrack = _state.value.currentTrack
+                val curIdx = _state.value.currentIndex
+                val qSize = _state.value.queue.size
+                val isLastItem = qSize > 0 && curIdx >= qSize - 1
+                if (curTrack != null && isLastItem && onRequestAutoplayNext != null &&
+                    autoplayRequestedForTrackIds.add(curTrack.id)
+                ) {
+                    val existingIds = _state.value.queue.map { it.track.id }.toSet()
+                    scope.launch {
+                        val nextAuto = onRequestAutoplayNext?.invoke(curTrack, existingIds)
+                        if (nextAuto != null) {
+                            playTrack(nextAuto)
+                        }
+                    }
+                }
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -482,22 +499,7 @@ class QueueManager @Inject constructor(
                     ) {
                         onTrackCompleted?.invoke(curTrack)
                     }
-                    // Eager Smart Autoplay: immediately queue next taste-matched track when on last queue item
-                    // (keeps Next button active on notification/lock screen & enables seamless earbuds skip)
-                    val curIdx = _state.value.currentIndex
-                    val qSize = _state.value.queue.size
-                    val isLastItem = qSize > 0 && curIdx >= qSize - 1
-                    if (curTrack != null && isLastItem && onRequestAutoplayNext != null &&
-                        autoplayRequestedForTrackIds.add(curTrack.id)
-                    ) {
-                        val existingIds = _state.value.queue.map { it.track.id }.toSet()
-                        scope.launch {
-                            val nextAuto = onRequestAutoplayNext?.invoke(curTrack, existingIds)
-                            if (nextAuto != null) {
-                                addToQueue(nextAuto)
-                            }
-                        }
-                    }
+                    // Autoplay never forcefully injects songs into the user's Queue (only runs on STATE_ENDED if enabled).
                     // Persist queue & exact position every ~5s
                     val nowMs = System.currentTimeMillis()
                     if (nowMs - lastQueueSaveMs >= 5_000L) {

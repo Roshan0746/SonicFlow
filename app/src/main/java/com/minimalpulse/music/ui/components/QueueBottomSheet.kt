@@ -312,7 +312,7 @@ fun QueueBottomSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (currentEntry == null) "Your queue is empty" else "No more tracks up next",
+                        text = if (currentEntry == null) "Your queue is empty" else "No more songs in queue",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

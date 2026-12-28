@@ -557,7 +557,7 @@ fun PixelSettingsScreen(
             }
         ) {
             SettingsSwitchRow(
-                title = "Smart Autoplay (YT Radio)",
+                title = "Autoplay",
                 subtitle = "Synced Day/Night taste picks next song",
                 checked = smartAutoplay,
                 onCheckedChange = {
@@ -636,7 +636,7 @@ fun PixelSettingsScreen(
                 }
             )
             Text(
-                text = "Auto-cleans oldest un-played Auto tracks at cap • Pinned & local stay safe",
+                text = "Removes oldest Auto downloads when full • Saved & phone songs stay safe",
                 fontSize = 10.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -645,7 +645,7 @@ fun PixelSettingsScreen(
 
             SettingsSwitchRow(
                 title = "Auto-download playlist songs",
-                subtitle = "Save online tracks when added to playlist",
+                subtitle = "Download songs when added to playlist",
                 checked = autoDlPlaylist,
                 onCheckedChange = {
                     autoDlPlaylist = it
@@ -816,7 +816,7 @@ fun PixelSettingsScreen(
 
             SettingsSwitchRow(
                 title = "Gapless + Crossfade",
-                subtitle = "Smooth transition between tracks",
+                subtitle = "Smooth gapless fade between songs",
                 checked = gaplessEnabled,
                 onCheckedChange = {
                     gaplessEnabled = it
@@ -898,7 +898,7 @@ fun PixelSettingsScreen(
             )
             Text(
                 text = when (downloadNotifMode) {
-                    "OFF" -> "100% silent background caching. Check Offline Vault inside app."
+                    "OFF" -> "Silent background saving. Check Downloads inside app."
                     "ALL" -> "Shows a notification for every saved song and any failure."
                     else -> "Zero spam on success; alerts only if a download fails."
                 },

@@ -125,7 +125,7 @@ fun SuggestionsBottomSheet(
                     }
                     Column {
                         Text(
-                            text = "Taste Suggestions",
+                            text = "Suggestions",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -244,7 +244,7 @@ fun SuggestionsBottomSheet(
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Text(
-                                            text = "Load Fresh Suggestions",
+                                            text = "More songs",
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer
