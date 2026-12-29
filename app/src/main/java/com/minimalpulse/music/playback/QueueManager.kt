@@ -617,7 +617,7 @@ class QueueManager @Inject constructor(
                         scope.launch {
                             val nextAuto = onRequestAutoplayNext?.invoke(curTrack, existingIds)
                             if (nextAuto != null && !player.hasNextMediaItem()) {
-                                val qItem = QueueItem(track = nextAuto)
+                                val qItem = QueueItem(queueId = UUID.randomUUID().toString(), track = nextAuto)
                                 _state.update { st -> st.copy(queue = st.queue + qItem) }
                                 player.addMediaItem(nextAuto.toMediaItem(qItem.queueId))
                             }
