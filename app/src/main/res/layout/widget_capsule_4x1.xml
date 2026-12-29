@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w41_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/w41_backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_capsule_bg"
+        android:contentDescription="@null"/>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="9dp"
+        android:paddingRight="11dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
+
+        <ImageView
+            android:id="@+id/w41_orb"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/widget_ic_music"
+            android:contentDescription="Album art"/>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/w41_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Pixel Player"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12.5sp"
+                android:includeFontPadding="false"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end"/>
+
+            <TextView
+                android:id="@+id/w41_artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Tap to play"
+                android:textColor="#BFFFFFFF"
+                android:textSize="10sp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:ellipsize="end"/>
+
+            <TextView
+                android:id="@+id/w41_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="0:00 / 0:00"
+                android:textColor="#FFFFD4C2"
+                android:textSize="8.5sp"
+                android:includeFontPadding="false"
+                android:textStyle="bold"
+                android:maxLines="1"/>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="42dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/widget_seg_bg"
+            android:paddingLeft="4dp"
+            android:paddingRight="4dp">
+
+            <ImageButton
+                android:id="@+id/w41_prev"
+                android:layout_width="32dp"
+                android:layout_height="36dp"
+                android:background="@drawable/widget_btn_ripple_borderless"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_ic_prev"
+                android:contentDescription="Previous"/>
+
+            <ImageButton
+                android:id="@+id/w41_play_pause"
+                android:layout_width="42dp"
+                android:layout_height="34dp"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:background="@drawable/widget_play_circle"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_ic_play"
+                android:contentDescription="Play or pause"/>
+
+            <ImageButton
+                android:id="@+id/w41_next"
+                android:layout_width="32dp"
+                android:layout_height="36dp"
+                android:background="@drawable/widget_btn_ripple_borderless"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_ic_next"
+                android:contentDescription="Next"/>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
