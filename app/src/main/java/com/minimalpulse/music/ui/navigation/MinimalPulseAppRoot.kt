@@ -11,6 +11,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -484,136 +487,117 @@ fun MinimalPulseAppRoot(
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                // V68: Unified 120Hz Expanding Tab Floating Glass Dock (Home • Library • Search)
+                val dockGlassBg = MaterialTheme.colorScheme.surfaceContainerHigh
                 Row(
-                    modifier = Modifier.tourTarget("bottom_dock"),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .tourTarget("bottom_dock")
+                        .clip(CircleShape)
+                        .hazeChild(state = rootHazeState) {
+                            backgroundColor = dockGlassBg
+                            tints = listOf(HazeTint(dockGlassBg.copy(alpha = 0.74f)))
+                            blurRadius = 22.dp
+                            noiseFactor = 0.04f
+                            fallbackTint = HazeTint(dockGlassBg.copy(alpha = 0.94f))
+                        }
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                            shape = CircleShape
+                        )
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = 0.80f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val dockGlassBg = MaterialTheme.colorScheme.surfaceContainerHigh
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .hazeChild(state = rootHazeState) {
-                                backgroundColor = dockGlassBg
-                                tints = listOf(HazeTint(dockGlassBg.copy(alpha = 0.72f)))
-                                blurRadius = 22.dp
-                                noiseFactor = 0.04f
-                                fallbackTint = HazeTint(dockGlassBg.copy(alpha = 0.92f))
-                            }
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f),
-                                shape = CircleShape
-                            )
-                            .padding(horizontal = 5.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        listOf(AppTab.HOME, AppTab.LIBRARY).forEach { tab ->
-                            val selected = currentTab == tab
-                            val pillBg by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                animationSpec = tween(220),
-                                label = "m4PillBg"
-                            )
-                            val fgColor by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.90f),
-                                animationSpec = tween(200),
-                                label = "m4PillFg"
-                            )
-                            val iconPop by animateFloatAsState(
-                                targetValue = if (selected) 1.05f else 1f,
-                                animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
-                                label = "m4IconPop"
-                            )
-                            val iconRes = when (tab) {
-                                AppTab.HOME -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_home_active else com.minimalpulse.music.R.drawable.ic_nav_home_idle
-                                else -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_library_active else com.minimalpulse.music.R.drawable.ic_nav_library_idle
-                            }
-                            Row(
+                    listOf(AppTab.HOME, AppTab.LIBRARY, AppTab.SEARCH).forEach { tab ->
+                        val selected = currentTab == tab
+                        val pillBg by animateColorAsState(
+                            targetValue = if (selected) {
+                                if (tab == AppTab.SEARCH) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.secondaryContainer
+                            } else Color.Transparent,
+                            animationSpec = tween(220),
+                            label = "expTabBg"
+                        )
+                        val fgColor by animateColorAsState(
+                            targetValue = if (selected) {
+                                if (tab == AppTab.SEARCH) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSecondaryContainer
+                            } else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f),
+                            animationSpec = tween(200),
+                            label = "expTabFg"
+                        )
+                        val iconPop by animateFloatAsState(
+                            targetValue = if (selected) 1.07f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.65f,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "expTabIconPop"
+                        )
+                        val iconRes = when (tab) {
+                            AppTab.HOME -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_home_active else com.minimalpulse.music.R.drawable.ic_nav_home_idle
+                            AppTab.LIBRARY -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_library_active else com.minimalpulse.music.R.drawable.ic_nav_library_idle
+                            AppTab.SEARCH -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_search_active else com.minimalpulse.music.R.drawable.ic_nav_search_idle
+                        }
+                        Row(
+                            modifier = Modifier
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .background(pillBg)
+                                .bouncyPress(
+                                    scale = 0.93f,
+                                    haptic = HapticFeedbackType.TextHandleMove,
+                                    onClick = {
+                                        if (currentTab != tab) currentTab = tab
+                                    }
+                                )
+                                .padding(horizontal = if (selected) 16.dp else 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(iconRes),
+                                contentDescription = tab.label,
+                                tint = fgColor,
                                 modifier = Modifier
-                                    .height(42.dp)
-                                    .clip(CircleShape)
-                                    .background(pillBg)
-                                    .bouncyPress(
-                                        scale = 0.94f,
-                                        haptic = HapticFeedbackType.TextHandleMove,
-                                        onClick = {
-                                            if (currentTab != tab) currentTab = tab
-                                        }
+                                    .size(19.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconPop
+                                        scaleY = iconPop
+                                    }
+                            )
+                            AnimatedVisibility(
+                                visible = selected,
+                                enter = expandHorizontally(
+                                    animationSpec = spring(
+                                        dampingRatio = 0.80f,
+                                        stiffness = Spring.StiffnessMediumLow
                                     )
-                                    .padding(horizontal = 18.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) + fadeIn(tween(180)),
+                                exit = shrinkHorizontally(
+                                    animationSpec = tween(180)
+                                ) + fadeOut(tween(110))
                             ) {
-                                Icon(
-                                    painter = androidx.compose.ui.res.painterResource(iconRes),
-                                    contentDescription = tab.label,
-                                    tint = fgColor,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .graphicsLayer {
-                                            scaleX = iconPop
-                                            scaleY = iconPop
-                                        }
-                                )
-                                Text(
-                                    text = tab.label,
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 14.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = fgColor,
-                                    maxLines = 1
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(modifier = Modifier.width(7.dp))
+                                    Text(
+                                        text = tab.label,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = fgColor,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
-                    }
-
-                    val searchSelected = currentTab == AppTab.SEARCH
-                    val searchBg by animateColorAsState(
-                        targetValue = if (searchSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
-                        animationSpec = tween(220),
-                        label = "m4SearchBg"
-                    )
-                    val searchFg by animateColorAsState(
-                        targetValue = if (searchSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-                        animationSpec = tween(200),
-                        label = "m4SearchFg"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .hazeChild(state = rootHazeState) {
-                                backgroundColor = dockGlassBg
-                                tints = listOf(HazeTint(searchBg.copy(alpha = if (searchSelected) 0.90f else 0.76f)))
-                                blurRadius = 22.dp
-                                noiseFactor = 0.04f
-                                fallbackTint = HazeTint(searchBg.copy(alpha = 0.92f))
-                            }
-                            .border(
-                                width = 1.dp,
-                                color = Color.White.copy(alpha = 0.18f),
-                                shape = CircleShape
-                            )
-                            .bouncyPress(
-                                scale = 0.92f,
-                                haptic = HapticFeedbackType.TextHandleMove,
-                                onClick = {
-                                    if (currentTab != AppTab.SEARCH) currentTab = AppTab.SEARCH
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = androidx.compose.ui.res.painterResource(
-                                if (searchSelected) com.minimalpulse.music.R.drawable.ic_nav_search_active
-                                else com.minimalpulse.music.R.drawable.ic_nav_search_idle
-                            ),
-                            contentDescription = AppTab.SEARCH.label,
-                            tint = searchFg,
-                            modifier = Modifier.size(20.dp)
-                        )
                     }
                 }
             }

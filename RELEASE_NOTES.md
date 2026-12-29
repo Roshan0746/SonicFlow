@@ -1,3 +1,7 @@
+## V68
+- **Hotfix (`NowPlayingSheet.kt`)**: Hoisted `isCrossfading`, `isMixingTitle`, and `smoothXfState` into outer `NowPlayingSheet` Box scope so all artwork, ambient backdrop, top pill, and title/artist crossfade references compile cleanly.
+- **Unified 120Hz Expanding Tab Floating Glass Dock (`MinimalPulseAppRoot.kt`)**: Upgraded the bottom dock (`Home`, `Library`, `Search`) to the `04 Expanding Tab` pattern — single frosted pill where the active tab smoothly expands to show icon + label (`animateContentSize` + `expandHorizontally`/`shrinkHorizontally` spring) while inactive tabs collapse to crisp icon-only circles.
+
 ## V67
 - **120Hz Liquid Focus Morph Crossfade (`NowPlayingSheet.kt`)**: Completely restructured crossfade animation inside a single clipped `26.dp` floating square frame — zero overhang, zero per-frame `RenderEffect` blur churn, GPU-only `graphicsLayer` transforms (`smoothXfState`), static optical bloom veil, synced ambient backdrop, synced Title/Artist glide, and amber `"Mixing → <Title>"` glass pill.
 - **Pixel-Exact Measured Spotlight Tour (`TourTargets.kt`, `AppTourOverlay.kt`, `HomeScreen.kt`, `MinimalPulseAppRoot.kt`)**: Replaced hardcoded screen fractions with real `boundsInRoot()` anchors (`account_avatar`, `made_for_you`, `search_bar`, `quick_picks`, `mini_player`, `bottom_dock`), smooth spring cutout morphing, and non-overlapping smart tooltip placement.

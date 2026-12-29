@@ -259,13 +259,7 @@ fun NowPlayingSheet(
         val bgColor = MaterialTheme.colorScheme.background
         val npHazeState = remember { HazeState() }
 
-        // Full-Bleed Edge-to-Edge Album Art Backdrop + Cinematic Scrim (Haze source)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .haze(state = npHazeState)
-        ) {
-        // 120Hz GPU-interpolated crossfade driver (read ONLY inside graphicsLayer — zero recomposition jitter!)
+        // 120Hz GPU-interpolated crossfade driver (in outer Box scope — read ONLY inside graphicsLayer!)
         val isCrossfading = state.crossfadeProgress > 0.005f && !state.crossfadeNextArtworkUrl.isNullOrBlank()
         val isMixingTitle = state.crossfadeProgress > 0.015f && !state.crossfadeNextTitle.isNullOrBlank()
         val smoothXfState = animateFloatAsState(
@@ -273,6 +267,13 @@ fun NowPlayingSheet(
             animationSpec = tween(durationMillis = 160, easing = LinearEasing),
             label = "liquidXf120Hz"
         )
+
+        // Full-Bleed Edge-to-Edge Album Art Backdrop + Cinematic Scrim (Haze source)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .haze(state = npHazeState)
+        ) {
 
         // Full-bleed deeply blurred ambient backdrop (color-morphs smoothly during crossfade!)
         Box(
