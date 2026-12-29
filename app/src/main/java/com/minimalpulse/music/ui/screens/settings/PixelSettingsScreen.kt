@@ -165,7 +165,7 @@ fun PixelSettingsScreen(
     syncSession: CloudSyncSession? = null,
     syncBusy: Boolean = false,
     onCloudSignIn: (String, String, String) -> Unit = { _, _, _ -> },
-    onGoogleSignIn: (String, String, String) -> Unit = { _, _, _ -> },
+    onGoogleSignIn: (String, String, String, String?) -> Unit = { _, _, _, _ -> },
     onCloudPushNow: () -> Unit = {},
     onCloudPullNow: () -> Unit = {},
     onCloudLogout: () -> Unit = {},
@@ -456,7 +456,7 @@ fun PixelSettingsScreen(
                             scope.launch {
                                 GoogleSignInHelper.signIn(activity)
                                     .onSuccess { auth ->
-                                        onGoogleSignIn(auth.idToken, auth.email, auth.displayName)
+                                        onGoogleSignIn(auth.idToken, auth.email, auth.displayName, auth.photoUrl)
                                     }
                                     .onFailure { err ->
                                         Toast.makeText(context, err.message ?: "Google Sign-In failed.", Toast.LENGTH_SHORT).show()
@@ -1537,7 +1537,7 @@ fun PixelSettingsScreen(
 
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(92.dp))
     }
 
     if (showChangelogDialog) {

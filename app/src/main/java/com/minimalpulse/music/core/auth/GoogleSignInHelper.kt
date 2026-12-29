@@ -14,7 +14,8 @@ import com.minimalpulse.music.BuildConfig
 data class GoogleAuthResult(
     val idToken: String,
     val email: String,
-    val displayName: String
+    val displayName: String,
+    val photoUrl: String? = null
 )
 
 object GoogleSignInHelper {
@@ -63,7 +64,8 @@ object GoogleSignInHelper {
             GoogleAuthResult(
                 idToken = tokenCred.idToken,
                 email = email,
-                displayName = name
+                displayName = name,
+                photoUrl = tokenCred.profilePictureUri?.toString()?.takeIf { it.isNotBlank() }
             )
         } else {
             throw IllegalStateException("Unexpected credential type.")

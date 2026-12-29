@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.minimalpulse.music.domain.model.Track
+import com.minimalpulse.music.ui.components.AccountSettingsAvatar
 import com.minimalpulse.music.ui.components.SearchShimmerList
 import com.minimalpulse.music.ui.components.TrackRowItem
 import com.minimalpulse.music.ui.components.bouncyPress
@@ -95,6 +96,9 @@ fun SearchScreen(
     liveTracks: List<Track>,
     onPlayTrack: (Track, List<Track>) -> Unit,
     onMoreClick: (Track) -> Unit,
+    userDisplayName: String? = null,
+    userPhotoUrl: String? = null,
+    onOpenThemeSettings: () -> Unit = {},
     viewModel: SearchViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -152,12 +156,25 @@ fun SearchScreen(
             .fillMaxSize()
             .padding(top = 12.dp)
     ) {
-        Text(
-            text = "Search",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Search",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            AccountSettingsAvatar(
+                userDisplayName = userDisplayName,
+                photoUrl = userPhotoUrl,
+                onClick = onOpenThemeSettings,
+                size = 40.dp
+            )
+        }
 
         Spacer(Modifier.height(12.dp))
 

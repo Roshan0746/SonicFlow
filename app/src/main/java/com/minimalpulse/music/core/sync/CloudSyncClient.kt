@@ -24,7 +24,8 @@ data class CloudSyncSession(
     val lastSyncedMs: Long,
     val displayName: String = username,
     val phone: String = "",
-    val email: String = ""
+    val email: String = "",
+    val photoUrl: String? = null
 )
 
 data class SyncResult(
@@ -59,6 +60,7 @@ object CloudSyncClient {
     private const val KEY_EMAIL = "email"
     private const val KEY_TOKEN = "token"
     private const val KEY_LAST_SYNC = "last_sync_ms"
+    private const val KEY_PHOTO_URL = "photo_url"
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     private val json = Json {
@@ -73,6 +75,7 @@ object CloudSyncClient {
         val displayName = prefs.getString(KEY_DISPLAY_NAME, null)?.takeIf { it.isNotBlank() } ?: user
         val phone = prefs.getString(KEY_PHONE, null).orEmpty()
         val email = prefs.getString(KEY_EMAIL, null).orEmpty()
+        val photoUrl = prefs.getString(KEY_PHOTO_URL, null)?.takeIf { it.isNotBlank() }
         val last = prefs.getLong(KEY_LAST_SYNC, 0L)
         return CloudSyncSession(
             username = user,
@@ -80,7 +83,8 @@ object CloudSyncClient {
             lastSyncedMs = last,
             displayName = displayName,
             phone = phone,
-            email = email
+            email = email,
+            photoUrl = photoUrl
         )
     }
 
@@ -95,16 +99,22 @@ object CloudSyncClient {
         phone: String,
         token: String,
         lastSyncedMs: Long,
-        email: String = ""
+        email: String = "",
+        photoUrl: String? = null
     ) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_USERNAME, username)
             .putString(KEY_DISPLAY_NAME, displayName)
             .putString(KEY_PHONE, phone)
             .putString(KEY_EMAIL, email)
             .putString(KEY_TOKEN, token)
             .putLong(KEY_LAST_SYNC, lastSyncedMs)
-            .apply()
+        if (!photoUrl.isNullOrBlank()) {
+            editor.putString(KEY_PHOTO_URL, photoUrl)
+        } else {
+            editor.remove(KEY_PHOTO_URL)
+        }
+        editor.apply()
     }
 
     fun isBetaOwner(context: Context): Boolean {
@@ -117,7 +127,8 @@ object CloudSyncClient {
         okHttpClient: OkHttpClient,
         idToken: String,
         email: String,
-        displayName: String
+        displayName: String,
+        photoUrl: String? = null
     ): SyncResult = withContext(Dispatchers.IO) {
         val cleanEmail = email.trim().lowercase()
         val cleanName = displayName.trim().ifBlank { cleanEmail.substringBefore("@") }
@@ -139,7 +150,7 @@ object CloudSyncClient {
                     val user = obj.optString("username").ifBlank { cleanEmail }
                     val nameOut = obj.optString("display_name").ifBlank { cleanName }
                     val isNew = obj.optBoolean("is_new_user", false)
-                    saveSession(context, user, nameOut, "", token, System.currentTimeMillis(), cleanEmail)
+                    saveSession(context, user, nameOut, "", token, System.currentTimeMillis(), cleanEmail, photoUrl)
                     return@withContext SyncResult(
                         ok = true,
                         message = "Signed in as $nameOut",
@@ -147,7 +158,7 @@ object CloudSyncClient {
                     )
                 }
                 if (resp.code == 404) {
-                    saveSession(context, cleanEmail, cleanName, "", "google_pending_backend", System.currentTimeMillis(), cleanEmail)
+                    saveSession(context, cleanEmail, cleanName, "", "google_pending_backend", System.currentTimeMillis(), cleanEmail, photoUrl)
                     return@withContext SyncResult(
                         ok = true,
                         message = "Signed in as $cleanName (cloud sync endpoint pending update)",
@@ -158,7 +169,7 @@ object CloudSyncClient {
                 SyncResult(ok = false, message = err.ifBlank { "Google sign-in failed (${resp.code})" })
             }
         } catch (e: Exception) {
-            saveSession(context, cleanEmail, cleanName, "", "google_offline_session", System.currentTimeMillis(), cleanEmail)
+            saveSession(context, cleanEmail, cleanName, "", "google_offline_session", System.currentTimeMillis(), cleanEmail, photoUrl)
             SyncResult(ok = true, message = "Signed in as $cleanName")
         }
     }

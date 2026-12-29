@@ -14,6 +14,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -328,6 +329,8 @@ fun MinimalPulseAppRoot(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val rootHazeState = remember { HazeState() }
+        val userDisplayLabel = syncSession?.displayName?.takeIf { it.isNotBlank() } ?: syncSession?.username
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -338,7 +341,6 @@ fun MinimalPulseAppRoot(
                 }
                 .statusBarsPadding()
         ) {
-            val rootHazeState = remember { HazeState() }
             Box(modifier = Modifier.weight(1f)) {
                 AnimatedContent(
                     modifier = Modifier.haze(state = rootHazeState),
@@ -377,14 +379,18 @@ fun MinimalPulseAppRoot(
                             onSeekTo = viewModel.queueManager::seekTo,
                             onPlayTrack = { track, _ -> playTrackWithOfflineGuard(track, null) },
                             onMoreClick = { track -> selectedTrackForMenu = track to null },
-                            userDisplayName = syncSession?.displayName?.takeIf { it.isNotBlank() } ?: syncSession?.username
+                            userDisplayName = userDisplayLabel,
+                            userPhotoUrl = syncSession?.photoUrl
                         )
 
                         AppTab.SEARCH -> SearchScreen(
                             currentTrackId = playerState.currentTrack?.id,
                             liveTracks = allTracks,
                             onPlayTrack = { track, _ -> playTrackWithOfflineGuard(track, null) },
-                            onMoreClick = { track -> selectedTrackForMenu = track to null }
+                            onMoreClick = { track -> selectedTrackForMenu = track to null },
+                            userDisplayName = userDisplayLabel,
+                            userPhotoUrl = syncSession?.photoUrl,
+                            onOpenThemeSettings = { showSettingsScreen = true }
                         )
 
                         AppTab.LIBRARY -> LibraryScreen(
@@ -410,7 +416,10 @@ fun MinimalPulseAppRoot(
                             onReorderPlaylist = viewModel::reorderPlaylistTracks,
                             onDeletePlaylist = viewModel::deletePlaylist,
                             onImportSpotifyClick = { showSpotifyDialog = true },
-                            onPlayNext = { track -> viewModel.queueManager.playNext(track) }
+                            onPlayNext = { track -> viewModel.queueManager.playNext(track) },
+                            userDisplayName = userDisplayLabel,
+                            userPhotoUrl = syncSession?.photoUrl,
+                            onOpenThemeSettings = { showSettingsScreen = true }
                         )
                     }
                 }
@@ -447,7 +456,7 @@ fun MinimalPulseAppRoot(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (currentTab != AppTab.HOME && playerState.currentTrack != null) 136.dp else 72.dp)
+                            .height(if (playerState.currentTrack != null) 136.dp else 72.dp)
                             .align(Alignment.BottomCenter)
                             .background(
                                 Brush.verticalGradient(
@@ -456,22 +465,6 @@ fun MinimalPulseAppRoot(
                             )
                     )
                 }
-
-                // Always composed so MiniPlayerBar's internal AnimatedVisibility animates smoothly on tab switches
-                MiniPlayerBar(
-                    state = playerState,
-                    visible = currentTab != AppTab.HOME && playerState.currentTrack != null,
-                    hazeState = rootHazeState,
-                    onExpand = { isPlayerExpanded = true },
-                    onTogglePlayPause = viewModel.queueManager::togglePlayPause,
-                    onOpenQueue = { showQueueSheet = true },
-                    onSkipNext = viewModel.queueManager::skipNext,
-                    onSkipPrevious = viewModel.queueManager::skipPrevious,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 74.dp)
-                )
 
                 // M4 Expressive True Floating Split Pill Dock + Detached Search FAB (zero black strip)
                 Box(
@@ -658,6 +651,27 @@ fun MinimalPulseAppRoot(
                 onBack = { showSettingsScreen = false }
             )
         }
+
+        // V62: Unified Persistent Frosted MiniPlayerBar across Home, Search, Library & Settings
+        val miniBottomPadding by animateDpAsState(
+            targetValue = if (showSettingsScreen) 14.dp else 74.dp,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+            label = "unifiedMiniBottomPad"
+        )
+        MiniPlayerBar(
+            state = playerState,
+            visible = playerState.currentTrack != null && !isPlayerExpanded && !showQueueSheet && !showSuggestionsSheet && albumSheet == null,
+            hazeState = rootHazeState,
+            onExpand = { isPlayerExpanded = true },
+            onTogglePlayPause = viewModel.queueManager::togglePlayPause,
+            onOpenQueue = { showQueueSheet = true },
+            onSkipNext = viewModel.queueManager::skipNext,
+            onSkipPrevious = viewModel.queueManager::skipPrevious,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = miniBottomPadding)
+        )
 
         // Animated backdrop scrim behind NowPlayingSheet (fades smoothly during drag-to-dismiss)
         AnimatedVisibility(

@@ -1,3 +1,12 @@
+## Pixel Player V63
+- **Google Profile Picture Avatar**: Top-right Account / Settings circle on **Home, Search, and Library** now displays the user's real **Google profile photo** (cached via Coil for offline viewing) straight from `GoogleIdTokenCredential.profilePictureUri` — zero backend or OAuth scope changes.
+- **Clean Fallback Chain**: Logged in + photo → **Google DP**, photo missing/offline → **first uppercase letter**, logged out → **Person icon**.
+
+## Pixel Player V62
+- **Unified Frosted Mini Player Everywhere**: One consistent Library-style floating frosted `MiniPlayerBar` now stays visible across **Home, Search, Library, and Settings** (smoothly glides to `14dp` above the gesture bar inside Settings, with extra scroll padding).
+- **Home 2-Column Suggestions Grid**: Removed the duplicate inline player card from Home and replaced it with a compact **2×3 `Suggestions for you` quick-pick grid** (`46dp` artwork, active highlight, 1-tap play).
+- **Persistent Top-Right Account / Settings Button**: Shared `AccountSettingsAvatar` now sits in the top-right corner of **Home, Search, and Library** — shows a clean **Person icon** when logged out (no hardcoded `"R"`), and the user's **first initial** after login.
+
 ## Pixel Player V61
 - **YT Badge & 3-Dot Contrast Fix**: Dark frosted pill scrim (`66%` black + subtle `1dp` light border) on `YT` badges and matching border on 3-dot cover buttons so bright white album covers stay razor-sharp.
 - **Settings Hub Horizontal Slide Nav**: Buttery `220ms` slide + fade transition (`AnimatedContent`) moving forward/back between Settings Hub and sub-pages.

@@ -33,7 +33,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import com.minimalpulse.music.ui.components.AccountSettingsAvatar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -93,7 +95,8 @@ fun HomeScreen(
     onSeekTo: (Long) -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
     onMoreClick: (Track) -> Unit,
-    userDisplayName: String? = null
+    userDisplayName: String? = null,
+    userPhotoUrl: String? = null
 ) {
     val context = LocalContext.current
     val activeTrack = playerState.currentTrack ?: tracks.firstOrNull()
@@ -126,11 +129,19 @@ fun HomeScreen(
     var isHeroScrubbing by remember { mutableStateOf(false) }
     var heroScrubFraction by remember { mutableFloatStateOf(progress) }
 
+    val quickPicks = remember(suggestions, tracks) {
+        when {
+            suggestions.size > 3 -> suggestions.drop(3).take(6)
+            suggestions.isNotEmpty() -> suggestions.take(6)
+            else -> tracks.take(6)
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 158.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Pixel Expressive Greeting Header + Settings Avatar
@@ -153,25 +164,12 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .bouncyPress(
-                            scale = 0.90f,
-                            haptic = HapticFeedbackType.TextHandleMove,
-                            onClick = onOpenThemeSettings
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = userDisplayName?.trim()?.takeIf { it.isNotEmpty() }?.first()?.uppercaseChar()?.toString() ?: "R",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
+                AccountSettingsAvatar(
+                    userDisplayName = userDisplayName,
+                    photoUrl = userPhotoUrl,
+                    onClick = onOpenThemeSettings,
+                    size = 40.dp
+                )
             }
         }
 
@@ -394,134 +392,154 @@ fun HomeScreen(
             }
         }
 
-        // Hero M3 Expressive Now Playing Card with Wavy Seekbar + Morphing Play/Pause
-        if (activeTrack != null) {
-            item(key = "home_hero_player") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(PixelShapes.HeroCard)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .bouncyPress(
-                            scale = 0.975f,
-                            onClick = onExpandPlayer
-                        )
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+        // V62: 2-Column Suggestions Quick-Pick Grid (replaces duplicate inline player)
+        if (quickPicks.isNotEmpty()) {
+            item(key = "home_quick_picks_2col") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(
+                            text = "Suggestions for you",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                         Box(
                             modifier = Modifier
-                                .size(62.dp)
-                                .graphicsLayer {
-                                    val s = heroArtScaleState.value
-                                    scaleX = s
-                                    scaleY = s
-                                }
-                                .clip(PixelShapes.HeroArt)
-                                .background(MaterialTheme.colorScheme.surface),
-                            contentAlignment = Alignment.Center
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
                         ) {
-                            if (!activeTrack.artworkUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = remember(activeTrack.artworkUrl) {
-                                        ImageRequest.Builder(context)
-                                            .data(activeTrack.artworkUrl)
-                                            .crossfade(260)
-                                            .build()
-                                    },
-                                    contentDescription = activeTrack.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = activeTrack.title,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = if (playerState.isPlaying) {
-                                    Modifier
-                                        .horizontalFadeEdge(10.dp)
-                                        .basicMarquee(
-                                            iterations = Int.MAX_VALUE,
-                                            initialDelayMillis = 1200,
-                                            repeatDelayMillis = 2200,
-                                            velocity = 34.dp
-                                        )
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            Text(
-                                text = activeTrack.artist,
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "Quick pick",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
-
-                        MorphingPlayPauseButton(
-                            isPlaying = playerState.isPlaying,
-                            onClick = {
-                                if (playerState.currentTrack == null) {
-                                    onPlayTrack(activeTrack, tracks)
-                                } else {
-                                    onTogglePlayPause()
-                                }
-                            },
-                            size = 54.dp,
-                            iconSize = 26.dp,
-                            playingCorner = 18.dp
-                        )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        val shownPosMs = if (isHeroScrubbing) (heroScrubFraction * durationMs).toLong() else playerState.positionMs
-                        Text(
-                            text = formatMs(shownPosMs),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFeatureSettings = "tnum",
-                                fontWeight = if (isHeroScrubbing) FontWeight.Bold else FontWeight.SemiBold
-                            ),
-                            color = if (isHeroScrubbing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        WavySeekbar(
-                            progress = progress,
-                            isPlaying = playerState.isPlaying,
-                            onSeek = { frac -> onSeekTo((frac * durationMs).toLong()) },
-                            progressProvider = { progress },
-                            onScrubbingChange = { scrubbing, frac ->
-                                isHeroScrubbing = scrubbing
-                                heroScrubFraction = frac
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = formatMs(playerState.durationMs.takeIf { it > 0L } ?: activeTrack.durationMs),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    val rows = remember(quickPicks) { quickPicks.chunked(2) }
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        rows.forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                pair.forEach { pick ->
+                                    val isCurrent = playerState.currentTrack?.id == pick.id
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(60.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(
+                                                if (isCurrent) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                                            )
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (isCurrent) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                                                },
+                                                shape = RoundedCornerShape(16.dp)
+                                            )
+                                            .bouncyPress(
+                                                scale = 0.96f,
+                                                haptic = HapticFeedbackType.TextHandleMove,
+                                                onClick = { onPlayTrack(pick, quickPicks) }
+                                            )
+                                            .padding(7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(46.dp)
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .background(MaterialTheme.colorScheme.surface),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (!pick.artworkUrl.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = remember(pick.artworkUrl) {
+                                                        ImageRequest.Builder(context)
+                                                            .data(pick.artworkUrl)
+                                                            .crossfade(220)
+                                                            .build()
+                                                    },
+                                                    contentDescription = pick.title,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.MusicNote,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(19.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.56f))
+                                                    .border(
+                                                        width = 1.dp,
+                                                        color = Color.White.copy(alpha = 0.22f),
+                                                        shape = CircleShape
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isCurrent) Icons.Rounded.MusicNote else Icons.Rounded.PlayArrow,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                            }
+                                        }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Text(
+                                                text = pick.title,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isCurrent) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = pick.artist,
+                                                fontSize = 10.sp,
+                                                color = if (isCurrent) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import com.minimalpulse.music.ui.components.AccountSettingsAvatar
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
@@ -171,7 +172,10 @@ fun LibraryScreen(
     onReorderPlaylist: (String, List<String>) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onImportSpotifyClick: () -> Unit,
-    onPlayNext: (Track) -> Unit = {}
+    onPlayNext: (Track) -> Unit = {},
+    userDisplayName: String? = null,
+    userPhotoUrl: String? = null,
+    onOpenThemeSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -307,7 +311,11 @@ fun LibraryScreen(
                     }
                 }
             }
-            if (selectedFilter == 2 && openedPlaylist == null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (selectedFilter == 2 && openedPlaylist == null) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -360,6 +368,13 @@ fun LibraryScreen(
                         }
                     }
                 }
+                }
+                AccountSettingsAvatar(
+                    userDisplayName = userDisplayName,
+                    photoUrl = userPhotoUrl,
+                    onClick = onOpenThemeSettings,
+                    size = 40.dp
+                )
             }
         }
 

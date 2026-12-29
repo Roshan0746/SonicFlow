@@ -298,11 +298,11 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun signInWithGoogle(idToken: String, email: String, displayName: String) {
+    fun signInWithGoogle(idToken: String, email: String, displayName: String, photoUrl: String? = null) {
         if (_syncBusy.value) return
         viewModelScope.launch {
             _syncBusy.value = true
-            val res = CloudSyncClient.signInWithGoogle(appContext, okHttpClient, idToken, email, displayName)
+            val res = CloudSyncClient.signInWithGoogle(appContext, okHttpClient, idToken, email, displayName, photoUrl)
             if (res.ok) {
                 _syncSession.value = CloudSyncClient.getSession(appContext)
                 if (res.isNewUser) {
