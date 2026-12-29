@@ -125,43 +125,6 @@ fun TrackOptionsBottomSheet(
             .distinctBy { it.lowercase() }
     }
 
-    if (showArtistPicker && onGoToArtistByName != null) {
-        InWindowBottomSheet(
-            onDismiss = { showArtistPicker = false },
-            containerColor = if (sheetIsDark()) Color(0xFF000000) else MaterialTheme.colorScheme.surfaceContainerLow
-        ) { _ ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "Select Artist",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                )
-                GroupedSheetCard {
-                    pickerArtists.forEachIndexed { idx, artistName ->
-                        if (idx > 0) CardRowDivider()
-                        GroupedOptionRow(
-                            icon = Icons.Rounded.Person,
-                            label = artistName,
-                            showChevron = true,
-                            onClick = {
-                                showArtistPicker = false
-                                onDismiss(); onGoToArtistByName(artistName)
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     InWindowBottomSheet(
         onDismiss = onDismiss,
         containerColor = if (sheetIsDark()) Color(0xFF000000) else MaterialTheme.colorScheme.surfaceContainerLow
@@ -183,6 +146,44 @@ fun TrackOptionsBottomSheet(
                 .padding(top = 6.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (showArtistPicker && onGoToArtistByName != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "← Back",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showArtistPicker = false }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                    Text(
+                        text = "Select Artist",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                GroupedSheetCard {
+                    pickerArtists.forEachIndexed { idx, artistName ->
+                        if (idx > 0) CardRowDivider()
+                        GroupedOptionRow(
+                            icon = Icons.Rounded.Person,
+                            label = artistName,
+                            showChevron = true,
+                            onClick = {
+                                showArtistPicker = false
+                                dismissAndRun(true) { onGoToArtistByName(artistName) }
+                            }
+                        )
+                    }
+                }
+            } else {
             // Header: Album Art + Title/Subtitle + Instant Favorite Toggle
             Row(
                 modifier = Modifier
@@ -575,6 +576,7 @@ fun TrackOptionsBottomSheet(
                         )
                     }
                 }
+            }
             }
         }
     }

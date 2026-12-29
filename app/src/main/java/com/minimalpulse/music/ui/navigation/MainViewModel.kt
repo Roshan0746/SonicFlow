@@ -207,11 +207,38 @@ class MainViewModel @Inject constructor(
     val albumSheet: StateFlow<AlbumSheetState?> = _albumSheet.asStateFlow()
 
     fun openAlbum(track: Track) {
-        val albumName = AlbumResolver.resolveAlbumName(track)
-        if (albumName.isNullOrBlank()) {
-            Toast.makeText(appContext, "No album info for this track", Toast.LENGTH_SHORT).show()
+        val directAlbum = AlbumResolver.resolveAlbumName(track)
+        if (directAlbum.isNullOrBlank()) {
+            if (_offlineOnly.value) {
+                Toast.makeText(appContext, "No album info for this track", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val primaryArtist = track.artist.split(Regex("\\s*(?:,|&|;|\\bfeat\\.?\\b|\\bft\\.?\\b)\\s*", RegexOption.IGNORE_CASE)).firstOrNull().orEmpty().trim()
+            _albumSheet.value = AlbumSheetState(
+                albumName = "Finding album…",
+                artistName = track.artist,
+                artworkUrl = track.artworkUrl,
+                tracks = listOf(track),
+                isLoadingOnline = true
+            )
+            viewModelScope.launch {
+                val hits = runCatching {
+                    repository.fuzzySearch("${track.title} $primaryArtist".trim(), includeOnline = true)
+                }.getOrDefault(emptyList())
+                val resolved = hits.firstNotNullOfOrNull { hit ->
+                    val name = AlbumResolver.resolveAlbumName(hit)
+                    if (!name.isNullOrBlank() && hit.title.contains(track.title.take(8), ignoreCase = true)) name else null
+                } ?: hits.firstNotNullOfOrNull { AlbumResolver.resolveAlbumName(it) }
+                if (resolved.isNullOrBlank()) {
+                    _albumSheet.value = null
+                    Toast.makeText(appContext, "No album info for this track", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                openAlbum(track.copy(album = resolved))
+            }
             return
         }
+        val albumName = directAlbum
         val localMatches = allTracks.value
             .filter { AlbumResolver.matchesAlbum(it, albumName) }
         val seedList = (listOf(track) + localMatches).distinctBy { it.id }
