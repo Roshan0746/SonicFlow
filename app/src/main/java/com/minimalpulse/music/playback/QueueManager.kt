@@ -47,7 +47,6 @@ class QueueManager @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controller: MediaController? = null
-    private var pendingPlayNextQueueId: String? = null
     private var progressTickerJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var fadeJob: Job? = null
@@ -75,6 +74,7 @@ class QueueManager @Inject constructor(
     }
 
     private var lastRecordedTrackId: String? = null
+    private var pendingPlayNextQueueId: String? = null
     private var lastWidgetPushMs: Long = 0L
     private var lastWidgetPct: Int = -1
     private var lastWidgetPlaying: Boolean? = null
@@ -204,9 +204,12 @@ class QueueManager @Inject constructor(
         }
     }
 
+    private fun currentTargetVolume(): Float =
+        PlayerSettingsPreferences.getEffectiveVolumeMultiplier(context).coerceIn(0.01f, 1f)
+
     fun setSleepTimerEndOfTrack() {
         sleepTimerJob?.cancel()
-        controller?.volume = 1f
+        controller?.volume = currentTargetVolume()
         PlaybackService.sleepEndOfTrackArmed = true
         _state.update { it.copy(sleepRemainingSec = 0, sleepEndOfTrack = true) }
         emitQueueNotice("Sleep timer: End of track")
@@ -214,7 +217,8 @@ class QueueManager @Inject constructor(
 
     fun setSleepTimerMinutes(minutes: Int) {
         sleepTimerJob?.cancel()
-        controller?.volume = 1f
+        val restoreVol = currentTargetVolume()
+        controller?.volume = restoreVol
         if (minutes <= 0) {
             PlaybackService.sleepEndOfTrackArmed = false
             _state.update { it.copy(sleepRemainingSec = 0, sleepEndOfTrack = false) }
@@ -229,17 +233,19 @@ class QueueManager @Inject constructor(
                 remaining -= 1
                 _state.update { it.copy(sleepRemainingSec = remaining) }
                 if (remaining in 1..10) {
-                    controller?.volume = (remaining / 10f).coerceIn(0.05f, 1f)
+                    val baseVol = currentTargetVolume()
+                    controller?.volume = (baseVol * (remaining / 10f)).coerceIn(0.005f, baseVol)
                 }
             }
             controller?.pause()
-            controller?.volume = 1f
+            controller?.volume = currentTargetVolume()
             _state.update { it.copy(sleepRemainingSec = 0) }
         }
     }
 
     fun playTrack(track: Track, newQueue: List<Track>? = null) {
         val player = controller ?: return
+        pendingPlayNextQueueId = null
         val sourceList = newQueue?.takeIf { it.isNotEmpty() } ?: listOf(track)
         val reqId = ++playRequestSeq
         resolvePlayJob?.cancel()
@@ -342,31 +348,44 @@ class QueueManager @Inject constructor(
     fun playNext(track: Track) {
         val player = controller ?: return
         val currentQueue = _state.value.queue
-        if (currentQueue.isEmpty() || player.mediaItemCount == 0) {
+        if (currentQueue.isEmpty()) {
             playTrack(track)
             return
         }
-        val liveCurIdx = player.currentMediaItemIndex.coerceIn(0, currentQueue.lastIndex)
-        val updated = currentQueue.toMutableList()
-        val existingIdx = updated.indexOfFirst { it.track.id == track.id }
-
-        val targetItem: QueueItem
-        if (existingIdx == liveCurIdx) {
+        val liveCurrentIdx = player.currentMediaItemIndex.takeIf { it in currentQueue.indices }
+            ?: _state.value.currentIndex.coerceIn(0, currentQueue.lastIndex)
+        val currentItem = currentQueue.getOrNull(liveCurrentIdx)
+        if (currentItem?.track?.id == track.id) {
             emitQueueNotice("Already playing")
             return
-        } else if (existingIdx >= 0) {
-            targetItem = updated.removeAt(existingIdx)
-            runCatching { player.removeMediaItem(existingIdx) }
-        } else {
-            targetItem = QueueItem(queueId = UUID.randomUUID().toString(), track = track)
         }
 
-        val newLiveCurIdx = player.currentMediaItemIndex.coerceIn(0, (updated.size - 1).coerceAtLeast(0))
-        val insertIndex = (newLiveCurIdx + 1).coerceIn(0, updated.size)
-        updated.add(insertIndex, targetItem)
-        player.addMediaItem(insertIndex, targetItem.track.toMediaItem(targetItem.queueId))
+        val existingIdx = currentQueue.indexOfFirst { it.track.id == track.id }
+        val updated = currentQueue.toMutableList()
+        val targetItem: QueueItem
+        if (existingIdx >= 0 && existingIdx != liveCurrentIdx) {
+            targetItem = updated.removeAt(existingIdx)
+            val adjustedCurrent = if (existingIdx < liveCurrentIdx) liveCurrentIdx - 1 else liveCurrentIdx
+            val insertIndex = (adjustedCurrent + 1).coerceIn(0, updated.size)
+            updated.add(insertIndex, targetItem)
+            if (existingIdx < player.mediaItemCount) {
+                val safeDest = insertIndex.coerceIn(0, (player.mediaItemCount - 1).coerceAtLeast(0))
+                player.moveMediaItem(existingIdx, safeDest)
+            }
+        } else {
+            targetItem = QueueItem(queueId = UUID.randomUUID().toString(), track = track)
+            val insertIndex = (liveCurrentIdx + 1).coerceIn(0, updated.size)
+            updated.add(insertIndex, targetItem)
+            player.addMediaItem(insertIndex, track.toMediaItem(targetItem.queueId))
+        }
+
         pendingPlayNextQueueId = targetItem.queueId
-        _state.update { it.copy(queue = updated, currentIndex = newLiveCurIdx) }
+        _state.update {
+            it.copy(
+                queue = updated,
+                currentIndex = player.currentMediaItemIndex.takeIf { idx -> idx in updated.indices } ?: liveCurrentIdx
+            )
+        }
         emitQueueNotice("Playing next")
     }
 
@@ -389,6 +408,7 @@ class QueueManager @Inject constructor(
 
     fun playQueueIndex(index: Int) {
         val player = controller ?: return
+        pendingPlayNextQueueId = null
         val queue = _state.value.queue
         if (index !in queue.indices) return
         player.seekToDefaultPosition(index)
@@ -438,6 +458,7 @@ class QueueManager @Inject constructor(
 
     fun clearQueue(keepCurrent: Boolean = true) {
         val player = controller ?: return
+        pendingPlayNextQueueId = null
         if (keepCurrent && _state.value.currentTrack != null) {
             val currentIdx = _state.value.currentIndex
             val currentItem = _state.value.queue.getOrNull(currentIdx) ?: return
@@ -454,33 +475,34 @@ class QueueManager @Inject constructor(
     fun togglePlayPause() {
         val player = controller ?: return
         fadeJob?.cancel()
+        val targetVol = currentTargetVolume()
         if (player.isPlaying) {
-            if (player.volume < 0.98f) {
+            if (player.volume < targetVol * 0.98f) {
                 player.pause()
-                player.volume = 1f
+                player.volume = targetVol
                 return
             }
             fadeJob = scope.launch {
                 for (step in 4 downTo 1) {
-                    player.volume = (step / 5f).coerceIn(0.1f, 1f)
+                    player.volume = (targetVol * (step / 5f)).coerceIn(0.005f, targetVol)
                     delay(40L)
                 }
                 player.pause()
-                player.volume = 1f
+                player.volume = targetVol
             }
         } else {
             if (player.playbackState == Player.STATE_IDLE && _state.value.currentTrack != null) {
                 retryCurrentTrack()
                 return
             }
-            player.volume = 0.15f
+            player.volume = (targetVol * 0.15f).coerceIn(0.005f, targetVol)
             player.play()
             fadeJob = scope.launch {
                 for (step in 2..5) {
-                    player.volume = (step / 5f).coerceIn(0.15f, 1f)
+                    player.volume = (targetVol * (step / 5f)).coerceIn(0.005f, targetVol)
                     delay(45L)
                 }
-                player.volume = 1f
+                player.volume = targetVol
             }
         }
     }
@@ -496,6 +518,17 @@ class QueueManager @Inject constructor(
         val cur = _state.value.currentTrack
         if (player != null && cur != null && player.currentPosition in 1L..24_999L) {
             onTrackEarlySkipped?.invoke(cur)
+        }
+        val nextId = pendingPlayNextQueueId
+        if (player != null && nextId != null) {
+            val targetIdx = _state.value.queue.indexOfFirst { it.queueId == nextId }
+            pendingPlayNextQueueId = null
+            if (targetIdx in 0 until player.mediaItemCount) {
+                player.seekToDefaultPosition(targetIdx)
+                player.prepare()
+                player.play()
+                return
+            }
         }
         player?.seekToNextMediaItem()
     }
@@ -572,7 +605,11 @@ class QueueManager @Inject constructor(
     private fun syncCurrentIndex() {
         val player = controller ?: return
         val idx = player.currentMediaItemIndex
-        val track = _state.value.queue.getOrNull(idx)?.track
+        val currentQueueItem = _state.value.queue.getOrNull(idx)
+        if (currentQueueItem?.queueId == pendingPlayNextQueueId) {
+            pendingPlayNextQueueId = null
+        }
+        val track = currentQueueItem?.track
         _state.update {
             val changed = track != null && track.id != it.currentTrack?.id
             it.copy(

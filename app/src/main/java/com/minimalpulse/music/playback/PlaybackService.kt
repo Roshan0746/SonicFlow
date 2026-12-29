@@ -120,6 +120,8 @@ class PlaybackService : MediaSessionService() {
     private var mainPlayerListener: Player.Listener? = null
     @Volatile
     private var softVolumeGain: Float = 1f
+    @Volatile
+    private var activeTrackGain: Float = 1f
 
     private val widgetControlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -170,7 +172,7 @@ class PlaybackService : MediaSessionService() {
             val ctx = context ?: this@PlaybackService
             softVolumeGain = PlayerSettingsPreferences.getEffectiveVolumeMultiplier(ctx)
             if (!isCrossfading && !isHandingOffCrossfade) {
-                exoPlayer?.volume = softVolumeGain.coerceIn(0f, 1f)
+                exoPlayer?.volume = (activeTrackGain * softVolumeGain).coerceIn(0f, 1f)
             }
         }
     }
@@ -213,6 +215,7 @@ class PlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        com.minimalpulse.music.core.network.NetworkProfileStore.init(this)
         isRunning = true
 
         // Custom MediaNotification.Provider that swaps the status-bar small icon
@@ -383,6 +386,15 @@ class PlaybackService : MediaSessionService() {
             override fun onRepeatModeChanged(repeatMode: Int) {
                 val active = exoPlayer ?: return
                 mediaSession?.setCustomLayout(buildCustomLayout(active))
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                if (error.errorCode != androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) return
+                val active = exoPlayer ?: return
+                val trackId = currentTrackId(active) ?: return
+                if (trackId.startsWith("yt:")) {
+                    YouTubeInnerTubeClient.invalidateStreamCache(trackId)
+                }
             }
         }
         mainPlayerListener = listener
@@ -757,8 +769,9 @@ class PlaybackService : MediaSessionService() {
                             runCatching {
                                 // 1. Finish fading outgoing Song 1 cleanly to silence while Song 2 stays untouched
                                 player.volume = 0f
+                                activeTrackGain = targetG.coerceIn(0.25f, 1f)
                                 xf.playbackParameters = PlaybackParameters.DEFAULT
-                                xf.volume = (targetG * softVolumeGain).coerceIn(0f, 1f)
+                                xf.volume = (activeTrackGain * softVolumeGain).coerceIn(0f, 1f)
 
                                 // 2. Snapshot full queue around nextIdx and attach to xf WITHOUT interrupting index 0
                                 val totalCount = player.mediaItemCount

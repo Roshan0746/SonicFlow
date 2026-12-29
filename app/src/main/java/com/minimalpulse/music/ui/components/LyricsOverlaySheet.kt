@@ -42,12 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -100,7 +100,7 @@ fun LyricsOverlaySheet(
 
     InWindowBottomSheet(
         onDismiss = onDismiss,
-        containerColor = Color(0xFF100E12).copy(alpha = 0.92f)
+        containerColor = sheetBg
     ) { _ ->
         Box(
             modifier = Modifier
@@ -244,25 +244,29 @@ fun LyricsOverlaySheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 340.dp, max = 560.dp)
-                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0.0f to Color.Transparent,
-                                        0.14f to Color.Black,
-                                        0.82f to Color.Black,
-                                        1.0f to Color.Transparent
-                                    ),
-                                    blendMode = BlendMode.DstIn
-                                )
-                            }
                     ) {
                         LazyColumn(
                             state = listState,
-                            contentPadding = PaddingValues(top = 72.dp, bottom = 130.dp),
+                            contentPadding = PaddingValues(top = 84.dp, bottom = 140.dp),
                             verticalArrangement = Arrangement.spacedBy(18.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithCache {
+                                    val fadeBrush = Brush.verticalGradient(
+                                        0.00f to Color.Transparent,
+                                        0.12f to Color.Black,
+                                        0.84f to Color.Black,
+                                        1.00f to Color.Transparent
+                                    )
+                                    onDrawWithContent {
+                                        drawContent()
+                                        drawRect(
+                                            brush = fadeBrush,
+                                            blendMode = BlendMode.DstIn
+                                        )
+                                    }
+                                }
                         ) {
                             itemsIndexed(lyrics.lines, key = { idx, line -> "${idx}_${line.timeMs}" }) { index, line ->
                                 val synced = lyrics.isSynced
@@ -356,15 +360,13 @@ fun LyricsOverlaySheet(
                                             scaleY = scaleVal
                                             transformOrigin = TransformOrigin(0f, 0.5f)
                                         }
-                                        .then(
-                                            if (blurDp > 0.dp) Modifier.blur(blurDp) else Modifier
-                                        )
+                                        // Keep 120Hz smooth scrolling on mid-range GPUs using alpha/scale depth instead of per-row blur
                                         .padding(horizontal = 4.dp, vertical = 2.dp)
                                 )
                             }
                         }
 
-
+                        // Seamless edge fade handled via offscreen BlendMode.DstIn mask above
                     }
                 }
             }

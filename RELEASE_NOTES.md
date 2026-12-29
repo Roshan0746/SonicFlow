@@ -1,13 +1,27 @@
+## V92
+- Fixed real dual-stack vs IPv4 hedged racing: per-thread OkHttpClient in NewPipeExtractor + IPv6 fallback preserved for NAT64/DNS64
+- Hardened HedgedStreamResolver: network-keyed URL cache, atomic circuit breakers, strict total deadline budget, forceRefresh bypass, and 2-strike IPv4 learning/recovery
+- Fixed Soft Volume blast bug in Play/Pause fade and Sleep Timer (now respects 10–100% slider & active track loudness gain)
+- Fixed openAlbum() race/loop guard, Lyrics 120Hz cached DstIn fade mask, and targeted HTTP error cache invalidation
+- Cleared pending Play Next state cleanly when starting new queue/track or clearing queue
+
+## V91
+- Industry-grade Stream Network Layer: adaptive per-network IPv4 preference (24h TTL), single-flight dedup, expiry-guarded URL cache, rolling circuit breaker, and 650ms hedged dual-stack/IPv4 parallel race
+- Fixed Play Next queue reliability (live player index, dedup-move, and Shuffle-safe immediate next)
+- Fixed Track Options sheet Light/Dark adaptive OLED theme and single-sheet in-place "Go to artist" picker
+- Fixed Go to album online auto-lookup for YouTube Music / Radio tracks without album tags
+- Seamless Apple Music-style synced lyrics fade mask using BlendMode.DstIn offscreen compositing
+- Fixed full Activity restart to Home when toggling phone Light/Dark mode (added uiMode configChanges)
+- Fixed V90 NowPlayingSheet hazeChild Compose context compile error
+
 ## V90
-- Instant zero-restart Light/Dark theme switching (added uiMode to configChanges)
-- Apple Music-style synced Lyrics sheet with blurred album-art backdrop, glowing 28sp active line, blur depth & seamless DstIn fade
-- Symmetrical 4-pill frosted glass dock in Now Playing (Mix · Queue · Lyrics · Vol%) with uniform 36dp height
-- Adaptive OLED black (#000000) dark + Material 3 expressive light theme in Track Options sheet
+- Apple Music-style Synced Lyrics overlay with blurred album art backdrop, glowing active line, and distance blur depth
+- Symmetrical 4-pill frosted glass dock in Now Playing (Mix · Queue · Lyrics · Vol%)
 
 ## V89
-- AutoMix BPM Match: pitch-safe tempo glide via PlaybackParameters (paired with AWS EC2 ffmpeg+numpy BPM analyzer)
-- In-app Fine Soft Volume control (10%–100% in 2% micro-steps, perceptual x^1.75 curve) for quiet Bluetooth earbuds
-- Elasticsearch-grade local search upgrade: Hinglish phonetic normalization, trigram Dice matching & BM25 field weighting
+- AutoMix BPM Match with pitch-safe tempo glide (half/double-time aware ±12% clamp)
+- Fine Soft Volume control (10–100% in 2% steps with perceptual x^1.75 curve)
+- Upgraded local search with Hinglish phonetic normalization, trigram Dice similarity, and BM25 field boosting
 
 ## V88
 - True Ping-Pong Dual-Player AutoMix swap (zero seek, zero AudioTrack reset, zero Bluetooth hiccup)

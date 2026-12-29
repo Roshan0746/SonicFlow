@@ -974,8 +974,8 @@ fun MinimalPulseAppRoot(
                 onGoToArtist = if (menuTrack.artist.isNotBlank()) {
                     { viewModel.openArtist(menuTrack.artist, menuTrack.artworkUrl, menuTrack) }
                 } else null,
-                onGoToArtistByName = { artistName ->
-                    viewModel.openArtist(artistName, menuTrack.artworkUrl, menuTrack)
+                onGoToArtistByName = { chosenArtist ->
+                    viewModel.openArtist(chosenArtist, menuTrack.artworkUrl, menuTrack)
                 },
                 onDismiss = { selectedTrackForMenu = null },
                 onPlayNext = { viewModel.queueManager.playNext(menuTrack) },

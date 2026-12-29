@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -54,10 +55,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,19 +116,22 @@ fun TrackOptionsBottomSheet(
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
     val heartColor = Color(0xFFFF6B8A)
+    val isDark = sheetIsDark()
+    val sheetBg = if (isDark) Color(0xFF000000) else MaterialTheme.colorScheme.surfaceContainerLow
+    val tileBg = if (isDark) Color(0xFF1A1A1E) else MaterialTheme.colorScheme.surfaceContainerHighest
+    var showArtistPicker by remember(track.id) { mutableStateOf(false) }
 
-    var showArtistPicker by remember { mutableStateOf(false) }
-    val pickerArtists = remember(track.artist) {
+    val parsedArtists = remember(track.artist) {
         track.artist
-            .split(Regex("\\s*(?:,|&|;|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bwith\\b)\\s*", RegexOption.IGNORE_CASE))
+            .split(Regex("\\s*(?:,|&|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bwith\\b|\\bx\\b)\\s*", RegexOption.IGNORE_CASE))
             .map { it.trim() }
-            .filter { it.length >= 2 }
+            .filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }
     }
 
     InWindowBottomSheet(
         onDismiss = onDismiss,
-        containerColor = if (sheetIsDark()) Color(0xFF000000) else MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = sheetBg
     ) { requestDismiss ->
         val dismissAndRun: (Boolean, () -> Unit) -> Unit = { useHaptic, action ->
             if (useHaptic) {
@@ -137,7 +141,71 @@ fun TrackOptionsBottomSheet(
             action()
         }
 
-        Column(
+        if (showArtistPicker && onGoToArtistByName != null && parsedArtists.size > 1) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 6.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(tileBg)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showArtistPicker = false
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Select Artist",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                GroupedSheetCard {
+                    parsedArtists.forEachIndexed { idx, artistName ->
+                        if (idx > 0) CardRowDivider()
+                        GroupedOptionRow(
+                            icon = Icons.Rounded.Person,
+                            label = artistName,
+                            showChevron = true,
+                            onClick = { dismissAndRun(true) { onGoToArtistByName(artistName) } }
+                        )
+                    }
+                }
+            }
+        } else Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
@@ -146,44 +214,6 @@ fun TrackOptionsBottomSheet(
                 .padding(top = 6.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (showArtistPicker && onGoToArtistByName != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "← Back",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { showArtistPicker = false }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
-                    Text(
-                        text = "Select Artist",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                GroupedSheetCard {
-                    pickerArtists.forEachIndexed { idx, artistName ->
-                        if (idx > 0) CardRowDivider()
-                        GroupedOptionRow(
-                            icon = Icons.Rounded.Person,
-                            label = artistName,
-                            showChevron = true,
-                            onClick = {
-                                showArtistPicker = false
-                                dismissAndRun(true) { onGoToArtistByName(artistName) }
-                            }
-                        )
-                    }
-                }
-            } else {
             // Header: Album Art + Title/Subtitle + Instant Favorite Toggle
             Row(
                 modifier = Modifier
@@ -261,7 +291,7 @@ fun TrackOptionsBottomSheet(
                             .clip(CircleShape)
                             .background(
                                 if (isFavorite) heartColor.copy(alpha = 0.16f)
-                                else if (sheetIsDark()) Color(0xFF101012) else MaterialTheme.colorScheme.surfaceContainerHighest
+                                else tileBg
                             )
                             .clickable {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -323,7 +353,7 @@ fun TrackOptionsBottomSheet(
                             .clip(RoundedCornerShape(16.dp))
                             .background(
                                 if (isDownloaded) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                else if (sheetIsDark()) Color(0xFF101012) else MaterialTheme.colorScheme.surfaceContainerHighest
+                                else tileBg
                             )
                             .clickable { dismissAndRun(true, onDownloadAction) }
                             .padding(vertical = 12.dp, horizontal = 4.dp),
@@ -392,11 +422,6 @@ fun TrackOptionsBottomSheet(
                     onClick = { dismissAndRun(true, onAddToPlaylist) }
                 )
                 if ((onGoToArtist != null || onGoToArtistByName != null) && track.artist.isNotBlank()) {
-                    val splitArtists = track.artist
-                        .split(Regex("\\s*(?:,|&|;|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bwith\\b)\\s*", RegexOption.IGNORE_CASE))
-                        .map { it.trim() }
-                        .filter { it.length >= 2 }
-                        .distinctBy { it.lowercase() }
                     CardRowDivider()
                     GroupedOptionRow(
                         icon = Icons.Rounded.Person,
@@ -404,10 +429,13 @@ fun TrackOptionsBottomSheet(
                         subtitle = track.artist,
                         showChevron = true,
                         onClick = {
-                            if (splitArtists.size > 1 && onGoToArtistByName != null) {
+                            if (parsedArtists.size > 1 && onGoToArtistByName != null) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 showArtistPicker = true
                             } else if (onGoToArtist != null) {
                                 dismissAndRun(true, onGoToArtist)
+                            } else if (onGoToArtistByName != null) {
+                                dismissAndRun(true) { onGoToArtistByName(parsedArtists.firstOrNull() ?: track.artist) }
                             }
                         }
                     )
@@ -417,7 +445,7 @@ fun TrackOptionsBottomSheet(
                     GroupedOptionRow(
                         icon = Icons.Rounded.Album,
                         label = "Go to album",
-                        subtitle = albumLabel ?: "View movie / album tracks",
+                        subtitle = albumLabel?.takeIf { it.isNotBlank() } ?: "Tap to find album",
                         showChevron = true,
                         onClick = { dismissAndRun(true, onGoToAlbum) }
                     )
@@ -527,7 +555,8 @@ fun TrackOptionsBottomSheet(
                                         .clip(CircleShape)
                                         .background(
                                             if (isActive) MaterialTheme.colorScheme.primary
-                                            else if (sheetIsDark()) Color(0xFF1A1A1E) else MaterialTheme.colorScheme.surfaceContainerHigh
+                                            else if (isDark) Color(0xFF1F1F24)
+                                            else MaterialTheme.colorScheme.surfaceContainerHigh
                                         )
                                         .clickable {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -577,9 +606,15 @@ fun TrackOptionsBottomSheet(
                     }
                 }
             }
-            }
         }
     }
+}
+
+@Composable
+private fun sheetIsDark(): Boolean {
+    val bg = MaterialTheme.colorScheme.background
+    val lum = 0.2126f * bg.red + 0.7152f * bg.green + 0.0722f * bg.blue
+    return lum < 0.5f
 }
 
 @Composable
@@ -589,10 +624,11 @@ private fun QuickActionTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val tileBg = if (sheetIsDark()) Color(0xFF1A1A1E) else MaterialTheme.colorScheme.surfaceContainerHighest
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(if (sheetIsDark()) Color(0xFF101012) else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(tileBg)
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -616,11 +652,12 @@ private fun QuickActionTile(
 
 @Composable
 private fun GroupedSheetCard(content: @Composable () -> Unit) {
+    val cardBg = if (sheetIsDark()) Color(0xFF101012) else MaterialTheme.colorScheme.surfaceContainerHighest
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(if (sheetIsDark()) Color(0xFF101012) else MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(cardBg)
     ) {
         content()
     }
@@ -689,11 +726,4 @@ private fun GroupedOptionRow(
             )
         }
     }
-}
-
-
-@Composable
-private fun sheetIsDark(): Boolean {
-    val bg = MaterialTheme.colorScheme.background
-    return (bg.red * 0.299f + bg.green * 0.587f + bg.blue * 0.114f) < 0.5f
 }

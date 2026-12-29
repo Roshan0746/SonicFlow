@@ -1,5 +1,7 @@
 package com.minimalpulse.music.data.remote
 
+import com.minimalpulse.music.core.network.HedgedStreamResolver
+import com.minimalpulse.music.core.network.PreferIpv4Dns
 import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.domain.model.TrackSource
 import kotlinx.coroutines.Dispatchers
@@ -32,12 +34,23 @@ object YouTubeInnerTubeClient {
     const val DEFAULT_STREAM_USER_AGENT = "com.google.android.apps.youtube.music/7.03.52 (Linux; U; Android 12) gzip"
     @Volatile var lastResolvedUserAgent: String = DEFAULT_STREAM_USER_AGENT
     @Volatile var lastResolveError: String? = null
-    private val urlUserAgents = ConcurrentHashMap<String, String>()
+    private val urlUserAgents: MutableMap<String, String> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, String>(128, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean {
+                return size > 128
+            }
+        }
+    )
     private val internalHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(14, TimeUnit.SECONDS)
             .followRedirects(true)
+            .build()
+    }
+    private val ipv4HttpClient by lazy {
+        internalHttpClient.newBuilder()
+            .dns(PreferIpv4Dns)
             .build()
     }
 
@@ -45,16 +58,41 @@ object YouTubeInnerTubeClient {
 
     fun getUserAgentForUrl(url: String): String? = urlUserAgents[url]
 
-    fun resolveStreamSync(videoId: String): ResolvedStream? {
+    fun invalidateStreamCache(videoId: String) {
+        val cleanId = videoId.removePrefix("yt://").removePrefix("yt:").trim()
+        if (cleanId.isNotEmpty()) {
+            HedgedStreamResolver.invalidate(cleanId)
+        }
+    }
+
+    fun resolveStreamSync(videoId: String, forceRefresh: Boolean = false): ResolvedStream? {
         val cleanId = videoId.removePrefix("yt://").removePrefix("yt:").trim()
         if (cleanId.isEmpty()) return null
-        return resolveStreamBlocking(internalHttpClient, cleanId)
+        return resolveStreamHedged(internalHttpClient, cleanId, forceRefresh)
+    }
+
+    private fun resolveStreamHedged(
+        baseClient: OkHttpClient,
+        cleanId: String,
+        forceRefresh: Boolean = false
+    ): ResolvedStream? {
+        val ipv4Client = if (baseClient === internalHttpClient) {
+            ipv4HttpClient
+        } else {
+            baseClient.newBuilder().dns(PreferIpv4Dns).build()
+        }
+        val winner = HedgedStreamResolver.resolveBlocking(
+            cleanId = cleanId,
+            forceRefresh = forceRefresh
+        ) { preferIpv4 ->
+            val client = if (preferIpv4) ipv4Client else baseClient
+            resolveStreamBlocking(client, cleanId)?.let { it.url to it.userAgent }
+        } ?: return null
+        rememberUrlUserAgent(winner.first, winner.second)
+        return ResolvedStream(url = winner.first, userAgent = winner.second)
     }
 
     private fun rememberUrlUserAgent(url: String, userAgent: String) {
-        if (urlUserAgents.size > 120) {
-            urlUserAgents.clear()
-        }
         urlUserAgents[url] = userAgent
         lastResolvedUserAgent = userAgent
     }
@@ -201,11 +239,12 @@ object YouTubeInnerTubeClient {
 
     suspend fun resolveStream(
         okHttpClient: OkHttpClient,
-        videoId: String
+        videoId: String,
+        forceRefresh: Boolean = false
     ): ResolvedStream? = withContext(Dispatchers.IO) {
         val cleanId = videoId.removePrefix("yt://").removePrefix("yt:").trim()
         if (cleanId.isEmpty()) return@withContext null
-        resolveStreamBlocking(okHttpClient, cleanId)
+        resolveStreamHedged(okHttpClient, cleanId, forceRefresh = forceRefresh)
     }
 
     private fun resolveStreamBlocking(

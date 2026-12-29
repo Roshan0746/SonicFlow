@@ -36,6 +36,8 @@ object YouTubeNewPipeExtractor {
     @Volatile
     var preferredQuality: String = "HIGH"
 
+    private val threadLocalClient = ThreadLocal<OkHttpClient?>()
+
     private fun ensureInitialized(okHttpClient: OkHttpClient) {
         if (initialized) return
         synchronized(this) {
@@ -50,6 +52,23 @@ object YouTubeNewPipeExtractor {
         videoId: String
     ): YouTubeInnerTubeClient.ResolvedStream? {
         ensureInitialized(okHttpClient)
+        val previousClient = threadLocalClient.get()
+        threadLocalClient.set(okHttpClient)
+        return try {
+            extractBestAudioWithClient(okHttpClient, videoId)
+        } finally {
+            if (previousClient != null) {
+                threadLocalClient.set(previousClient)
+            } else {
+                threadLocalClient.remove()
+            }
+        }
+    }
+
+    private fun extractBestAudioWithClient(
+        okHttpClient: OkHttpClient,
+        videoId: String
+    ): YouTubeInnerTubeClient.ResolvedStream? {
         val watchUrl = "https://www.youtube.com/watch?v=$videoId"
         var lastFailure: String? = null
         var lastUnprobedUrl: String? = null
@@ -182,7 +201,8 @@ object YouTubeNewPipeExtractor {
                 }
             }
 
-            client.newCall(builder.build()).execute().use { resp ->
+            val activeClient = threadLocalClient.get() ?: client
+            activeClient.newCall(builder.build()).execute().use { resp ->
                 if (resp.code == 429) {
                     throw ReCaptchaException("reCaptcha Challenge requested", url)
                 }

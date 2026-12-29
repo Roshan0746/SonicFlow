@@ -46,6 +46,7 @@ class MinimalPulseApp : Application(), Configuration.Provider, SingletonImageLoa
 
     override fun onCreate() {
         super.onCreate()
+        com.minimalpulse.music.core.network.NetworkProfileStore.init(this)
         createNotificationChannels()
     }
 

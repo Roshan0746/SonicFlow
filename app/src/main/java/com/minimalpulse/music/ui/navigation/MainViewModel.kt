@@ -205,40 +205,43 @@ class MainViewModel @Inject constructor(
 
     private val _albumSheet = MutableStateFlow<AlbumSheetState?>(null)
     val albumSheet: StateFlow<AlbumSheetState?> = _albumSheet.asStateFlow()
+    private var albumLookupJob: kotlinx.coroutines.Job? = null
 
-    fun openAlbum(track: Track) {
-        val directAlbum = AlbumResolver.resolveAlbumName(track)
-        if (directAlbum.isNullOrBlank()) {
-            if (_offlineOnly.value) {
+    fun openAlbum(track: Track, allowRecursiveLookup: Boolean = true) {
+        albumLookupJob?.cancel()
+        val albumName = AlbumResolver.resolveAlbumName(track)
+        if (albumName.isNullOrBlank()) {
+            if (_offlineOnly.value || !allowRecursiveLookup) {
                 Toast.makeText(appContext, "No album info for this track", Toast.LENGTH_SHORT).show()
                 return
             }
-            val primaryArtist = track.artist.split(Regex("\\s*(?:,|&|;|\\bfeat\\.?\\b|\\bft\\.?\\b)\\s*", RegexOption.IGNORE_CASE)).firstOrNull().orEmpty().trim()
-            _albumSheet.value = AlbumSheetState(
-                albumName = "Finding album…",
-                artistName = track.artist,
-                artworkUrl = track.artworkUrl,
-                tracks = listOf(track),
-                isLoadingOnline = true
-            )
-            viewModelScope.launch {
-                val hits = runCatching {
-                    repository.fuzzySearch("${track.title} $primaryArtist".trim(), includeOnline = true)
-                }.getOrDefault(emptyList())
-                val resolved = hits.firstNotNullOfOrNull { hit ->
-                    val name = AlbumResolver.resolveAlbumName(hit)
-                    if (!name.isNullOrBlank() && hit.title.contains(track.title.take(8), ignoreCase = true)) name else null
-                } ?: hits.firstNotNullOfOrNull { AlbumResolver.resolveAlbumName(it) }
-                if (resolved.isNullOrBlank()) {
-                    _albumSheet.value = null
-                    Toast.makeText(appContext, "No album info for this track", Toast.LENGTH_SHORT).show()
-                    return@launch
+            val primaryArtist = track.artist
+                .split(",", "&", " feat.", " ft.", " x ")
+                .firstOrNull()?.trim().orEmpty()
+            val lookupQuery = listOf(track.title.trim(), primaryArtist)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            Toast.makeText(appContext, "Finding album…", Toast.LENGTH_SHORT).show()
+            albumLookupJob = viewModelScope.launch {
+                val candidates = try {
+                    repository.fuzzySearch(lookupQuery, includeOnline = true)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
                 }
-                openAlbum(track.copy(album = resolved))
+                val resolvedAlbum = candidates
+                    .asSequence()
+                    .mapNotNull { AlbumResolver.resolveAlbumName(it) }
+                    .firstOrNull { it.isNotBlank() }
+                if (!resolvedAlbum.isNullOrBlank()) {
+                    openAlbum(track.copy(album = resolvedAlbum), allowRecursiveLookup = false)
+                } else {
+                    Toast.makeText(appContext, "No album info for this track", Toast.LENGTH_SHORT).show()
+                }
             }
             return
         }
-        val albumName = directAlbum
         val localMatches = allTracks.value
             .filter { AlbumResolver.matchesAlbum(it, albumName) }
         val seedList = (listOf(track) + localMatches).distinctBy { it.id }
@@ -252,10 +255,14 @@ class MainViewModel @Inject constructor(
         )
         if (!allowOnline) return
 
-        viewModelScope.launch {
-            val onlineRaw = runCatching {
+        albumLookupJob = viewModelScope.launch {
+            val onlineRaw = try {
                 repository.fuzzySearch(albumName, includeOnline = true)
-            }.getOrDefault(emptyList())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
             val current = _albumSheet.value ?: return@launch
             if (current.albumName != albumName) return@launch
             val onlineMatched = onlineRaw.filter { AlbumResolver.matchesAlbum(it, albumName) }
