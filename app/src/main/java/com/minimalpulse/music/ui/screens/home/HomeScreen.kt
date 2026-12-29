@@ -292,7 +292,7 @@ fun HomeScreen(
                                             )
                                         } else {
                                             val initials = artist.name.trim()
-                                                .split(Regex("\s+"))
+                                                .split(Regex("\\s+"))
                                                 .take(2)
                                                 .mapNotNull { it.firstOrNull()?.uppercaseChar() }
                                                 .joinToString("")
