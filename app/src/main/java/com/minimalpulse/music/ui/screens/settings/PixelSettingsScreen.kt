@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.AnimatedVisibility
@@ -105,6 +107,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimalpulse.music.BuildConfig
@@ -371,8 +374,27 @@ fun PixelSettingsScreen(
             }
         }
 
+        AnimatedContent(
+            targetState = settingsPage,
+            transitionSpec = {
+                val goingForward = targetState != "hub"
+                val slideIn = slideInHorizontally(
+                    animationSpec = tween(220)
+                ) { width -> if (goingForward) width / 3 else -width / 3 }
+                val slideOut = slideOutHorizontally(
+                    animationSpec = tween(200)
+                ) { width -> if (goingForward) -width / 4 else width / 3 }
+                (slideIn + fadeIn(animationSpec = tween(200))) togetherWith
+                    (slideOut + fadeOut(animationSpec = tween(160)))
+            },
+            label = "settingsPageTransition"
+        ) { activePage ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
         // 1. HERO ACCOUNT & CLOUD SYNC CARD (TOP)
-        if (settingsPage == "hub") {
+        if (activePage == "hub") {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -607,7 +629,7 @@ fun PixelSettingsScreen(
         }
 
         // HUB MENU (Clean drill-down categories + App Updates directly visible on Hub)
-        if (settingsPage == "hub") {
+        if (activePage == "hub") {
             val hubReplay = remember { PlayHistoryStore.load(context) }
             val hubTotalPlays = remember(hubReplay) { hubReplay.sumOf { it.playCount } }
             val hubEstMin = remember(hubReplay) {
@@ -668,7 +690,7 @@ fun PixelSettingsScreen(
         }
 
         // 2. APPEARANCE (Clean 3-control card — zero manual swatches)
-        if (settingsPage == "appearance") {
+        if (activePage == "appearance") {
         SettingsCard(
             title = "APPEARANCE",
             trailing = if (autoMatchArt) "ADAPTIVE" else if (isDark) "GRAPHITE" else "LIGHT"
@@ -712,7 +734,7 @@ fun PixelSettingsScreen(
         }
 
         // 3. SMART BRAIN & AUDIO
-        if (settingsPage == "playback") {
+        if (activePage == "playback") {
         SettingsCard(
             title = "SMART BRAIN & AUDIO",
             trailing = "Reset taste",
@@ -759,7 +781,7 @@ fun PixelSettingsScreen(
         }
 
         // 4. AUTO-OFFLINE & LIBRARY
-        if (settingsPage == "storage") {
+        if (activePage == "storage") {
         SettingsCard(title = "AUTO-OFFLINE & LIBRARY") {
             SettingsSwitchRow(
                 title = "Offline-Only Mode",
@@ -889,7 +911,7 @@ fun PixelSettingsScreen(
         }
 
         // 5. YOUR REPLAY (Audio Stats)
-        if (settingsPage == "replay") {
+        if (activePage == "replay") {
         val replayEntries = remember {
             com.minimalpulse.music.core.prefs.PlayHistoryStore.load(context)
         }
@@ -984,12 +1006,68 @@ fun PixelSettingsScreen(
                     }
                 }
             }
+        } else {
+            SettingsCard(
+                title = "YOUR REPLAY",
+                trailing = "0 plays"
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 22.dp, horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Text(
+                        text = "Your Replay awaits",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Play a few songs and your top tracks, artists, and listening minutes will appear here.",
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = { settingsPage = "hub" },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    ) {
+                        Text(
+                            text = "Back to Settings",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
 
         }
 
         // 6. PLAYBACK & CROSSFADE (Sleep Timer moved to Now Playing 3-dot menu)
-        if (settingsPage == "playback") {
+        if (activePage == "playback") {
         SettingsCard(
             title = "PLAYBACK & CROSSFADE",
             trailing = if (gaplessEnabled && crossfadeSec > 0) "Gapless • ${crossfadeSec}s" else if (gaplessEnabled) "Gapless" else "Off"
@@ -1098,7 +1176,7 @@ fun PixelSettingsScreen(
         }
 
         // 5a. OFFLINE ALERTS (Silent by default — no shade spam)
-        if (settingsPage == "storage") {
+        if (activePage == "storage") {
         SettingsCard(
             title = "OFFLINE ALERTS",
             trailing = when (downloadNotifMode) {
@@ -1139,7 +1217,7 @@ fun PixelSettingsScreen(
         }
 
         // 5b. APP UPDATES (GitHub Releases OTA — directly visible on Settings Hub!)
-        if (settingsPage == "hub") {
+        if (activePage == "hub") {
         SettingsCard(
             title = "APP UPDATES",
             trailing = "v${BuildConfig.VERSION_NAME}"
@@ -1267,7 +1345,7 @@ fun PixelSettingsScreen(
 
         }
 
-        if (settingsPage == "hub") {
+        if (activePage == "hub") {
             Text(
                 text = "SYSTEM",
                 fontSize = 10.5.sp,
@@ -1299,7 +1377,7 @@ fun PixelSettingsScreen(
         }
 
         // 6. COLLAPSIBLE ADVANCED (Backend Server + JSON Backup)
-        if (settingsPage == "server") {
+        if (activePage == "server") {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1453,10 +1531,12 @@ fun PixelSettingsScreen(
         }
 
         // 7. ABOUT SUB-PAGE
-        if (settingsPage == "about") {
+        if (activePage == "about") {
             PixelAboutSection(context = context)
         }
 
+            }
+        }
         Spacer(modifier = Modifier.height(16.dp))
     }
 

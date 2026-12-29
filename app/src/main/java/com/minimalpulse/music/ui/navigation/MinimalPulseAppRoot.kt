@@ -492,14 +492,14 @@ fun MinimalPulseAppRoot(
                             .clip(CircleShape)
                             .hazeChild(state = rootHazeState) {
                                 backgroundColor = dockGlassBg
-                                tints = listOf(HazeTint(dockGlassBg.copy(alpha = 0.56f)))
+                                tints = listOf(HazeTint(dockGlassBg.copy(alpha = 0.72f)))
                                 blurRadius = 22.dp
                                 noiseFactor = 0.04f
                                 fallbackTint = HazeTint(dockGlassBg.copy(alpha = 0.92f))
                             }
                             .border(
                                 width = 1.dp,
-                                color = Color.White.copy(alpha = 0.16f),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f),
                                 shape = CircleShape
                             )
                             .padding(horizontal = 5.dp, vertical = 5.dp),
@@ -514,7 +514,7 @@ fun MinimalPulseAppRoot(
                                 label = "m4PillBg"
                             )
                             val fgColor by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.90f),
                                 animationSpec = tween(200),
                                 label = "m4PillFg"
                             )
@@ -583,7 +583,7 @@ fun MinimalPulseAppRoot(
                             .clip(CircleShape)
                             .hazeChild(state = rootHazeState) {
                                 backgroundColor = dockGlassBg
-                                tints = listOf(HazeTint(searchBg.copy(alpha = if (searchSelected) 0.88f else 0.64f)))
+                                tints = listOf(HazeTint(searchBg.copy(alpha = if (searchSelected) 0.90f else 0.76f)))
                                 blurRadius = 22.dp
                                 noiseFactor = 0.04f
                                 fallbackTint = HazeTint(searchBg.copy(alpha = 0.92f))

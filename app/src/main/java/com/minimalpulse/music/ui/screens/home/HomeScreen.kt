@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -240,14 +241,19 @@ fun HomeScreen(
                                             .align(Alignment.TopStart)
                                             .padding(6.dp)
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.78f))
+                                            .background(Color.Black.copy(alpha = 0.66f))
+                                            .border(
+                                                width = 1.dp,
+                                                color = Color.White.copy(alpha = 0.22f),
+                                                shape = RoundedCornerShape(6.dp)
+                                            )
                                             .padding(horizontal = 5.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = "YT",
                                             fontSize = 8.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = Color.White
                                         )
                                     }
                                     Box(
@@ -256,7 +262,12 @@ fun HomeScreen(
                                             .padding(6.dp)
                                             .size(28.dp)
                                             .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.56f))
+                                            .background(Color.Black.copy(alpha = 0.62f))
+                                            .border(
+                                                width = 1.dp,
+                                                color = Color.White.copy(alpha = 0.20f),
+                                                shape = CircleShape
+                                            )
                                             .bouncyPress(
                                                 scale = 0.88f,
                                                 haptic = HapticFeedbackType.TextHandleMove,
@@ -528,6 +539,11 @@ fun HomeScreen(
                         .heightIn(min = 82.dp)
                         .clip(PixelShapes.Card)
                         .background(MaterialTheme.colorScheme.primaryContainer)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                            shape = PixelShapes.Card
+                        )
                         .bouncyPress(
                             scale = 0.96f,
                             haptic = HapticFeedbackType.TextHandleMove,
@@ -564,6 +580,11 @@ fun HomeScreen(
                         .heightIn(min = 82.dp)
                         .clip(PixelShapes.Card)
                         .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                            shape = PixelShapes.Card
+                        )
                         .bouncyPress(
                             scale = 0.96f,
                             haptic = HapticFeedbackType.TextHandleMove,
