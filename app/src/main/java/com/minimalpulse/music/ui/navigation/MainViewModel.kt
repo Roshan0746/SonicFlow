@@ -222,10 +222,6 @@ class MainViewModel @Inject constructor(
         )
         if (!allowOnline) return
 
-        if (!ArtistPhotoResolver.isRealArtistPhoto(cachedArtistPhoto)) {
-            resolveArtistPhotoAsync(clean)
-        }
-
         viewModelScope.launch {
             val onlineRaw = runCatching {
                 repository.fuzzySearch(albumName, includeOnline = true)
@@ -375,6 +371,10 @@ class MainViewModel @Inject constructor(
             isLoadingOnline = allowOnline
         )
         if (!allowOnline) return
+
+        if (!ArtistPhotoResolver.isRealArtistPhoto(cachedArtistPhoto)) {
+            resolveArtistPhotoAsync(clean)
+        }
 
         viewModelScope.launch {
             val onlineRaw = runCatching {
