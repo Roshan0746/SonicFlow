@@ -130,14 +130,14 @@ object PlayerSettingsPreferences {
         prefs(context).getBoolean(KEY_BT_AUTO_RESUME, false)
 
     fun isAutoDownloadPlaylistEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_AUTO_DL_PLAYLIST, true)
+        prefs(context).getBoolean(KEY_AUTO_DL_PLAYLIST, false)
 
     fun setAutoDownloadPlaylistEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO_DL_PLAYLIST, enabled).apply()
     }
 
     fun isAutoSave30sEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_AUTO_SAVE_30S, true)
+        prefs(context).getBoolean(KEY_AUTO_SAVE_30S, false)
 
     fun setAutoSave30sEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO_SAVE_30S, enabled).apply()

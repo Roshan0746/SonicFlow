@@ -233,7 +233,6 @@ fun MinimalPulseAppRoot(
             onConsumeIncomingShare()
         } else if (!shared.isNullOrBlank() && shared.contains(PlaylistShareHelper.PREFIX)) {
             viewModel.importSharedPlaylistCode(shared)
-            currentTab = AppTab.LIBRARY
             onConsumeIncomingShare()
         } else if (!shared.isNullOrBlank() && YouTubePlaylistImportHelper.extractPlaylistId(shared) != null) {
             youtubeUrlInput = shared
@@ -424,13 +423,6 @@ fun MinimalPulseAppRoot(
                             onOpenSearch = { currentTab = AppTab.SEARCH },
                             onOpenOfflineTab = { currentTab = AppTab.LIBRARY },
                             onOpenQueue = { showQueueSheet = true },
-                onOpenLyrics = {
-                    val target = liveCurrentTrack ?: playerState.currentTrack
-                    if (target != null) {
-                        viewModel.loadLyricsForTrack(target)
-                        showLyricsSheet = true
-                    }
-                },
                             onExpandPlayer = { isPlayerExpanded = true },
                             onTogglePlayPause = viewModel.queueManager::togglePlayPause,
                             onSeekTo = viewModel.queueManager::seekTo,
@@ -796,6 +788,13 @@ fun MinimalPulseAppRoot(
                     if (target != null) viewModel.toggleFavoriteTrack(target)
                 },
                 onOpenQueue = { showQueueSheet = true },
+                onOpenLyrics = {
+                    val target = liveCurrentTrack ?: playerState.currentTrack
+                    if (target != null) {
+                        viewModel.loadLyricsForTrack(target)
+                        showLyricsSheet = true
+                    }
+                },
                 onOpenSuggestions = {
                     showSuggestionsSheet = true
                     if (suggestions.isEmpty()) viewModel.refreshSuggestions(liveCurrentTrack ?: playerState.currentTrack)
@@ -932,7 +931,7 @@ fun MinimalPulseAppRoot(
         }
 
         if (showLyricsSheet) {
-            val lyrTrack = liveCurrentTrack ?: playerState.currentTrack
+            val lyrTrack = allTracks.firstOrNull { it.id == playerState.currentTrack?.id } ?: playerState.currentTrack
             if (lyrTrack != null) {
                 LyricsOverlaySheet(
                     title = lyrTrack.title,
