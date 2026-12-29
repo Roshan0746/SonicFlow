@@ -14,6 +14,7 @@ import kotlinx.coroutines.coroutineScope
 import okhttp3.OkHttpClient
 import com.minimalpulse.music.domain.model.DownloadStatus
 import com.minimalpulse.music.domain.model.Track
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -87,19 +88,19 @@ class MusicRepository @Inject constructor(
             val onlineResults = if (includeOnline && query.length >= 2) {
                 coroutineScope {
                     val saavnDeferred = async {
-                        runCatching {
+                        try {
                             apiService.searchTracks(query = query, limit = 25).results.map { it.toDomain() }
-                        }.getOrDefault(emptyList())
+                        } catch (ce: CancellationException) { throw ce } catch (_: Throwable) { emptyList() }
                     }
                     val ytDeferred = async {
-                        runCatching {
+                        try {
                             YouTubeInnerTubeClient.searchSongs(okHttpClient = okHttpClient, query = query, limit = 15)
-                        }.getOrDefault(emptyList())
+                        } catch (ce: CancellationException) { throw ce } catch (_: Throwable) { emptyList() }
                     }
                     val audiusDeferred = async {
-                        runCatching {
+                        try {
                             AudiusApiClient.searchTracks(okHttpClient = okHttpClient, query = query, limit = 12)
-                        }.getOrDefault(emptyList())
+                        } catch (ce: CancellationException) { throw ce } catch (_: Throwable) { emptyList() }
                     }
                     saavnDeferred.await() + ytDeferred.await() + audiusDeferred.await()
                 }
@@ -118,7 +119,13 @@ class MusicRepository @Inject constructor(
                     }
                 }
                 if (toCache.isNotEmpty()) {
-                    musicDao.upsertTracks(toCache.map { TrackEntity.fromDomain(it) })
+                    try {
+                        musicDao.upsertTracks(toCache.map { TrackEntity.fromDomain(it) })
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        // Never abort search results if Room cache upsert fails
+                    }
                 }
             }
 

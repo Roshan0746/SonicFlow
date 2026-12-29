@@ -135,7 +135,7 @@ fun SearchScreen(
                 SearchSourceFilter.SAAVN -> t.id.startsWith("js:") || (!t.isLocal && !t.id.startsWith("yt:") && !t.id.startsWith("aud:"))
                 SearchSourceFilter.AUDIUS -> t.id.startsWith("aud:")
             }
-        }
+        }.distinctBy { it.id }
     }
 
     val viewState = when {
@@ -659,7 +659,7 @@ fun SearchScreen(
                                 onPlayClick = {
                                     keyboardController?.hide()
                                     viewModel.onSearchSubmitted(fieldValue.text)
-                                    onPlayTrack(track, state.results)
+                                    onPlayTrack(track, filteredResults)
                                 },
                                 onMoreClick = { onMoreClick(track) },
                                 modifier = Modifier.animateItem(

@@ -8,6 +8,7 @@ import com.minimalpulse.music.data.repository.MusicRepository
 import com.minimalpulse.music.domain.model.Track
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -64,7 +65,13 @@ class SearchViewModel @Inject constructor(
 
                     val offlineOnly = PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)
                     _uiState.update { it.copy(isSearching = true) }
-                    val rawRanked = repository.fuzzySearch(clean, includeOnline = !offlineOnly)
+                    val rawRanked = try {
+                        repository.fuzzySearch(clean, includeOnline = !offlineOnly)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Throwable) {
+                        emptyList()
+                    }
                     val ranked = if (offlineOnly) {
                         rawRanked.filter { it.isLocal || it.isDownloaded }
                     } else {
@@ -84,7 +91,7 @@ class SearchViewModel @Inject constructor(
                             dedupedMap[key] = track
                         }
                     }
-                    val deduped = dedupedMap.values.toList()
+                    val deduped = dedupedMap.values.distinctBy { it.id }
                     _uiState.update {
                         it.copy(
                             results = deduped,
@@ -117,7 +124,13 @@ class SearchViewModel @Inject constructor(
 
     fun onSearchSubmitted(query: String) {
         viewModelScope.launch {
-            repository.saveRecentSearch(query)
+            try {
+                repository.saveRecentSearch(query)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Non-fatal: never crash search on history DB write
+            }
         }
     }
 
@@ -127,7 +140,13 @@ class SearchViewModel @Inject constructor(
 
     fun clearRecentSearches() {
         viewModelScope.launch {
-            repository.clearRecentSearches()
+            try {
+                repository.clearRecentSearches()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Non-fatal
+            }
         }
     }
 }

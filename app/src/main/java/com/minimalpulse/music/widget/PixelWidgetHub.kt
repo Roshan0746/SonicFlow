@@ -9,7 +9,7 @@ import android.content.res.Configuration
 import android.widget.RemoteViews
 import com.minimalpulse.music.MainActivity
 import com.minimalpulse.music.R
-import com.minimalpulse.music.playback.PlaybackService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,6 +54,18 @@ object PixelWidgetHub {
     @Volatile private var cachedUrl: String? = null
     @Volatile private var cachedBundle: PixelWidgetArt.BannerBundle? = null
     @Volatile private var decodingUrl: String? = null
+    @Volatile private var cachedDefaultDark: android.graphics.Bitmap? = null
+    @Volatile private var cachedDefaultLight: android.graphics.Bitmap? = null
+
+    private fun getDefaultCard(isNight: Boolean): android.graphics.Bitmap {
+        return if (isNight) {
+            cachedDefaultDark?.takeIf { !it.isRecycled }
+                ?: PixelWidgetArt.defaultCard(isNight = true).also { cachedDefaultDark = it }
+        } else {
+            cachedDefaultLight?.takeIf { !it.isRecycled }
+                ?: PixelWidgetArt.defaultCard(isNight = false).also { cachedDefaultLight = it }
+        }
+    }
 
     private fun isNightMode(context: Context): Boolean {
         val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
@@ -143,6 +155,10 @@ object PixelWidgetHub {
                     persistState(appCtx)
                     pushAll(appCtx)
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Never crash process on widget artwork decode failure
             } finally {
                 if (decodingUrl == artworkUrl) {
                     decodingUrl = null
@@ -159,9 +175,9 @@ object PixelWidgetHub {
         val night = isNightMode(context)
         val bundle = if (lastArtworkUrl != null && lastArtworkUrl == cachedUrl) cachedBundle else null
         val cardBmp = if (night) {
-            bundle?.cardDark ?: PixelWidgetArt.defaultCard(isNight = true)
+            bundle?.cardDark ?: getDefaultCard(isNight = true)
         } else {
-            bundle?.cardLight ?: PixelWidgetArt.defaultCard(isNight = false)
+            bundle?.cardLight ?: getDefaultCard(isNight = false)
         }
         val accent = if (night) {
             bundle?.accentDark ?: lastAccentDark

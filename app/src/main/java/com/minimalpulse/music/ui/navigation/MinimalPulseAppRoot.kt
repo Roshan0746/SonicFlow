@@ -772,7 +772,11 @@ fun MinimalPulseAppRoot(
                 onSkipNext = viewModel.queueManager::skipNext,
                 onSkipPrevious = viewModel.queueManager::skipPrevious,
                 onToggleShuffle = viewModel.queueManager::toggleShuffle,
-                onCycleRepeat = viewModel.queueManager::cycleRepeatMode,
+                isFavorite = (liveCurrentTrack ?: playerState.currentTrack)?.id in favorites.trackIds,
+                onToggleFavorite = {
+                    val target = liveCurrentTrack ?: playerState.currentTrack
+                    if (target != null) viewModel.toggleFavoriteTrack(target)
+                },
                 onOpenQueue = { showQueueSheet = true },
                 onOpenSuggestions = {
                     showSuggestionsSheet = true

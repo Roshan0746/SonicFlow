@@ -44,9 +44,9 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.SkipNext
@@ -97,7 +97,6 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.minimalpulse.music.domain.model.DownloadStatus
 import com.minimalpulse.music.domain.model.PlayerUiState
-import com.minimalpulse.music.domain.model.RepeatMode
 import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.ui.theme.PixelShapes
 import kotlinx.coroutines.launch
@@ -119,7 +118,8 @@ fun NowPlayingSheet(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     onOpenQueue: () -> Unit,
     onOpenSuggestions: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
@@ -1128,46 +1128,46 @@ fun NowPlayingSheet(
                     )
                 }
 
-                val repeatActive = state.repeatMode != RepeatMode.OFF
-                val repeatBg by animateColorAsState(
-                    targetValue = if (repeatActive) MaterialTheme.colorScheme.primaryContainer
+                val likeHeartColor = Color(0xFFFF6B8A)
+                val likeBg by animateColorAsState(
+                    targetValue = if (isFavorite) likeHeartColor.copy(alpha = 0.20f)
                     else Color.Transparent,
                     animationSpec = tween(200),
-                    label = "repeatBg"
+                    label = "likeBg"
                 )
-                val repeatTint by animateColorAsState(
-                    targetValue = if (repeatActive) MaterialTheme.colorScheme.onPrimaryContainer
+                val likeTint by animateColorAsState(
+                    targetValue = if (isFavorite) likeHeartColor
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     animationSpec = tween(200),
-                    label = "repeatTint"
+                    label = "likeTint"
                 )
                 Box(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(repeatBg)
+                        .background(likeBg)
                         .bouncyPress(
-                            scale = 0.92f,
+                            scale = 0.90f,
                             haptic = HapticFeedbackType.TextHandleMove,
-                            onClick = onCycleRepeat
+                            onClick = onToggleFavorite
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedContent(
-                        targetState = state.repeatMode,
+                        targetState = isFavorite,
                         transitionSpec = {
                             (fadeIn(tween(120)) + scaleIn(
-                                initialScale = 0.72f,
-                                animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
-                            )) togetherWith (fadeOut(tween(90)) + scaleOut(targetScale = 0.72f))
+                                initialScale = 0.65f,
+                                animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMedium)
+                            )) togetherWith (fadeOut(tween(90)) + scaleOut(targetScale = 0.65f))
                         },
-                        label = "repeatIconMorph"
-                    ) { mode ->
+                        label = "likeIconMorph"
+                    ) { fav ->
                         Icon(
-                            imageVector = if (mode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                            contentDescription = "Repeat",
-                            tint = repeatTint,
-                            modifier = Modifier.size(19.dp)
+                            imageVector = if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = if (fav) "Remove from Favorites" else "Add to Favorites",
+                            tint = likeTint,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }

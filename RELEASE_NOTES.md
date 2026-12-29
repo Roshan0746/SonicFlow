@@ -1,3 +1,17 @@
+## V85
+- Fixed CRITICAL widget crash on 640×640 album covers (recycled bitmap guard + safe coroutine catch)
+- Added 5s/6s artwork download timeouts & 2-pass memory-safe bitmap downsampling
+- Hardened R8 proguard rules for Favorites/Playlists serializers & MusicApiService search
+- Fixed live Dark/Light widget theme sync via Application.onConfigurationChanged (removed dead API 26+ manifest broadcast)
+- Search safety: length cap in FuzzySearchEngine, clean cancellation propagation, and playing filtered results on tap
+- Cleaned unused Repeat imports/callback on Now Playing Like (♥) button and switched widget background to centerCrop
+
+## V84
+- Refined 2×2 widget: 80% multi-pass blurred frosted glass, darker Dark mode / brighter Light mode inverse contrast, glowing luminous waveform, compact aligned 30dp/46×30dp/30dp buttons with subtle drop shadow & rim depth
+- Added automatic phone Dark/Light theme sync on the 2×2 widget
+- Replaced Repeat button in Now Playing dock with animated Like (♥) button synced with Favorites
+- Hardened song search against uncaught exceptions, Room cache hiccups & duplicate LazyColumn keys
+
 ## V83
 - New single flagship 2×2 iOS-Blur Banner Fade widget with Day/Night Light & Dark themes and live glowing waveform (removed 4×2 & 4×1 widgets)
 - Added Favorites (♥) with instant Home access, sort/filter chips (Recent, Title A–Z, Artist, Offline Only), and Auto-save Favorites offline toggle

@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <solid android:color="@color/widget_btn_bg" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Subtle bottom drop shadow for tactile depth -->
+    <item android:top="1.5dp" android:bottom="0dp" android:left="0.5dp" android:right="0.5dp">
+        <shape android:shape="oval">
+            <solid android:color="@color/widget_btn_shadow" />
+        </shape>
+    </item>
+    <!-- Frosted button face with crisp hairline rim -->
+    <item android:top="0dp" android:bottom="1.5dp" android:left="0dp" android:right="0dp">
+        <shape android:shape="oval">
+            <solid android:color="@color/widget_btn_bg" />
+            <stroke android:width="0.9dp" android:color="@color/widget_btn_stroke" />
+        </shape>
+    </item>
+</layer-list>

@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_shell_bg">#FFF6F5F3</color>
-    <color name="widget_btn_bg">#33000000</color>
-    <color name="widget_btn_icon">#FF17171B</color>
-    <color name="widget_title_text">#FF17171B</color>
+    <color name="widget_shell_bg">#FFF4F3F1</color>
+    <color name="widget_btn_bg">#E6FFFFFF</color>
+    <color name="widget_btn_stroke">#5518181D</color>
+    <color name="widget_btn_shadow">#26000000</color>
+    <color name="widget_btn_icon">#FF16161B</color>
+    <color name="widget_title_text">#FF141418</color>
+    <color name="widget_pill_bg">#E618181D</color>
+    <color name="widget_pill_stroke">#44FFFFFF</color>
+    <color name="widget_pill_icon">#FFFFFFFF</color>
 </resources>

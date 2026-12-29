@@ -17,8 +17,22 @@ class PixelMiniWidgetProvider : AppWidgetProvider() {
         PixelWidgetHub.refreshFromCache(context)
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        PixelWidgetHub.refreshFromCache(context)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
+        if (intent.action == Intent.ACTION_CONFIGURATION_CHANGED) {
+            PixelWidgetHub.refreshFromCache(context)
+            return
+        }
         val serviceAction = when (intent.action) {
             ACTION_PLAY_PAUSE -> SERVICE_PLAY_PAUSE
             ACTION_NEXT -> SERVICE_NEXT

@@ -49,6 +49,13 @@ class MinimalPulseApp : Application(), Configuration.Provider, SingletonImageLoa
         createNotificationChannels()
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        runCatching {
+            com.minimalpulse.music.widget.PixelWidgetHub.refreshFromCache(this)
+        }
+    }
+
     private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java) ?: return

@@ -27,7 +27,7 @@ object FuzzySearchEngine {
         minScore: Double = 0.34,
         limit: Int = 50
     ): List<Track> {
-        val normalizedQuery = normalize(query)
+        val normalizedQuery = normalize(query.take(80))
         if (normalizedQuery.isEmpty()) return emptyList()
         val queryTokens = normalizedQuery.split(" ").filter { it.isNotBlank() }
 
@@ -110,6 +110,7 @@ object FuzzySearchEngine {
 
         val lenA = a.length
         val lenB = b.length
+        if (lenA > 64 || lenB > 64) return 0.0
         val maxLen = max(lenA, lenB)
 
         // Early exit if length gap makes a good match impossible

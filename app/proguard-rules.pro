@@ -1,5 +1,5 @@
 # Keep Kotlinx Serialization models
--keepattributes *Annotation*, InnerClasses
+-keepattributes *Annotation*, InnerClasses, EnclosingMethod, Signature, Exceptions
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
 -keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
@@ -17,7 +17,10 @@
 -keepclasseswithmembers class com.minimalpulse.music.core.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep class com.minimalpulse.music.core.**$$serializer { *; }
+-keep,includedescriptorclasses class com.minimalpulse.music.core.**$$serializer { *; }
+-keep class com.minimalpulse.music.core.prefs.** { *; }
+-keep class com.minimalpulse.music.core.backup.** { *; }
+-keep interface com.minimalpulse.music.data.remote.MusicApiService { *; }
 
 # Rules for NewPipeExtractor
 -keep class org.mozilla.javascript.** { *; }
