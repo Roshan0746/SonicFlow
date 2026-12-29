@@ -1,6 +1,7 @@
 package com.minimalpulse.music.core.prefs
 
 import android.content.Context
+import com.minimalpulse.music.domain.model.Track
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -15,6 +16,7 @@ data class FavoriteArtistEntry(
 @Serializable
 data class FavoritesSnapshot(
     val trackIds: List<String> = emptyList(),
+    val trackSnapshots: Map<String, SavedPlaylistTrack> = emptyMap(),
     val artists: List<FavoriteArtistEntry> = emptyList(),
     val autoSaveOffline: Boolean = false
 )
@@ -48,13 +50,22 @@ object FavoritesStore {
             .apply()
     }
 
-    fun toggleTrack(context: Context, trackId: String): Pair<FavoritesSnapshot, Boolean> {
+    fun toggleTrack(context: Context, trackId: String, track: Track? = null): Pair<FavoritesSnapshot, Boolean> {
         val cur = load(context)
         val exists = trackId in cur.trackIds
+        val nextSnaps = cur.trackSnapshots.toMutableMap()
         val updated = if (exists) {
-            cur.copy(trackIds = cur.trackIds.filterNot { it == trackId })
+            nextSnaps.remove(trackId)
+            cur.copy(
+                trackIds = cur.trackIds.filterNot { it == trackId },
+                trackSnapshots = nextSnaps
+            )
         } else {
-            cur.copy(trackIds = listOf(trackId) + cur.trackIds.filterNot { it == trackId })
+            if (track != null) nextSnaps[trackId] = SavedPlaylistTrack.fromDomain(track)
+            cur.copy(
+                trackIds = listOf(trackId) + cur.trackIds.filterNot { it == trackId },
+                trackSnapshots = nextSnaps
+            )
         }
         save(context, updated)
         return updated to !exists

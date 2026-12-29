@@ -63,6 +63,9 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.minimalpulse.music.domain.model.QueueItem
+import com.minimalpulse.music.domain.model.RepeatMode
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.ui.theme.PixelShapes
 import kotlin.math.abs
@@ -84,6 +87,8 @@ fun QueueBottomSheet(
     queue: List<QueueItem>,
     currentIndex: Int,
     isPlaying: Boolean = true,
+    repeatMode: RepeatMode = RepeatMode.OFF,
+    onCycleRepeat: () -> Unit = {},
     onDismiss: () -> Unit,
     onSelectIndex: (Int) -> Unit,
     onMoveItem: (Int, Int) -> Unit,
@@ -168,24 +173,63 @@ fun QueueBottomSheet(
                     )
                 }
 
-                if (queue.size > 1) {
-                    Box(
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val repeatActive = repeatMode != RepeatMode.OFF
+                    Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .background(
+                                if (repeatActive) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            )
                             .bouncyPress(
                                 scale = 0.92f,
                                 haptic = HapticFeedbackType.TextHandleMove,
-                                onClick = onClearQueue
+                                onClick = onCycleRepeat
                             )
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = "Clear",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Icon(
+                            imageVector = if (repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                            contentDescription = "Repeat",
+                            tint = if (repeatActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
                         )
+                        Text(
+                            text = when (repeatMode) {
+                                RepeatMode.OFF -> "Off"
+                                RepeatMode.ALL -> "All"
+                                RepeatMode.ONE -> "1"
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (repeatActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (queue.size > 1) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .bouncyPress(
+                                    scale = 0.92f,
+                                    haptic = HapticFeedbackType.TextHandleMove,
+                                    onClick = onClearQueue
+                                )
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = "Clear",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

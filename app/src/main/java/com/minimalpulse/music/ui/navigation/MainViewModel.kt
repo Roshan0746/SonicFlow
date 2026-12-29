@@ -13,6 +13,9 @@ import com.minimalpulse.music.core.prefs.FavoritesSnapshot
 import com.minimalpulse.music.core.prefs.FavoritesStore
 import com.minimalpulse.music.core.util.AlbumResolver
 import com.minimalpulse.music.core.util.ArtistPhotoResolver
+import com.minimalpulse.music.core.util.LyricsClient
+import com.minimalpulse.music.core.util.TrackLyrics
+import com.minimalpulse.music.core.prefs.PlaylistShareHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.PlaylistStore
 import com.minimalpulse.music.core.prefs.SavedOfflineStore
@@ -279,7 +282,7 @@ class MainViewModel @Inject constructor(
     val artistSheet: StateFlow<ArtistSheetState?> = _artistSheet.asStateFlow()
 
     fun toggleFavoriteTrack(track: Track) {
-        val (updated, added) = FavoritesStore.toggleTrack(appContext, track.id)
+        val (updated, added) = FavoritesStore.toggleTrack(appContext, track.id, track)
         _favorites.value = updated
         if (added && updated.autoSaveOffline && !track.isLocal && !track.isDownloaded) {
             viewModelScope.launch {
@@ -409,6 +412,56 @@ class MainViewModel @Inject constructor(
 
     fun closeArtist() {
         _artistSheet.value = null
+    }
+
+    // V87: Synced Lyrics state & loader
+    private val _activeLyrics = MutableStateFlow<TrackLyrics?>(null)
+    val activeLyrics: StateFlow<TrackLyrics?> = _activeLyrics.asStateFlow()
+    private val _lyricsLoading = MutableStateFlow(false)
+    val lyricsLoading: StateFlow<Boolean> = _lyricsLoading.asStateFlow()
+    private var lyricsForTrackId: String? = null
+
+    fun loadLyricsForTrack(track: Track) {
+        if (lyricsForTrackId == track.id && _activeLyrics.value != null) return
+        lyricsForTrackId = track.id
+        _activeLyrics.value = LyricsClient.getCached(appContext, track.id)
+        if (_activeLyrics.value != null) {
+            _lyricsLoading.value = false
+            return
+        }
+        viewModelScope.launch {
+            _lyricsLoading.value = true
+            val fetched = runCatching {
+                LyricsClient.fetchLyrics(
+                    context = appContext,
+                    trackId = track.id,
+                    title = track.title,
+                    artist = track.artist,
+                    durationMs = track.durationMs
+                )
+            }.getOrNull()
+            if (lyricsForTrackId == track.id) {
+                _activeLyrics.value = fetched
+                _lyricsLoading.value = false
+            }
+        }
+    }
+
+    fun importSharedPlaylistCode(rawText: String): Boolean {
+        val payload = PlaylistShareHelper.decode(rawText) ?: run {
+            Toast.makeText(appContext, "Invalid Pixel Player playlist code", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val createdList = PlaylistStore.createPlaylist(appContext, payload.name)
+        val newPl = createdList.firstOrNull() ?: return false
+        val liveMap = allTracks.value.associateBy { it.id }
+        var cur = createdList
+        payload.tracks.forEach { saved ->
+            cur = PlaylistStore.addTrack(appContext, newPl.id, saved.toDomain(liveMap)).first
+        }
+        _playlists.value = cur
+        Toast.makeText(appContext, "Imported ${payload.name} (${payload.tracks.size} songs)", Toast.LENGTH_SHORT).show()
+        return true
     }
 
     fun refreshOfflineMeta() {

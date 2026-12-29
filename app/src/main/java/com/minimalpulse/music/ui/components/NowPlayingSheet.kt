@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -121,6 +122,7 @@ fun NowPlayingSheet(
     isFavorite: Boolean = false,
     onToggleFavorite: () -> Unit = {},
     onOpenQueue: () -> Unit,
+    onOpenLyrics: () -> Unit = {},
     onOpenSuggestions: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
     onDownloadClick: () -> Unit = {},
@@ -799,6 +801,46 @@ fun NowPlayingSheet(
                         )
                         Text(
                             text = "Queue",
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(CircleShape)
+                            .hazeChild(state = npHazeState) {
+                                backgroundColor = bgColor
+                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.05f)), HazeTint(bgColor.copy(alpha = 0.62f)))
+                                blurRadius = 18.dp
+                                noiseFactor = 0.04f
+                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.88f))
+                            }
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.14f),
+                                shape = CircleShape
+                            )
+                            .bouncyPress(
+                                scale = 0.94f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = onOpenLyrics
+                            )
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lyrics,
+                            contentDescription = "Lyrics",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Lyrics",
                             fontSize = 12.sp,
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.SemiBold,

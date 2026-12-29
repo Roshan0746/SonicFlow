@@ -119,6 +119,8 @@ import com.minimalpulse.music.core.util.AlbumResolver
 import com.minimalpulse.music.ui.components.AlbumDetailSheet
 import com.minimalpulse.music.ui.components.ArtistDetailSheet
 import com.minimalpulse.music.ui.components.FavoritesSheet
+import com.minimalpulse.music.ui.components.LyricsOverlaySheet
+import com.minimalpulse.music.core.prefs.PlaylistShareHelper
 import com.minimalpulse.music.ui.components.NowPlayingSheet
 import com.minimalpulse.music.ui.components.OtaUpdateDialog
 import com.minimalpulse.music.ui.components.QueueBottomSheet
@@ -193,9 +195,14 @@ fun MinimalPulseAppRoot(
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val artistSheet by viewModel.artistSheet.collectAsStateWithLifecycle()
     var showFavoritesSheet by remember { mutableStateOf(false) }
-    val favoriteTracks = remember(favorites.trackIds, allTracks) {
+    val activeLyrics by viewModel.activeLyrics.collectAsStateWithLifecycle()
+    val lyricsLoading by viewModel.lyricsLoading.collectAsStateWithLifecycle()
+    var showLyricsSheet by remember { mutableStateOf(false) }
+    val favoriteTracks = remember(favorites.trackIds, favorites.trackSnapshots, allTracks) {
         val byId = allTracks.associateBy { it.id }
-        favorites.trackIds.mapNotNull { byId[it] }
+        favorites.trackIds.mapNotNull { id ->
+            byId[id] ?: favorites.trackSnapshots[id]?.toDomain(byId)
+        }
     }
     val favoriteOfflineCount = remember(favoriteTracks) {
         favoriteTracks.count { it.isLocal || it.isDownloaded }
@@ -223,6 +230,10 @@ fun MinimalPulseAppRoot(
         if (!shared.isNullOrBlank() && SpotifyImportHelper.extractPlaylistId(shared) != null) {
             spotifyUrlInput = shared
             showSpotifyDialog = true
+            onConsumeIncomingShare()
+        } else if (!shared.isNullOrBlank() && shared.contains(PlaylistShareHelper.PREFIX)) {
+            viewModel.importSharedPlaylistCode(shared)
+            currentTab = AppTab.LIBRARY
             onConsumeIncomingShare()
         } else if (!shared.isNullOrBlank() && YouTubePlaylistImportHelper.extractPlaylistId(shared) != null) {
             youtubeUrlInput = shared
@@ -413,6 +424,13 @@ fun MinimalPulseAppRoot(
                             onOpenSearch = { currentTab = AppTab.SEARCH },
                             onOpenOfflineTab = { currentTab = AppTab.LIBRARY },
                             onOpenQueue = { showQueueSheet = true },
+                onOpenLyrics = {
+                    val target = liveCurrentTrack ?: playerState.currentTrack
+                    if (target != null) {
+                        viewModel.loadLyricsForTrack(target)
+                        showLyricsSheet = true
+                    }
+                },
                             onExpandPlayer = { isPlayerExpanded = true },
                             onTogglePlayPause = viewModel.queueManager::togglePlayPause,
                             onSeekTo = viewModel.queueManager::seekTo,
@@ -913,11 +931,28 @@ fun MinimalPulseAppRoot(
             )
         }
 
+        if (showLyricsSheet) {
+            val lyrTrack = liveCurrentTrack ?: playerState.currentTrack
+            if (lyrTrack != null) {
+                LyricsOverlaySheet(
+                    title = lyrTrack.title,
+                    artist = lyrTrack.artist,
+                    lyrics = activeLyrics,
+                    isLoading = lyricsLoading,
+                    positionMs = playerState.positionMs,
+                    onSeekTo = viewModel.queueManager::seekTo,
+                    onDismiss = { showLyricsSheet = false }
+                )
+            }
+        }
+
         if (showQueueSheet) {
             QueueBottomSheet(
                 queue = playerState.queue,
                 currentIndex = playerState.currentIndex,
                 isPlaying = playerState.isPlaying,
+                repeatMode = playerState.repeatMode,
+                onCycleRepeat = viewModel.queueManager::cycleRepeatMode,
                 onDismiss = { showQueueSheet = false },
                 onSelectIndex = viewModel.queueManager::playQueueIndex,
                 onMoveItem = viewModel.queueManager::moveQueueItem,

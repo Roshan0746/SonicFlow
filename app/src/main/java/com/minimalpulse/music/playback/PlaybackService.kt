@@ -664,6 +664,11 @@ class PlaybackService : MediaSessionService() {
                         val plan = AutoMixClient.fetchMixPlan(this@PlaybackService, curId, nextId, xfSec)
                         if (!isCrossfading && !isHandingOffCrossfade && preparedNextMediaId == nextId && plan != null) {
                             activeMixPlan = plan
+                            // Pre-seek xf while parked BEFORE crossfade starts (zero stutter at fade-in!)
+                            if (!mixPlanAppliedStart && plan.nextStartMs > 0L) {
+                                mixPlanAppliedStart = true
+                                runCatching { crossfadePlayer?.seekTo(plan.nextStartMs) }
+                            }
                         }
                     }
                 }
@@ -718,36 +723,28 @@ class PlaybackService : MediaSessionService() {
                             crossfadeNextTitle = null
                             crossfadeNextArtworkUrl = null
                             runCatching {
-                                val handoffPos = xf.currentPosition.coerceAtLeast(0L) + 40L
+                                // V87 Zero-Hiccup Handoff: single clean seek + AudioTrack prime + phase-safe 60ms swap
+                                val liveXfStart = xf.currentPosition.coerceAtLeast(0L)
                                 player.volume = 0f
                                 xf.volume = targetG
-                                player.seekTo(nextIdx, handoffPos)
+                                player.seekTo(nextIdx, liveXfStart + 35L)
                                 player.play()
-                                // 1. Wait until main decoder is live & actively playing (max 900ms) while xf keeps singing
+                                // Wait until main decoder is READY & actively outputting audio (while xf sings uninterrupted)
                                 var waited = 0
-                                while (waited < 900 && (player.playbackState != Player.STATE_READY || !player.isPlaying)) {
-                                    delay(15L)
-                                    waited += 15
+                                while (waited < 1000 && (player.playbackState != Player.STATE_READY || !player.isPlaying)) {
+                                    delay(10L)
+                                    waited += 10
                                 }
-                                // 2. If drift > 90ms occurred during buffering, re-align AND wait for seek to settle
-                                val liveXfPos = xf.currentPosition.coerceAtLeast(0L)
-                                val liveMainPos = player.currentPosition.coerceAtLeast(0L)
-                                if (kotlin.math.abs(liveXfPos - liveMainPos) > 90L && xf.isPlaying) {
-                                    player.seekTo(nextIdx, liveXfPos + 25L)
-                                    var reWait = 0
-                                    while (reWait < 250 && (player.playbackState != Player.STATE_READY || !player.isPlaying)) {
-                                        delay(15L)
-                                        reWait += 15
-                                    }
-                                }
-                                // 3. Equal-power 240ms micro-crossfade (16 x 15ms) while xf is guaranteed alive
-                                val steps = 16
+                                // Brief AudioTrack prime so hardware sink is hot before swap (zero double-seek!)
+                                delay(90L)
+                                // Tight 60ms equal-power swap (6 x 10ms) — eliminates comb-filter echo & hiccup!
+                                val steps = 6
                                 for (step in 1..steps) {
                                     val k = step.toFloat() / steps.toFloat()
                                     val microAngle = k * (Math.PI / 2.0)
                                     player.volume = (targetG * sin(microAngle).toFloat()).coerceIn(0f, 1f)
                                     xf.volume = (targetG * cos(microAngle).toFloat()).coerceIn(0f, 1f)
-                                    delay(15L)
+                                    delay(10L)
                                 }
                                 xf.pause()
                                 xf.stop()

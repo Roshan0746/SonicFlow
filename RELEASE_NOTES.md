@@ -1,3 +1,10 @@
+## V87
+- AutoMix zero-hiccup overhaul: pre-seeks next player before crossfade starts, single clean seek, 90ms AudioTrack prime & echo-free 60ms swap (eliminates double-seek jerk & stutter)
+- Live Synced Lyrics via free LRCLIB API with scrolling highlight, tap-to-seek, and offline caching (new Lyrics pill in Now Playing)
+- Favorites [M-01] lossless fix: stores compact track metadata snapshots so liked online YT/Suggestions songs never vanish from Favorites
+- Restored compact Repeat toggle (Off / All / 1) right inside the Queue sheet header
+- Added Pixel-Player-to-Pixel-Player offline playlist share codes (PPPL1: GZIP+Base64) with automatic incoming share-intent import
+
 ## V86
 - Library polish: moved + button below a more compact Search playlists bar as a clean "Add new playlist" card (Create, Spotify & YouTube Music import)
 - 2×2 Widget buttons tuned: dimmer translucent glass in Dark mode (no harsh white pill), airy frosted light glass in Light mode
