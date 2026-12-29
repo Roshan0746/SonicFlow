@@ -601,25 +601,27 @@ class QueueManager @Inject constructor(
                     ) {
                         onTrackCompleted?.invoke(curTrack)
                     }
-                    // V66 Autoplay-Crossfade: if queue has no next track, pre-queue top suggestion ~20s early so crossfade ALWAYS fires
+                    // V73 Session Lookahead Buffer: keep 2 upcoming Autoplay tracks ready so 1-2 hr sessions never stop!
                     val remainingMs = if (curDur > 0L) (curDur - curPos).coerceAtLeast(0L) else Long.MAX_VALUE
-                    if (curTrack != null &&
-                        !player.hasNextMediaItem() &&
+                    val curIdx = _state.value.currentIndex
+                    val upNextCount = (_state.value.queue.size - 1 - curIdx).coerceAtLeast(0)
+                    val shouldTopUpLookahead = upNextCount < 2 &&
+                        curTrack != null &&
                         !_state.value.sleepEndOfTrack &&
-                        PlayerSettingsPreferences.isGaplessEnabled(context) &&
-                        PlayerSettingsPreferences.getCrossfadeSec(context) > 0 &&
-                        curDur >= 25_000L &&
-                        remainingMs in 1_000L..22_000L &&
                         onRequestAutoplayNext != null &&
-                        autoplayRequestedForTrackIds.add("xf_${curTrack.id}")
-                    ) {
+                        autoplayRequestedForTrackIds.add("buf_${curTrack.id}_$upNextCount")
+                    if (shouldTopUpLookahead && curTrack != null && (remainingMs in 1_000L..45_000L || upNextCount == 0)) {
                         val existingIds = _state.value.queue.map { it.track.id }.toSet()
+                        val seedForNext = _state.value.queue.lastOrNull()?.track ?: curTrack
                         scope.launch {
-                            val nextAuto = onRequestAutoplayNext?.invoke(curTrack, existingIds)
-                            if (nextAuto != null && !player.hasNextMediaItem()) {
-                                val qItem = QueueItem(queueId = UUID.randomUUID().toString(), track = nextAuto)
-                                _state.update { st -> st.copy(queue = st.queue + qItem) }
-                                player.addMediaItem(nextAuto.toMediaItem(qItem.queueId))
+                            val nextAuto = onRequestAutoplayNext?.invoke(seedForNext, existingIds)
+                            if (nextAuto != null) {
+                                val alreadyInQueue = _state.value.queue.any { it.track.id == nextAuto.id }
+                                if (!alreadyInQueue) {
+                                    val qItem = QueueItem(queueId = UUID.randomUUID().toString(), track = nextAuto)
+                                    _state.update { st -> st.copy(queue = st.queue + qItem) }
+                                    player.addMediaItem(nextAuto.toMediaItem(qItem.queueId))
+                                }
                             }
                         }
                     }

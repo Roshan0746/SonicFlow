@@ -1,3 +1,12 @@
+## V73
+- **2-Hour Non-Stop Session Radio Brain (`MainViewModel.kt`, `QueueManager.kt`)**:
+  - 3-song rolling seed window (`55%` current, `30%` previous, `15%` 3rd-back) keeps vibe consistent without single-song jumps.
+  - Always-filled **2-track lookahead buffer** keeps Autoplay queued ahead even through tunnels/signal drops.
+  - `sessionPlayedIds` anti-repeat guard (zero repeats over 2–3 hr sessions), **artist cooldown**, and **live session mood steering** (`>=80%` listen boosts, early skip cools down for the current session only).
+  - Seamless offline fallback over Downloads + Device music.
+- **Settings Dark Mode Row Alignment (`PixelSettingsScreen.kt`)**: Matched `Dark Mode` toggle row to `SettingsNavItem` padding (`15.dp`), `38.dp` `DarkMode` icon badge, and right-aligned `Switch`.
+- **Crisp Library Pills (`LibraryScreen.kt`)**: Zero fade/squeeze on `Spotify` & `+ New` buttons (`36.dp` height, solid container + `1.dp` border).
+
 ## V72
 - **Zero-Jerk Audio Crossfade Handoff (`PlaybackService.kt`)**: Kept `xfPlayer` audible while `exoPlayer` seeks & prepares until `STATE_READY && isPlaying`, re-aligned drift > `180ms`, then performed a silky `120ms` micro-crossfade before stopping `xf` — eliminates the end-of-mix audio gap/jerk.
 - **Refined Play/Pause Button (`NowPlayingSheet.kt`)**: Scaled down ~5% (`64.dp -> 61.dp`, icon `29.dp -> 27.dp`, width bonus `8.dp -> 6.dp`) with softer squircle corner (`20.dp -> 24.dp`).

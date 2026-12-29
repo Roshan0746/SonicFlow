@@ -530,14 +530,55 @@ class MainViewModel @Inject constructor(
         return if (bestScore >= 25) bestTrack else null
     }
 
+    // V73 2-Hour Non-Stop Session Radio Brain state
+    private val sessionPlayedIds = LinkedHashSet<String>()
+    private val sessionRecentSeeds = ArrayDeque<Track>()
+    private val sessionRecentArtists = ArrayDeque<String>()
+    private val sessionArtistMood = mutableMapOf<String, Int>()
+
+    private fun primaryArtistKey(artist: String): String {
+        return artist.split(",", "&", "feat.", "ft.", "x", "•")
+            .firstOrNull()
+            ?.trim()
+            ?.lowercase()
+            .orEmpty()
+    }
+
+    private fun recordSessionTrack(track: Track) {
+        sessionPlayedIds.add(track.id)
+        if (sessionPlayedIds.size > 160) {
+            val first = sessionPlayedIds.firstOrNull()
+            if (first != null) sessionPlayedIds.remove(first)
+        }
+        sessionRecentSeeds.removeAll { it.id == track.id }
+        sessionRecentSeeds.addFirst(track)
+        while (sessionRecentSeeds.size > 3) sessionRecentSeeds.removeLast()
+        val aKey = primaryArtistKey(track.artist)
+        if (aKey.isNotEmpty()) {
+            sessionRecentArtists.remove(aKey)
+            sessionRecentArtists.addFirst(aKey)
+            while (sessionRecentArtists.size > 4) sessionRecentArtists.removeLast()
+        }
+    }
+
     init {
         queueManager.onResolveStreamUrl = { track -> repository.resolveStreamUrl(track) }
         queueManager.onTrackCompleted = { track ->
             TasteProfileStore.recordCompletion(appContext, track)
+            recordSessionTrack(track)
+            val aKey = primaryArtistKey(track.artist)
+            if (aKey.isNotEmpty()) {
+                sessionArtistMood[aKey] = ((sessionArtistMood[aKey] ?: 0) + 12).coerceIn(-60, 36)
+            }
             autoPushSyncIfSignedIn()
         }
         queueManager.onTrackEarlySkipped = { track ->
             TasteProfileStore.recordEarlySkip(appContext, track)
+            recordSessionTrack(track)
+            val aKey = primaryArtistKey(track.artist)
+            if (aKey.isNotEmpty()) {
+                sessionArtistMood[aKey] = ((sessionArtistMood[aKey] ?: 0) - 28).coerceIn(-60, 36)
+            }
         }
         queueManager.onRequestAutoplayNext = { seedTrack, existingQueueIds ->
             if (!PlayerSettingsPreferences.isSmartAutoplayEnabled(appContext)) {
@@ -740,19 +781,39 @@ class MainViewModel @Inject constructor(
     }
 
 
+    private fun scoreWithSessionBrain(candidate: Track, orderBonus: Int, seedTrack: Track): Double {
+        val seeds = if (sessionRecentSeeds.isNotEmpty()) {
+            (listOf(seedTrack) + sessionRecentSeeds.filter { it.id != seedTrack.id }).take(3)
+        } else listOf(seedTrack)
+        val weights = listOf(0.55, 0.30, 0.15)
+        var blended = 0.0
+        for ((idx, s) in seeds.withIndex()) {
+            val w = weights.getOrElse(idx) { 0.15 }
+            blended += TasteProfileStore.scoreCandidate(appContext, candidate, orderBonus, seedTrack = s) * w
+        }
+        val aKey = primaryArtistKey(candidate.artist)
+        val moodDelta = if (aKey.isNotEmpty()) (sessionArtistMood[aKey] ?: 0) else 0
+        val cooldownPenalty = when {
+            aKey.isEmpty() -> 0
+            sessionRecentArtists.take(1).contains(aKey) -> 42
+            sessionRecentArtists.take(3).contains(aKey) -> 24
+            else -> 0
+        }
+        return blended + moodDelta - cooldownPenalty
+    }
+
     private suspend fun pickSmartAutoplayTrack(seedTrack: Track, existingQueueIds: Set<String>): Track? {
+        recordSessionTrack(seedTrack)
+        val blockedIds = existingQueueIds + seedTrack.id
         if (PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)) {
-            val offlinePool = (downloadedTracks.value + localTracks.value)
-                .distinctBy { it.id }
-                .filter { it.id !in existingQueueIds && it.id != seedTrack.id }
+            val fullPool = (downloadedTracks.value + localTracks.value).distinctBy { it.id }
+            val freshOffline = fullPool.filter { it.id !in blockedIds && it.id !in sessionPlayedIds }
+            val offlinePool = freshOffline.ifEmpty {
+                fullPool.filter { it.id !in blockedIds }
+            }
             if (offlinePool.isEmpty()) return null
             return offlinePool
-                .map { candidate ->
-                    val score = TasteProfileStore.scoreCandidate(appContext, candidate, 0, seedTrack = seedTrack)
-                    candidate to score
-                }
-                .maxByOrNull { it.second }
-                ?.first
+                .maxByOrNull { scoreWithSessionBrain(it, 0, seedTrack) }
         }
 
         val seedVideoId = if (seedTrack.id.startsWith("yt:")) {
@@ -763,22 +824,26 @@ class MainViewModel @Inject constructor(
                 .firstOrNull()?.id?.removePrefix("yt:")
         } ?: return null
 
-        val radioCandidates = YouTubeInnerTubeClient.fetchRadioUpNext(okHttpClient, seedVideoId, limit = 20)
-            .filter { it.id !in existingQueueIds && it.id != seedTrack.id }
-        if (radioCandidates.isEmpty()) return null
+        val rawRadio = YouTubeInnerTubeClient.fetchRadioUpNext(okHttpClient, seedVideoId, limit = 24)
+        val freshRadio = rawRadio.filter { it.id !in blockedIds && it.id !in sessionPlayedIds }
+        val radioCandidates = freshRadio.ifEmpty {
+            rawRadio.filter { it.id !in blockedIds }
+        }
+        if (radioCandidates.isEmpty()) {
+            // Seamless offline fallback if network blips during a long ride
+            val offlinePool = (downloadedTracks.value + localTracks.value)
+                .distinctBy { it.id }
+                .filter { it.id !in blockedIds }
+            return offlinePool.maxByOrNull { scoreWithSessionBrain(it, 0, seedTrack) }
+        }
 
-        val best = radioCandidates
+        return radioCandidates
             .mapIndexed { idx, candidate ->
-                val orderBonus = (20 - idx).coerceAtLeast(0)
-                val totalScore = TasteProfileStore.scoreCandidate(appContext, candidate, orderBonus, seedTrack = seedTrack)
-                candidate to totalScore
+                val orderBonus = (24 - idx).coerceAtLeast(0)
+                candidate to scoreWithSessionBrain(candidate, orderBonus, seedTrack)
             }
             .maxByOrNull { it.second }
             ?.first
-            ?: return null
-
-        // Return canonical yt:// Track; QueueManager resolves fresh URI right before playback
-        return best
     }
 
     fun resetTasteProfile() {

@@ -660,14 +660,59 @@ fun PixelSettingsScreen(
                     onClick = { settingsPage = "appearance" }
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
-                SettingsSwitchRow(
-                    title = "Dark Mode",
-                    subtitle = if (isDark) "On • Switch to light theme" else "Off • Switch to dark theme",
-                    checked = isDark,
-                    onCheckedChange = { wantDark ->
-                        onThemeModeChange(if (wantDark) ThemeMode.DARK else ThemeMode.LIGHT)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .bouncyPress(
+                            scale = 0.98f,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            onClick = {
+                                onThemeModeChange(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
+                            }
+                        )
+                        .padding(horizontal = 15.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(PixelShapes.RowArt)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DarkMode,
+                            contentDescription = "Dark Mode",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
-                )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Dark Mode",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isDark) "On • Switch to light theme" else "Off • Switch to dark theme",
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Switch(
+                        checked = isDark,
+                        onCheckedChange = { wantDark ->
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onThemeModeChange(if (wantDark) ThemeMode.DARK else ThemeMode.LIGHT)
+                        }
+                    )
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsNavItem(
                     icon = Icons.Rounded.Equalizer,
