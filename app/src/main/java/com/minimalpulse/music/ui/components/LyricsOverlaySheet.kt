@@ -42,6 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -97,7 +100,7 @@ fun LyricsOverlaySheet(
 
     InWindowBottomSheet(
         onDismiss = onDismiss,
-        containerColor = sheetBg
+        containerColor = Color(0xFF100E12).copy(alpha = 0.92f)
     ) { _ ->
         Box(
             modifier = Modifier
@@ -128,9 +131,9 @@ fun LyricsOverlaySheet(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                sheetBg.copy(alpha = 0.62f),
-                                sheetBg.copy(alpha = 0.46f),
-                                sheetBg.copy(alpha = 0.80f)
+                                sheetBg.copy(alpha = 0.38f),
+                                sheetBg.copy(alpha = 0.28f),
+                                sheetBg.copy(alpha = 0.52f)
                             )
                         )
                     )
@@ -241,10 +244,23 @@ fun LyricsOverlaySheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 340.dp, max = 560.dp)
+                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0.0f to Color.Transparent,
+                                        0.14f to Color.Black,
+                                        0.82f to Color.Black,
+                                        1.0f to Color.Transparent
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
                     ) {
                         LazyColumn(
                             state = listState,
-                            contentPadding = PaddingValues(top = 84.dp, bottom = 140.dp),
+                            contentPadding = PaddingValues(top = 72.dp, bottom = 130.dp),
                             verticalArrangement = Arrangement.spacedBy(18.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -256,9 +272,9 @@ fun LyricsOverlaySheet(
                                 val targetBlur = when {
                                     !synced -> 0.dp
                                     distance == 0 -> 0.dp
-                                    distance == 1 -> 0.9.dp
-                                    distance == 2 -> 2.0.dp
-                                    else -> 3.4.dp
+                                    distance == 1 -> 0.6.dp
+                                    distance == 2 -> 1.4.dp
+                                    else -> 2.6.dp
                                 }
                                 val targetAlpha = when {
                                     !synced -> 0.92f
@@ -348,35 +364,7 @@ fun LyricsOverlaySheet(
                             }
                         }
 
-                        // Top & bottom soft fade masks so lines melt into blurred backdrop
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(64.dp)
-                                .align(Alignment.TopCenter)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            sheetBg.copy(alpha = 0.85f),
-                                            Color.Transparent
-                                        )
-                                    )
-                                )
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(84.dp)
-                                .align(Alignment.BottomCenter)
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            sheetBg.copy(alpha = 0.90f)
-                                        )
-                                    )
-                                )
-                        )
+
                     }
                 }
             }
