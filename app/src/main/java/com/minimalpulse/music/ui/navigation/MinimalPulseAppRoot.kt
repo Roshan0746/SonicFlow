@@ -581,7 +581,6 @@ fun MinimalPulseAppRoot(
                         scaleX = sheetParallaxScale
                         scaleY = sheetParallaxScale
                     }
-            }
             ) {
             NowPlayingSheet(
                 state = playerState,
@@ -619,6 +618,7 @@ fun MinimalPulseAppRoot(
                     }
                 }
             )
+            }
             }
         }
 
