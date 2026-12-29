@@ -678,19 +678,49 @@ class PlaybackService : MediaSessionService() {
                     crossfadeNextTitle = nextItem.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
                     crossfadeNextArtworkUrl = nextItem.mediaMetadata.artworkUri?.toString()
 
-                    if (t >= 0.98f || effectiveRemaining <= 120L) {
-                        val handoffPos = xf.currentPosition.coerceAtLeast(0L)
+                    if (t >= 0.98f || effectiveRemaining <= 140L) {
+                        // V72 Zero-Jerk Handoff: keep xf audible until exoPlayer is decoded & playing, then 120ms micro-crossfade!
+                        val targetG = gIn.coerceIn(0.68f, 1.0f)
                         isCrossfading = false
                         preparedNextMediaId = null
+                        activeMixPlan = null
+                        mixPlanAppliedStart = false
+                        crossfadeProgress = 0f
+                        crossfadeNextTitle = null
+                        crossfadeNextArtworkUrl = null
                         runCatching {
+                            val handoffPos = xf.currentPosition.coerceAtLeast(0L)
+                            player.volume = 0f
+                            xf.volume = targetG
                             player.seekTo(nextIdx, handoffPos)
+                            player.play()
+                            // Wait until main decoder is live (max ~750ms) while xf keeps singing seamlessly
+                            var waited = 0
+                            while (waited < 750 && (player.playbackState != Player.STATE_READY || !player.isPlaying)) {
+                                delay(20L)
+                                waited += 20
+                            }
+                            // Re-align only if noticeable drift happened while buffering
+                            val liveXfPos = xf.currentPosition.coerceAtLeast(0L)
+                            val liveMainPos = player.currentPosition.coerceAtLeast(0L)
+                            if (kotlin.math.abs(liveXfPos - liveMainPos) > 180L && xf.isPlaying) {
+                                player.seekTo(nextIdx, liveXfPos)
+                            }
+                            // Silky 120ms micro-crossfade between xf -> main player (zero pop, zero dead gap!)
+                            val steps = 6
+                            for (step in 1..steps) {
+                                val k = step.toFloat() / steps.toFloat()
+                                player.volume = (targetG * k).coerceIn(0f, 1f)
+                                xf.volume = (targetG * (1f - k)).coerceIn(0f, 1f)
+                                delay(20L)
+                            }
                             player.volume = 1f
                             xf.pause()
                             xf.stop()
                             xf.clearMediaItems()
                             xf.volume = 0f
                         }
-                        delay(250L)
+                        delay(200L)
                         continue
                     }
                     delay(50L)

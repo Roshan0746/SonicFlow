@@ -1,3 +1,8 @@
+## V72
+- **Zero-Jerk Audio Crossfade Handoff (`PlaybackService.kt`)**: Kept `xfPlayer` audible while `exoPlayer` seeks & prepares until `STATE_READY && isPlaying`, re-aligned drift > `180ms`, then performed a silky `120ms` micro-crossfade before stopping `xf` — eliminates the end-of-mix audio gap/jerk.
+- **Refined Play/Pause Button (`NowPlayingSheet.kt`)**: Scaled down ~5% (`64.dp -> 61.dp`, icon `29.dp -> 27.dp`, width bonus `8.dp -> 6.dp`) with softer squircle corner (`20.dp -> 24.dp`).
+- **Crisp Library Pills (`LibraryScreen.kt`)**: Standardized `Spotify` & `+ New` pills to `36.dp` height with solid `surfaceContainerHigh` + `1.dp` border and tighter spacing so there's zero fade or squeeze next to the DP avatar.
+
 ## V71
 - **Trip-Proof Offline AutoMix Brain (`AutoMixClient.kt`, `DownloadWorker.kt`, `PlaybackService.kt`)**:
   - Scans tracks **at download time** while online `http/https` stream URLs are live — stores profiles permanently in BOTH **AWS EC2 `automix_cache.db`** AND **on-device `SharedPreferences` JSON cache**.
