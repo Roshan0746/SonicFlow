@@ -106,10 +106,13 @@ class PlaybackService : MediaSessionService() {
     private var exoPlayer: ExoPlayer? = null
     private var crossfadePlayer: ExoPlayer? = null
     private var crossfadeJob: Job? = null
+    private var mixPlanFetchJob: Job? = null
     private var preparedNextMediaId: String? = null
     private var activeMixPlan: AutoMixPlan? = null
     private var mixPlanAppliedStart: Boolean = false
     private var isCrossfading: Boolean = false
+    @Volatile
+    private var isHandingOffCrossfade: Boolean = false
     private var streamCache: SimpleCache? = null
     private var effectSessionOpened = false
 
@@ -296,8 +299,17 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        // Dedicated non-blocking factory so xfPlayer never contends with exoPlayer on SimpleCache locks
-        val xfMediaSourceFactory = DefaultMediaSourceFactory(resolvingFactory)
+        // Read-only SimpleCache factory so xfPlayer hits cached audio with zero write-lock contention
+        val xfMediaSourceFactory = if (localCache != null) {
+            val readOnlyCacheFactory = CacheDataSource.Factory()
+                .setCache(localCache)
+                .setUpstreamDataSourceFactory(resolvingFactory)
+                .setCacheWriteDataSinkFactory(null)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            DefaultMediaSourceFactory(readOnlyCacheFactory)
+        } else {
+            DefaultMediaSourceFactory(resolvingFactory)
+        }
         val xfPlayer = ExoPlayer.Builder(this)
             .setAudioAttributes(xfAttrs, false)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -328,7 +340,7 @@ class PlaybackService : MediaSessionService() {
                 }
                 if (isPlaying) {
                     startCrossfadeMonitor()
-                } else {
+                } else if (!isHandingOffCrossfade) {
                     cancelCrossfade(restoreVolume = true)
                 }
             }
@@ -338,7 +350,9 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                resetCrossfadeState(restoreVolume = true)
+                if (!isHandingOffCrossfade) {
+                    resetCrossfadeState(restoreVolume = true)
+                }
                 if (player.isPlaying) startCrossfadeMonitor()
                 mediaSession?.let { session ->
                     session.setCustomLayout(buildCustomLayout(player))
@@ -556,6 +570,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun resetCrossfadeState(restoreVolume: Boolean) {
+        mixPlanFetchJob?.cancel()
+        mixPlanFetchJob = null
         isCrossfading = false
         preparedNextMediaId = null
         activeMixPlan = null
@@ -577,6 +593,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun cancelCrossfade(restoreVolume: Boolean) {
+        mixPlanFetchJob?.cancel()
+        mixPlanFetchJob = null
         crossfadeJob?.cancel()
         crossfadeJob = null
         resetCrossfadeState(restoreVolume)
@@ -634,11 +652,12 @@ class PlaybackService : MediaSessionService() {
                     activeMixPlan = AutoMixClient.buildLocalPlan(this@PlaybackService, curId, nextId, xfSec)
                     val curUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
                     val nextUri = nextItem.localConfiguration?.uri?.toString()
-                    serviceScope.launch {
+                    mixPlanFetchJob?.cancel()
+                    mixPlanFetchJob = serviceScope.launch {
                         AutoMixClient.analyzeIfNeeded(this@PlaybackService, curId, curUri, duration)
                         AutoMixClient.analyzeIfNeeded(this@PlaybackService, nextId, nextUri, 0L)
                         val plan = AutoMixClient.fetchMixPlan(this@PlaybackService, curId, nextId, xfSec)
-                        if (preparedNextMediaId == nextId && plan != null) {
+                        if (!isCrossfading && !isHandingOffCrossfade && preparedNextMediaId == nextId && plan != null) {
                             activeMixPlan = plan
                         }
                     }
@@ -679,61 +698,61 @@ class PlaybackService : MediaSessionService() {
                     crossfadeNextArtworkUrl = nextItem.mediaMetadata.artworkUri?.toString()
 
                     if (t >= 0.98f || effectiveRemaining <= 140L) {
-                        // V72 Zero-Jerk Handoff: keep xf audible until exoPlayer is decoded & playing, then 120ms micro-crossfade!
+                        // V80 Surgical Zero-Jerk Handoff: block listener reset while seekTo fires so xf stays alive
+                        // through the full 240ms equal-power micro-crossfade, and hold steady targetG without post-fade jump.
                         val targetG = gIn.coerceIn(0.68f, 1.0f)
-                        isCrossfading = false
-                        preparedNextMediaId = null
-                        activeMixPlan = null
-                        mixPlanAppliedStart = false
-                        crossfadeProgress = 0f
-                        crossfadeNextTitle = null
-                        crossfadeNextArtworkUrl = null
-                        runCatching {
-                            val handoffPos = xf.currentPosition.coerceAtLeast(0L) + 40L
-                            player.volume = 0f
-                            xf.volume = targetG
-                            player.seekTo(nextIdx, handoffPos)
-                            player.play()
-                            // 1. Wait until main decoder is live & actively playing (max 900ms) while xf keeps singing
-                            var waited = 0
-                            while (waited < 900 && (player.playbackState != Player.STATE_READY || !player.isPlaying)) {
-                                delay(15L)
-                                waited += 15
-                            }
-                            // 2. If drift > 90ms occurred during buffering, re-align AND wait for seek to settle
-                            val liveXfPos = xf.currentPosition.coerceAtLeast(0L)
-                            val liveMainPos = player.currentPosition.coerceAtLeast(0L)
-                            if (kotlin.math.abs(liveXfPos - liveMainPos) > 90L && xf.isPlaying) {
-                                player.seekTo(nextIdx, liveXfPos + 25L)
-                                var reWait = 0
-                                while (reWait < 250 && (player.playbackState != Player.STATE_READY || !player.isPlaying)) {
+                        isHandingOffCrossfade = true
+                        try {
+                            mixPlanFetchJob?.cancel()
+                            mixPlanFetchJob = null
+                            isCrossfading = false
+                            preparedNextMediaId = null
+                            activeMixPlan = null
+                            mixPlanAppliedStart = false
+                            crossfadeProgress = 0f
+                            crossfadeNextTitle = null
+                            crossfadeNextArtworkUrl = null
+                            runCatching {
+                                val handoffPos = xf.currentPosition.coerceAtLeast(0L) + 40L
+                                player.volume = 0f
+                                xf.volume = targetG
+                                player.seekTo(nextIdx, handoffPos)
+                                player.play()
+                                // 1. Wait until main decoder is live & actively playing (max 900ms) while xf keeps singing
+                                var waited = 0
+                                while (waited < 900 && (player.playbackState != Player.STATE_READY || !player.isPlaying)) {
                                     delay(15L)
-                                    reWait += 15
+                                    waited += 15
                                 }
-                            }
-                            // 3. Equal-power 240ms micro-crossfade (16 x 15ms) — zero power dip, zero double-beat pop!
-                            val steps = 16
-                            for (step in 1..steps) {
-                                val k = step.toFloat() / steps.toFloat()
-                                val microAngle = k * (Math.PI / 2.0)
-                                player.volume = (targetG * sin(microAngle).toFloat()).coerceIn(0f, 1f)
-                                xf.volume = (targetG * cos(microAngle).toFloat()).coerceIn(0f, 1f)
-                                delay(15L)
-                            }
-                            xf.pause()
-                            xf.stop()
-                            xf.clearMediaItems()
-                            xf.volume = 0f
-                            // 4. Gently normalize gain from targetG -> 1.0f over 450ms (eliminates abrupt +3dB jerk!)
-                            if (targetG < 0.99f) {
-                                val normSteps = 15
-                                for (step in 1..normSteps) {
-                                    val k = step.toFloat() / normSteps.toFloat()
-                                    player.volume = (targetG + (1f - targetG) * k).coerceIn(0f, 1f)
-                                    delay(30L)
+                                // 2. If drift > 90ms occurred during buffering, re-align AND wait for seek to settle
+                                val liveXfPos = xf.currentPosition.coerceAtLeast(0L)
+                                val liveMainPos = player.currentPosition.coerceAtLeast(0L)
+                                if (kotlin.math.abs(liveXfPos - liveMainPos) > 90L && xf.isPlaying) {
+                                    player.seekTo(nextIdx, liveXfPos + 25L)
+                                    var reWait = 0
+                                    while (reWait < 250 && (player.playbackState != Player.STATE_READY || !player.isPlaying)) {
+                                        delay(15L)
+                                        reWait += 15
+                                    }
                                 }
+                                // 3. Equal-power 240ms micro-crossfade (16 x 15ms) while xf is guaranteed alive
+                                val steps = 16
+                                for (step in 1..steps) {
+                                    val k = step.toFloat() / steps.toFloat()
+                                    val microAngle = k * (Math.PI / 2.0)
+                                    player.volume = (targetG * sin(microAngle).toFloat()).coerceIn(0f, 1f)
+                                    xf.volume = (targetG * cos(microAngle).toFloat()).coerceIn(0f, 1f)
+                                    delay(15L)
+                                }
+                                xf.pause()
+                                xf.stop()
+                                xf.clearMediaItems()
+                                xf.volume = 0f
+                                // 4. Hold matched loudness steady (no post-fade ramp jump to 1.0f)
+                                player.volume = targetG
                             }
-                            player.volume = 1f
+                        } finally {
+                            isHandingOffCrossfade = false
                         }
                         delay(200L)
                         continue

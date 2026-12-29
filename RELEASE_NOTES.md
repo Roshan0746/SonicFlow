@@ -1,3 +1,9 @@
+## V80
+- Fixed abrupt sound cut & volume pop at the end of AutoMix crossfade
+- Removed post-fade loudness jump for smoother song-to-song transitions
+- Locked active crossfade plan against late server updates
+- Added read-only stream cache sharing for smoother pre-buffering
+
 ## V79
 - Hardened app security against tampering & reverse engineering
 - OTA updates now verify official APK signature before install
