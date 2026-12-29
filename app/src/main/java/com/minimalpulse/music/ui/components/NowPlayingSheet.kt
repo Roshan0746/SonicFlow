@@ -884,6 +884,7 @@ fun NowPlayingSheet(
 
                     // 4. Fine Soft Volume%
                     val volActive = softVolPct < 99f || showFineVol
+                    val primaryTint = MaterialTheme.colorScheme.primary
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -892,7 +893,7 @@ fun NowPlayingSheet(
                             .hazeChild(state = npHazeState) {
                                 backgroundColor = bgColor
                                 tints = listOf(
-                                    HazeTint(if (volActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f)),
+                                    HazeTint(if (volActive) primaryTint.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f)),
                                     HazeTint(bgColor.copy(alpha = 0.48f))
                                 )
                                 blurRadius = 20.dp
