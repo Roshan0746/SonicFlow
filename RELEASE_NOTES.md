@@ -1,3 +1,8 @@
+## V86
+- Library polish: moved + button below a more compact Search playlists bar as a clean "Add new playlist" card (Create, Spotify & YouTube Music import)
+- 2×2 Widget buttons tuned: dimmer translucent glass in Dark mode (no harsh white pill), airy frosted light glass in Light mode
+- Real artist portrait photos in Favorite Artists & Artist page via cached free Deezer artist lookup (auto-upgrades followed artists)
+
 ## V85
 - Fixed CRITICAL widget crash on 640×640 album covers (recycled bitmap guard + safe coroutine catch)
 - Added 5s/6s artwork download timeouts & 2-pass memory-safe bitmap downsampling

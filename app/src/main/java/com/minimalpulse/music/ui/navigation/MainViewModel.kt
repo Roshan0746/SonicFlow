@@ -12,6 +12,7 @@ import com.minimalpulse.music.core.prefs.FavoriteArtistEntry
 import com.minimalpulse.music.core.prefs.FavoritesSnapshot
 import com.minimalpulse.music.core.prefs.FavoritesStore
 import com.minimalpulse.music.core.util.AlbumResolver
+import com.minimalpulse.music.core.util.ArtistPhotoResolver
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.PlaylistStore
 import com.minimalpulse.music.core.prefs.SavedOfflineStore
@@ -221,6 +222,10 @@ class MainViewModel @Inject constructor(
         )
         if (!allowOnline) return
 
+        if (!ArtistPhotoResolver.isRealArtistPhoto(cachedArtistPhoto)) {
+            resolveArtistPhotoAsync(clean)
+        }
+
         viewModelScope.launch {
             val onlineRaw = runCatching {
                 repository.fuzzySearch(albumName, includeOnline = true)
@@ -293,11 +298,38 @@ class MainViewModel @Inject constructor(
         ).show()
     }
 
+    private fun resolveArtistPhotoAsync(artistName: String) {
+        val clean = FavoritesStore.parsePrimaryArtist(artistName)
+        if (clean.isBlank() || _offlineOnly.value) return
+        viewModelScope.launch {
+            val realPhoto = ArtistPhotoResolver.resolveArtistPhoto(appContext, clean) ?: return@launch
+            _favorites.value = FavoritesStore.updateArtistPhoto(appContext, clean, realPhoto)
+            val sheet = _artistSheet.value
+            if (sheet != null && sheet.artistName.equals(clean, ignoreCase = true)) {
+                _artistSheet.value = sheet.copy(artworkUrl = realPhoto)
+            }
+        }
+    }
+
+    fun refreshFollowedArtistPhotos() {
+        if (_offlineOnly.value) return
+        val needPhoto = _favorites.value.artists.filter {
+            !ArtistPhotoResolver.isRealArtistPhoto(it.artworkUrl)
+        }
+        needPhoto.take(12).forEach { entry ->
+            resolveArtistPhotoAsync(entry.name)
+        }
+    }
+
     fun toggleFollowArtist(artistName: String, artworkUrl: String?) {
         val clean = FavoritesStore.parsePrimaryArtist(artistName)
         if (clean.isBlank()) return
-        val (updated, followed) = FavoritesStore.toggleArtist(appContext, clean, artworkUrl)
+        val preferredArt = ArtistPhotoResolver.getCached(appContext, clean) ?: artworkUrl
+        val (updated, followed) = FavoritesStore.toggleArtist(appContext, clean, preferredArt)
         _favorites.value = updated
+        if (followed && !ArtistPhotoResolver.isRealArtistPhoto(preferredArt)) {
+            resolveArtistPhotoAsync(clean)
+        }
         Toast.makeText(
             appContext,
             if (followed) "Following $clean" else "Unfollowed $clean",
@@ -330,7 +362,9 @@ class MainViewModel @Inject constructor(
         }
         val seedList = ((if (seedTrack != null) listOf(seedTrack) else emptyList()) + localMatches)
             .distinctBy { it.id }
-        val resolvedArt = artworkUrl
+        val cachedArtistPhoto = ArtistPhotoResolver.getCached(appContext, clean)
+        val resolvedArt = cachedArtistPhoto
+            ?: artworkUrl
             ?: seedTrack?.artworkUrl
             ?: seedList.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
         val allowOnline = !_offlineOnly.value
@@ -925,6 +959,7 @@ class MainViewModel @Inject constructor(
     }
 
     init {
+        refreshFollowedArtistPhotos()
         queueManager.onResolveStreamUrl = { track -> repository.resolveStreamUrl(track) }
         queueManager.onTrackCompleted = { track ->
             TasteProfileStore.recordCompletion(appContext, track)

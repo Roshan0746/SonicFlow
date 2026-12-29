@@ -76,6 +76,18 @@ object FavoritesStore {
         return updated to !exists
     }
 
+    fun updateArtistPhoto(context: Context, artistName: String, photoUrl: String): FavoritesSnapshot {
+        val clean = artistName.trim()
+        val cur = load(context)
+        val idx = cur.artists.indexOfFirst { it.name.equals(clean, ignoreCase = true) }
+        if (idx < 0 || cur.artists[idx].artworkUrl == photoUrl) return cur
+        val updatedList = cur.artists.toMutableList()
+        updatedList[idx] = updatedList[idx].copy(artworkUrl = photoUrl)
+        val updated = cur.copy(artists = updatedList)
+        save(context, updated)
+        return updated
+    }
+
     fun setAutoSaveOffline(context: Context, enabled: Boolean): FavoritesSnapshot {
         val cur = load(context).copy(autoSaveOffline = enabled)
         save(context, cur)
