@@ -115,7 +115,7 @@ fun TrackOptionsBottomSheet(
 
     InWindowBottomSheet(
         onDismiss = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = Color(0xFF000000)
     ) { requestDismiss ->
         val dismissAndRun: (Boolean, () -> Unit) -> Unit = { useHaptic, action ->
             if (useHaptic) {
@@ -211,7 +211,7 @@ fun TrackOptionsBottomSheet(
                             .clip(CircleShape)
                             .background(
                                 if (isFavorite) heartColor.copy(alpha = 0.16f)
-                                else MaterialTheme.colorScheme.surfaceContainerHighest
+                                else Color(0xFF101012)
                             )
                             .clickable {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -273,7 +273,7 @@ fun TrackOptionsBottomSheet(
                             .clip(RoundedCornerShape(16.dp))
                             .background(
                                 if (isDownloaded) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                else MaterialTheme.colorScheme.surfaceContainerHighest
+                                else Color(0xFF101012)
                             )
                             .clickable { dismissAndRun(true, onDownloadAction) }
                             .padding(vertical = 12.dp, horizontal = 4.dp),
@@ -466,7 +466,7 @@ fun TrackOptionsBottomSheet(
                                         .clip(CircleShape)
                                         .background(
                                             if (isActive) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                                            else Color(0xFF1A1A1E)
                                         )
                                         .clickable {
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -530,7 +530,7 @@ private fun QuickActionTile(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(Color(0xFF101012))
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -558,7 +558,7 @@ private fun GroupedSheetCard(content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .background(Color(0xFF101012))
     ) {
         content()
     }
