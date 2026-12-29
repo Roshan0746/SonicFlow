@@ -47,6 +47,7 @@ class QueueManager @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controller: MediaController? = null
+    private var pendingPlayNextQueueId: String? = null
     private var progressTickerJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var fadeJob: Job? = null
@@ -340,16 +341,33 @@ class QueueManager @Inject constructor(
 
     fun playNext(track: Track) {
         val player = controller ?: return
-        if (_state.value.queue.isEmpty()) {
+        val currentQueue = _state.value.queue
+        if (currentQueue.isEmpty() || player.mediaItemCount == 0) {
             playTrack(track)
             return
         }
-        val insertIndex = (_state.value.currentIndex + 1).coerceAtMost(_state.value.queue.size)
-        val item = QueueItem(queueId = UUID.randomUUID().toString(), track = track)
-        val updated = _state.value.queue.toMutableList().apply { add(insertIndex, item) }
-        _state.update { it.copy(queue = updated) }
-        player.addMediaItem(insertIndex, track.toMediaItem(item.queueId))
-        emitQueueNotice("Playing next") 
+        val liveCurIdx = player.currentMediaItemIndex.coerceIn(0, currentQueue.lastIndex)
+        val updated = currentQueue.toMutableList()
+        val existingIdx = updated.indexOfFirst { it.track.id == track.id }
+
+        val targetItem: QueueItem
+        if (existingIdx == liveCurIdx) {
+            emitQueueNotice("Already playing")
+            return
+        } else if (existingIdx >= 0) {
+            targetItem = updated.removeAt(existingIdx)
+            runCatching { player.removeMediaItem(existingIdx) }
+        } else {
+            targetItem = QueueItem(queueId = UUID.randomUUID().toString(), track = track)
+        }
+
+        val newLiveCurIdx = player.currentMediaItemIndex.coerceIn(0, (updated.size - 1).coerceAtLeast(0))
+        val insertIndex = (newLiveCurIdx + 1).coerceIn(0, updated.size)
+        updated.add(insertIndex, targetItem)
+        player.addMediaItem(insertIndex, targetItem.track.toMediaItem(targetItem.queueId))
+        pendingPlayNextQueueId = targetItem.queueId
+        _state.update { it.copy(queue = updated, currentIndex = newLiveCurIdx) }
+        emitQueueNotice("Playing next")
     }
 
     fun addToQueue(track: Track) {
