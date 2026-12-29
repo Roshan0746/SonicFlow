@@ -1,5 +1,6 @@
-## Pixel Player V53
+## Pixel Player V54
 
-### Full-Bleed Sheets & Frosted Glass Widgets
-- **Suggestions & Queue Edge Fix**: Removed background shrink (`0.955f` → `1.0f`) so Now Playing stays 100% edge-to-edge with zero black side strips when Suggestions or Queue open.
-- **Frosted Glassy Blur Widgets (`2×2`, `4×1`, `4×2`)**: Upgraded all 3 widgets (including `4×1` capsule, previously solid dark) with two-pass creamy blurred album art, diagonal glass specular sheen, crisp frosted inner border, and lighter translucent deck overlay.
+### M4 Frosted Split Pill Dock & Suggestions Offline Badges
+- **M4 Split Pill Dock**: Replaced the bottom bar with a sleek frosted translucent `Home` + `Library` pill and detached circular `Search` FAB with subtle gradient blur fade.
+- **Icon Set 3 (Soft Duotone Music Vibe)**: Updated all nav icons to smaller (`18dp`), crisp, balanced arch Home, music note Library, and sparkle Search vectors with `12.5sp` aligned typography.
+- **Suggestions Offline `✓` Badge**: Already-downloaded songs in Suggestions now automatically display an animated checkmark badge so you instantly know which tracks are offline.

@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -436,56 +437,140 @@ fun MinimalPulseAppRoot(
                 )
             }
 
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 0.dp,
-                windowInsets = NavigationBarDefaults.windowInsets
-            ) {
-                AppTab.entries.forEach { tab ->
-                    val selected = currentTab == tab
-                    val iconPopState = animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 1f,
-                        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
-                        label = "navIconPop"
-                    )
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            if (currentTab != tab) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                currentTab = tab
-                            }
-                        },
-                        icon = {
-                            val iconRes = when (tab) {
-                                AppTab.HOME -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_home_active else com.minimalpulse.music.R.drawable.ic_nav_home_idle
-                                AppTab.SEARCH -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_search_active else com.minimalpulse.music.R.drawable.ic_nav_search_idle
-                                AppTab.LIBRARY -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_library_active else com.minimalpulse.music.R.drawable.ic_nav_library_idle
-                            }
-                            Icon(
-                                painter = androidx.compose.ui.res.painterResource(iconRes),
-                                contentDescription = tab.label,
-                                modifier = Modifier.graphicsLayer {
-                                    val s = iconPopState.value
-                                    scaleX = s
-                                    scaleY = s
-                                }
+            // M4 Expressive Frosted Split Pill Dock + Detached Search FAB (Set 3 Soft Duotone icons)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
                             )
-                        },
-                        label = {
-                            Text(
-                                text = tab.label,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     )
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f))
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                                shape = CircleShape
+                            )
+                            .padding(horizontal = 5.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(AppTab.HOME, AppTab.LIBRARY).forEach { tab ->
+                            val selected = currentTab == tab
+                            val pillBg by animateColorAsState(
+                                targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                animationSpec = tween(220),
+                                label = "m4PillBg"
+                            )
+                            val fgColor by animateColorAsState(
+                                targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                animationSpec = tween(200),
+                                label = "m4PillFg"
+                            )
+                            val iconPop by animateFloatAsState(
+                                targetValue = if (selected) 1.05f else 1f,
+                                animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+                                label = "m4IconPop"
+                            )
+                            val iconRes = when (tab) {
+                                AppTab.HOME -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_home_active else com.minimalpulse.music.R.drawable.ic_nav_home_idle
+                                else -> if (selected) com.minimalpulse.music.R.drawable.ic_nav_library_active else com.minimalpulse.music.R.drawable.ic_nav_library_idle
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .clip(CircleShape)
+                                    .background(pillBg)
+                                    .bouncyPress(
+                                        scale = 0.94f,
+                                        haptic = HapticFeedbackType.TextHandleMove,
+                                        onClick = {
+                                            if (currentTab != tab) currentTab = tab
+                                        }
+                                    )
+                                    .padding(horizontal = 18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Icon(
+                                    painter = androidx.compose.ui.res.painterResource(iconRes),
+                                    contentDescription = tab.label,
+                                    tint = fgColor,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconPop
+                                            scaleY = iconPop
+                                        }
+                                )
+                                Text(
+                                    text = tab.label,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = fgColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    val searchSelected = currentTab == AppTab.SEARCH
+                    val searchBg by animateColorAsState(
+                        targetValue = if (searchSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                        animationSpec = tween(220),
+                        label = "m4SearchBg"
+                    )
+                    val searchFg by animateColorAsState(
+                        targetValue = if (searchSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                        animationSpec = tween(200),
+                        label = "m4SearchFg"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(searchBg)
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                                shape = CircleShape
+                            )
+                            .bouncyPress(
+                                scale = 0.92f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = {
+                                    if (currentTab != AppTab.SEARCH) currentTab = AppTab.SEARCH
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(
+                                if (searchSelected) com.minimalpulse.music.R.drawable.ic_nav_search_active
+                                else com.minimalpulse.music.R.drawable.ic_nav_search_idle
+                            ),
+                            contentDescription = AppTab.SEARCH.label,
+                            tint = searchFg,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -623,9 +708,32 @@ fun MinimalPulseAppRoot(
         }
 
         if (showSuggestionsSheet) {
+            val enrichedSuggestions = remember(suggestions, allTracks) {
+                val downloadedById = allTracks
+                    .filter { it.isLocal || it.isDownloaded || it.downloadStatus == DownloadStatus.DOWNLOADED }
+                    .associateBy { it.id }
+                val savedOfflineIds = com.minimalpulse.music.core.prefs.SavedOfflineStore.load(context)
+                    .map { it.id }
+                    .toSet()
+                suggestions.map { s ->
+                    val localMatch = downloadedById[s.id]
+                    when {
+                        localMatch != null -> s.copy(
+                            isDownloaded = true,
+                            downloadStatus = DownloadStatus.DOWNLOADED,
+                            localPath = localMatch.localPath ?: s.localPath
+                        )
+                        s.id in savedOfflineIds -> s.copy(
+                            isDownloaded = true,
+                            downloadStatus = DownloadStatus.DOWNLOADED
+                        )
+                        else -> s
+                    }
+                }
+            }
             SuggestionsBottomSheet(
                 title = suggestionsTitle,
-                suggestions = suggestions,
+                suggestions = enrichedSuggestions,
                 isLoading = suggestionsLoading,
                 currentTrackId = playerState.currentTrack?.id,
                 onDismiss = { showSuggestionsSheet = false },
