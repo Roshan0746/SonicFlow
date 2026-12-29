@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -263,6 +265,15 @@ fun NowPlayingSheet(
                 .fillMaxSize()
                 .haze(state = npHazeState)
         ) {
+        // 120Hz GPU-interpolated crossfade driver (read ONLY inside graphicsLayer — zero recomposition jitter!)
+        val isCrossfading = state.crossfadeProgress > 0.005f && !state.crossfadeNextArtworkUrl.isNullOrBlank()
+        val isMixingTitle = state.crossfadeProgress > 0.015f && !state.crossfadeNextTitle.isNullOrBlank()
+        val smoothXfState = animateFloatAsState(
+            targetValue = state.crossfadeProgress.coerceIn(0f, 1f),
+            animationSpec = tween(durationMillis = 160, easing = LinearEasing),
+            label = "liquidXf120Hz"
+        )
+
         // Full-bleed deeply blurred ambient backdrop (color-morphs smoothly during crossfade!)
         Box(
             modifier = Modifier
@@ -285,7 +296,9 @@ fun NowPlayingSheet(
                         .graphicsLayer {
                             scaleX = 1.24f
                             scaleY = 1.24f
-                            alpha = (1f - state.crossfadeProgress * 0.92f).coerceIn(0f, 1f)
+                            val p = smoothXfState.value
+                            val xfE = p * p * (3f - 2f * p)
+                            alpha = (1f - xfE * 0.92f).coerceIn(0f, 1f)
                         }
                         .blur(62.dp)
                 )
@@ -305,7 +318,9 @@ fun NowPlayingSheet(
                         .graphicsLayer {
                             scaleX = 1.24f
                             scaleY = 1.24f
-                            alpha = state.crossfadeProgress.coerceIn(0f, 1f)
+                            val p = smoothXfState.value
+                            val xfE = p * p * (3f - 2f * p)
+                            alpha = xfE
                         }
                         .blur(62.dp)
                 )
@@ -383,8 +398,8 @@ fun NowPlayingSheet(
                         modifier = Modifier.size(22.dp)
                     )
                 }
-                val npStatus = if (state.crossfadeProgress > 0.02f && !state.crossfadeNextTitle.isNullOrBlank()) {
-                    "Crossfading → ${state.crossfadeNextTitle}"
+                val npStatus = if (isMixingTitle) {
+                    "Mixing → ${state.crossfadeNextTitle}"
                 } else if (state.sleepEndOfTrack) {
                     "Sleep • End of track"
                 } else if (state.sleepRemainingSec > 0) {
@@ -401,6 +416,7 @@ fun NowPlayingSheet(
                 val shouldShimmer = state.isBuffering || isDownloading
                 val statusDotColor by animateColorAsState(
                     targetValue = when {
+                        isMixingTitle -> Color(0xFFFBBF24)
                         isDownloaded -> Color(0xFF4ADE80)
                         shouldShimmer -> MaterialTheme.colorScheme.primary
                         else -> Color.White.copy(alpha = 0.72f)
@@ -586,104 +602,108 @@ fun NowPlayingSheet(
                         )
                     }
             ) {
-                // V66 Centered 1:1 Square Rounded Artwork Card + Live Dual-Art Crossfade Morph
-                val xfP = state.crossfadeProgress.coerceIn(0f, 1f)
+                // V67 120Hz Butter-Smooth Liquid Focus Morph (GPU-compositor only — ZERO per-frame blur churn!)
                 Box(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(bottom = 52.dp)
                         .fillMaxWidth(0.84f)
-                        .aspectRatio(1f),
+                        .aspectRatio(1f)
+                        .graphicsLayer {
+                            val ox = swipeOffsetX.value
+                            val dragFactor = (abs(ox) / 700f).coerceIn(0f, 1f)
+                            val breathe = artScaleState.value * (1f - dragFactor * 0.05f)
+                            translationX = ox * 0.36f
+                            scaleX = breathe
+                            scaleY = breathe
+                            alpha = 1f - dragFactor * 0.18f
+                        }
+                        .shadow(
+                            elevation = 26.dp,
+                            shape = RoundedCornerShape(26.dp),
+                            clip = false
+                        )
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = if (isCrossfading) 0.24f else 0.18f),
+                            shape = RoundedCornerShape(26.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Outgoing / Active Artwork Card
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val ox = swipeOffsetX.value
-                                val dragFactor = (abs(ox) / 700f).coerceIn(0f, 1f)
-                                val breathe = artScaleState.value * (1f - dragFactor * 0.05f)
-                                translationX = ox * 0.36f - xfP * 120.dp.toPx()
-                                val s = breathe * (1f - xfP * 0.14f)
-                                scaleX = s
-                                scaleY = s
-                                alpha = (1f - dragFactor * 0.18f) * (1f - xfP)
-                            }
-                            .shadow(
-                                elevation = 24.dp,
-                                shape = RoundedCornerShape(26.dp),
-                                clip = false
-                            )
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .border(
-                                width = 1.dp,
-                                color = Color.White.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(26.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (!track.artworkUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = remember(track.artworkUrl) {
-                                    ImageRequest.Builder(context)
-                                        .data(track.artworkUrl)
-                                        .crossfade(280)
-                                        .build()
-                                },
-                                contentDescription = track.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.MusicNote,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                                modifier = Modifier.size(84.dp)
-                            )
-                        }
+                    // Outgoing Active Artwork (scale + alpha strictly in graphicsLayer)
+                    if (!track.artworkUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = remember(track.artworkUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(track.artworkUrl)
+                                    .crossfade(false)
+                                    .build()
+                            },
+                            contentDescription = track.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val p = smoothXfState.value
+                                    val e = p * p * (3f - 2f * p)
+                                    val s = 1f + e * 0.055f
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = if (isCrossfading) (1f - e) else 1f
+                                }
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                            modifier = Modifier.size(84.dp)
+                        )
                     }
 
-                    // Incoming Crossfade Artwork Card (glides in from right during crossfade!)
-                    if (!state.crossfadeNextArtworkUrl.isNullOrBlank() && xfP > 0.01f) {
+                    // Incoming Artwork — Silky Ken-Burns Focus-In (pre-warmed, zero hitch, zero overhang)
+                    if (isCrossfading) {
+                        AsyncImage(
+                            model = remember(state.crossfadeNextArtworkUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(state.crossfadeNextArtworkUrl)
+                                    .crossfade(false)
+                                    .build()
+                            },
+                            contentDescription = state.crossfadeNextTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val p = smoothXfState.value
+                                    val e = p * p * (3f - 2f * p)
+                                    val s = 1.08f - e * 0.08f
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = e
+                                }
+                        )
+
+                        // Constant-radius GPU optical bloom veil (allocated ONCE — animated via alpha only for locked 120Hz!)
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    translationX = (1f - xfP) * 120.dp.toPx()
-                                    val s = 0.88f + xfP * 0.12f
-                                    scaleX = s
-                                    scaleY = s
-                                    alpha = xfP
+                                    val p = smoothXfState.value
+                                    val bell = kotlin.math.sin(p * kotlin.math.PI).toFloat().coerceIn(0f, 1f)
+                                    alpha = bell * 0.22f
                                 }
-                                .shadow(
-                                    elevation = 24.dp,
-                                    shape = RoundedCornerShape(26.dp),
-                                    clip = false
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.62f),
+                                            Color.Transparent
+                                        )
+                                    )
                                 )
-                                .clip(RoundedCornerShape(26.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .border(
-                                    width = 1.dp,
-                                    color = Color.White.copy(alpha = 0.22f),
-                                    shape = RoundedCornerShape(26.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AsyncImage(
-                                model = remember(state.crossfadeNextArtworkUrl) {
-                                    ImageRequest.Builder(context)
-                                        .data(state.crossfadeNextArtworkUrl)
-                                        .crossfade(220)
-                                        .build()
-                                },
-                                contentDescription = state.crossfadeNextTitle,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -776,40 +796,88 @@ fun NowPlayingSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.4).sp,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                Box(modifier = Modifier.weight(1f)) {
+                    Column(
                         modifier = Modifier
-                            .horizontalFadeEdge(12.dp)
-                            .basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                initialDelayMillis = 1200,
-                                repeatDelayMillis = 2200,
-                                velocity = 36.dp
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                if (isMixingTitle) {
+                                    val p = smoothXfState.value
+                                    val e = p * p * (3f - 2f * p)
+                                    alpha = (1f - e * 1.65f).coerceIn(0f, 1f)
+                                    translationY = -e * 10.dp.toPx()
+                                } else {
+                                    alpha = 1f
+                                    translationY = 0f
+                                }
+                            }
+                    ) {
+                        Text(
+                            text = track.title,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .horizontalFadeEdge(12.dp)
+                                .basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    initialDelayMillis = 1200,
+                                    repeatDelayMillis = 2200,
+                                    velocity = 36.dp
+                                )
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = track.artist,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .horizontalFadeEdge(10.dp)
+                                .basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    initialDelayMillis = 1400,
+                                    repeatDelayMillis = 2400,
+                                    velocity = 32.dp
+                                )
+                        )
+                    }
+                    if (isMixingTitle) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    val p = smoothXfState.value
+                                    val e = p * p * (3f - 2f * p)
+                                    val inAlpha = ((e - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                                    alpha = inAlpha
+                                    translationY = (1f - inAlpha) * 10.dp.toPx()
+                                }
+                        ) {
+                            Text(
+                                text = state.crossfadeNextTitle.orEmpty(),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.horizontalFadeEdge(12.dp)
                             )
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = track.artist,
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .horizontalFadeEdge(10.dp)
-                            .basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                initialDelayMillis = 1400,
-                                repeatDelayMillis = 2400,
-                                velocity = 32.dp
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Mixing in • Up next",
+                                fontSize = 15.sp,
+                                color = Color(0xFFFBBF24).copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                    )
+                        }
+                    }
                 }
                 if (!displayTrack.isLocal) {
                     NowPlayingOfflineCircle(

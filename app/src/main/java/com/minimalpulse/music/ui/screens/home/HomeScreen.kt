@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import com.minimalpulse.music.ui.components.AccountSettingsAvatar
+import com.minimalpulse.music.ui.components.tourTarget
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -169,14 +170,18 @@ fun HomeScreen(
                     userDisplayName = userDisplayName,
                     photoUrl = userPhotoUrl,
                     onClick = onOpenThemeSettings,
-                    size = 40.dp
+                    size = 40.dp,
+                    modifier = Modifier.tourTarget("account_avatar")
                 )
             }
         }
 
         if (suggestions.isNotEmpty()) {
             item(key = "home_suggestions") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.tourTarget("made_for_you"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Column {
                         Text(
                             text = "Made for you",
@@ -370,6 +375,7 @@ fun HomeScreen(
                     .height(50.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .tourTarget("search_bar")
                     .bouncyPress(
                         scale = 0.975f,
                         onClick = onOpenSearch
@@ -396,7 +402,10 @@ fun HomeScreen(
         // V62: 2-Column Suggestions Quick-Pick Grid (replaces duplicate inline player)
         if (quickPicks.isNotEmpty()) {
             item(key = "home_quick_picks_2col") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.tourTarget("quick_picks"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

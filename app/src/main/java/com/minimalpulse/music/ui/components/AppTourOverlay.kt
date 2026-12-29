@@ -2,9 +2,12 @@ package com.minimalpulse.music.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -61,109 +66,90 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 data class TourStep(
+    val targetKey: String,
     val title: String,
     val description: String,
     val icon: ImageVector,
-    val targetTopFraction: Float,
-    val targetLeftFraction: Float,
-    val targetWidthFraction: Float,
-    val targetHeightFraction: Float,
-    val cornerDp: Float,
-    val cardAtBottom: Boolean
+    val padDp: Float = 6f,
+    val cornerDp: Float = 20f,
+    val forceCircle: Boolean = false
 )
 
 /**
- * First-launch 7-step Spotlight App Tour pointing to exact UI areas
- * (including Settings -> App Updates -> Check).
+ * First-launch 7-step Spotlight App Tour using real measured boundsInRoot()
+ * coordinates with animated cutout morphing and non-overlapping tooltip placement.
  */
 @Composable
 fun AppTourOverlay(
+    targets: TourTargets,
     onDismiss: () -> Unit,
     onOpenSettingsForUpdates: () -> Unit = {}
 ) {
     val steps = remember {
         listOf(
             TourStep(
+                targetKey = "account_avatar",
                 title = "Account & Settings",
                 description = "Tap top-right circle for 1-tap Google Sign-In, real profile DP, themes, crossfade & cloud sync.",
                 icon = Icons.Rounded.Person,
-                targetTopFraction = 0.052f,
-                targetLeftFraction = 0.82f,
-                targetWidthFraction = 0.145f,
-                targetHeightFraction = 0.072f,
-                cornerDp = 40f,
-                cardAtBottom = false
+                padDp = 6f,
+                cornerDp = 99f,
+                forceCircle = true
             ),
             TourStep(
+                targetKey = "made_for_you",
                 title = "Made for you",
                 description = "Personalized picks based on what you play. Tap the 3-dot icon to Save offline, Play Next or set Sleep Timer.",
                 icon = Icons.Rounded.AutoAwesome,
-                targetTopFraction = 0.14f,
-                targetLeftFraction = 0.03f,
-                targetWidthFraction = 0.94f,
-                targetHeightFraction = 0.22f,
-                cornerDp = 20f,
-                cardAtBottom = true
+                padDp = 8f,
+                cornerDp = 20f
             ),
             TourStep(
+                targetKey = "search_bar",
                 title = "Quick Search",
                 description = "Search songs, artists, or albums across YouTube, JioSaavn & your offline library in one place.",
                 icon = Icons.Rounded.Search,
-                targetTopFraction = 0.37f,
-                targetLeftFraction = 0.03f,
-                targetWidthFraction = 0.94f,
-                targetHeightFraction = 0.075f,
-                cornerDp = 40f,
-                cardAtBottom = true
+                padDp = 5f,
+                cornerDp = 99f
             ),
             TourStep(
+                targetKey = "quick_picks",
                 title = "Suggestions Quick Picks",
                 description = "Compact 2-column grid for 1-tap instant play right on Home — clean and clutter-free.",
                 icon = Icons.Rounded.GraphicEq,
-                targetTopFraction = 0.47f,
-                targetLeftFraction = 0.03f,
-                targetWidthFraction = 0.94f,
-                targetHeightFraction = 0.25f,
-                cornerDp = 20f,
-                cardAtBottom = false
+                padDp = 8f,
+                cornerDp = 20f
             ),
             TourStep(
+                targetKey = "mini_player",
                 title = "Floating Mini Player",
                 description = "Stays visible on Home, Search, Library & Settings. Tap to expand Now Playing or swipe left/right to skip.",
                 icon = Icons.Rounded.PlayCircle,
-                targetTopFraction = 0.805f,
-                targetLeftFraction = 0.03f,
-                targetWidthFraction = 0.94f,
-                targetHeightFraction = 0.088f,
-                cornerDp = 40f,
-                cardAtBottom = false
+                padDp = 4f,
+                cornerDp = 99f
             ),
             TourStep(
+                targetKey = "bottom_dock",
                 title = "Home, Library & Search",
                 description = "Find Offline Downloads, Device music & Playlists in Library. Right circle opens Search anytime.",
                 icon = Icons.Rounded.LibraryMusic,
-                targetTopFraction = 0.90f,
-                targetLeftFraction = 0.15f,
-                targetWidthFraction = 0.70f,
-                targetHeightFraction = 0.082f,
-                cornerDp = 40f,
-                cardAtBottom = false
+                padDp = 6f,
+                cornerDp = 99f
             ),
             TourStep(
+                targetKey = "account_avatar",
                 title = "Check App Updates",
                 description = "Open top-right Account/Settings → App Updates → Check to install new Pixel Player releases right inside the app.",
                 icon = Icons.Rounded.SystemUpdate,
-                targetTopFraction = 0.052f,
-                targetLeftFraction = 0.82f,
-                targetWidthFraction = 0.145f,
-                targetHeightFraction = 0.072f,
-                cornerDp = 40f,
-                cardAtBottom = true
+                padDp = 6f,
+                cornerDp = 99f,
+                forceCircle = true
             )
         )
     }
@@ -171,11 +157,12 @@ fun AppTourOverlay(
     var currentIndex by remember { mutableIntStateOf(0) }
     val step = steps[currentIndex]
     val isLast = currentIndex == steps.lastIndex
+    val density = LocalDensity.current
 
     val pulseTransition = rememberInfiniteTransition(label = "tourPulse")
     val pulseScale by pulseTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.045f,
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(900),
             repeatMode = RepeatMode.Reverse
@@ -186,7 +173,7 @@ fun AppTourOverlay(
     val accent = MaterialTheme.colorScheme.primaryContainer
     val onAccent = MaterialTheme.colorScheme.onPrimaryContainer
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .clickable(
@@ -195,47 +182,90 @@ fun AppTourOverlay(
                 onClick = {}
             )
     ) {
-        // Dimmed spotlight backdrop with rounded cutout
+        val screenH = with(density) { maxHeight.toPx() }
+        val screenW = with(density) { maxWidth.toPx() }
+        val rawRect: Rect? = targets.get(step.targetKey)
+        val hasMeasuredTarget = rawRect != null &&
+            rawRect.bottom > 0f &&
+            rawRect.top < screenH &&
+            rawRect.width > 4f &&
+            rawRect.height > 4f
+
+        val padPx = with(density) { step.padDp.dp.toPx() }
+        val targetLeft = if (hasMeasuredTarget && rawRect != null) {
+            (rawRect.left - padPx).coerceAtLeast(4f)
+        } else screenW / 2f
+        val targetTop = if (hasMeasuredTarget && rawRect != null) {
+            (rawRect.top - padPx).coerceAtLeast(4f)
+        } else screenH / 2f
+        val targetW = if (hasMeasuredTarget && rawRect != null) {
+            (rawRect.width + padPx * 2f).coerceAtMost(screenW - 8f)
+        } else 0f
+        val targetH = if (hasMeasuredTarget && rawRect != null) {
+            (rawRect.height + padPx * 2f).coerceAtMost(screenH - 8f)
+        } else 0f
+
+        val morphSpec = spring<Float>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        )
+        val animLeft by animateFloatAsState(targetLeft, morphSpec, label = "tourLeft")
+        val animTop by animateFloatAsState(targetTop, morphSpec, label = "tourTop")
+        val animW by animateFloatAsState(targetW, morphSpec, label = "tourW")
+        val animH by animateFloatAsState(targetH, morphSpec, label = "tourH")
+
+        val cardAtBottom = if (hasMeasuredTarget && rawRect != null) {
+            rawRect.center.y < screenH * 0.52f
+        } else false
+
+        // Dimmed spotlight backdrop with exact measured cutout
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         ) {
-            drawRect(color = Color.Black.copy(alpha = 0.72f))
+            drawRect(color = Color.Black.copy(alpha = 0.74f))
 
-            val rectW = size.width * step.targetWidthFraction
-            val rectH = size.height * step.targetHeightFraction
-            val rectX = size.width * step.targetLeftFraction
-            val rectY = size.height * step.targetTopFraction
-            val rPx = step.cornerDp.dp.toPx()
+            if (hasMeasuredTarget && animW > 8f && animH > 8f) {
+                val rPx = if (step.forceCircle) {
+                    minOf(animW, animH) / 2f
+                } else {
+                    minOf(step.cornerDp.dp.toPx(), minOf(animW, animH) / 2f)
+                }
 
-            drawRoundRect(
-                color = Color.Transparent,
-                topLeft = Offset(rectX, rectY),
-                size = Size(rectW, rectH),
-                cornerRadius = CornerRadius(rPx, rPx),
-                blendMode = BlendMode.Clear
-            )
+                drawRoundRect(
+                    color = Color.Transparent,
+                    topLeft = Offset(animLeft, animTop),
+                    size = Size(animW, animH),
+                    cornerRadius = CornerRadius(rPx, rPx),
+                    blendMode = BlendMode.Clear
+                )
 
-            // Crisp glowing accent border around cutout
-            val pad = (pulseScale - 1f) * 14f
-            drawRoundRect(
-                color = accent.copy(alpha = 0.92f),
-                topLeft = Offset(rectX - pad, rectY - pad),
-                size = Size(rectW + pad * 2f, rectH + pad * 2f),
-                cornerRadius = CornerRadius(rPx + pad, rPx + pad),
-                style = Stroke(width = 2.5.dp.toPx())
-            )
+                val glowPad = pulseScale * 4.dp.toPx()
+                drawRoundRect(
+                    color = accent.copy(alpha = 0.94f),
+                    topLeft = Offset(animLeft - glowPad, animTop - glowPad),
+                    size = Size(animW + glowPad * 2f, animH + glowPad * 2f),
+                    cornerRadius = CornerRadius(rPx + glowPad, rPx + glowPad),
+                    style = Stroke(width = 2.5.dp.toPx())
+                )
+            }
         }
 
-        // Tooltip Card positioned cleanly away from the highlighted control
+        // Smart tooltip card placed strictly away from the highlighted control
         Box(
             modifier = Modifier
-                .align(if (step.cardAtBottom) Alignment.BottomCenter else Alignment.Center)
+                .align(
+                    when {
+                        !hasMeasuredTarget -> Alignment.Center
+                        cardAtBottom -> Alignment.BottomCenter
+                        else -> Alignment.TopCenter
+                    }
+                )
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 28.dp)
+                .padding(horizontal = 20.dp, vertical = 24.dp)
         ) {
             AnimatedContent(
                 targetState = currentIndex,
@@ -317,7 +347,6 @@ fun AppTourOverlay(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Step dots
                         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             steps.indices.forEach { d ->
                                 Box(

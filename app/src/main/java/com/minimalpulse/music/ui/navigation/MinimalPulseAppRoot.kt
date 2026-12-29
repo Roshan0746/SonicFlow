@@ -104,6 +104,10 @@ import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
 import com.minimalpulse.music.domain.model.DownloadStatus
 import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.ui.components.AppTourOverlay
+import com.minimalpulse.music.ui.components.LocalTourTargets
+import com.minimalpulse.music.ui.components.TourTargets
+import com.minimalpulse.music.ui.components.tourTarget
+import androidx.compose.runtime.CompositionLocalProvider
 import com.minimalpulse.music.ui.components.MiniPlayerBar
 import com.minimalpulse.music.ui.components.bouncyPress
 import com.minimalpulse.music.core.util.AlbumResolver
@@ -221,6 +225,7 @@ fun MinimalPulseAppRoot(
     var showSuggestionsSheet by remember { mutableStateOf(false) }
     var showSettingsScreen by remember { mutableStateOf(false) }
     var showAppTour by remember { mutableStateOf(!PlayerSettingsPreferences.isAppTourCompleted(context)) }
+    val tourTargets = remember { TourTargets() }
     var selectedTrackForMenu by remember { mutableStateOf<Pair<Track, String?>?>(null) }
     var trackForPlaylistDialog by remember { mutableStateOf<Track?>(null) }
     var trackForEditDialog by remember { mutableStateOf<Track?>(null) }
@@ -326,6 +331,7 @@ fun MinimalPulseAppRoot(
         label = "settingsParallax"
     )
 
+    CompositionLocalProvider(LocalTourTargets provides tourTargets) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -479,6 +485,7 @@ fun MinimalPulseAppRoot(
                     contentAlignment = Alignment.Center
                 ) {
                 Row(
+                    modifier = Modifier.tourTarget("bottom_dock"),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -675,6 +682,7 @@ fun MinimalPulseAppRoot(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = miniBottomPadding)
+                .tourTarget("mini_player")
         )
 
         // Animated backdrop scrim behind NowPlayingSheet (fades smoothly during drag-to-dismiss)
@@ -930,6 +938,7 @@ fun MinimalPulseAppRoot(
             exit = fadeOut(tween(180))
         ) {
             AppTourOverlay(
+                targets = tourTargets,
                 onDismiss = {
                     showAppTour = false
                     PlayerSettingsPreferences.setAppTourCompleted(context, true)
@@ -1306,5 +1315,6 @@ fun MinimalPulseAppRoot(
                 }
             )
         }
+    }
     }
 }
