@@ -1,3 +1,8 @@
+## V81
+- Cleaner Library header with a single + menu for New Playlist, Spotify & YouTube Music import
+- Fixed singular "1 song" label in playlist cards
+- Faster release builds while keeping full security hardening
+
 ## V80
 - Fixed abrupt sound cut & volume pop at the end of AutoMix crossfade
 - Removed post-fade loudness jump for smoother song-to-song transitions

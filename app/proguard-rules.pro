@@ -50,7 +50,6 @@
 # === V79 Security Hardening (R8 Flattening & Log Stripping) ===
 -repackageclasses 'p'
 -allowaccessmodification
--optimizationpasses 3
 
 # Strip verbose/debug/info logs from Release APKs
 -assumenosideeffects class android.util.Log {
