@@ -1,3 +1,17 @@
+## V90
+- Instant zero-restart Light/Dark theme switching (added uiMode to configChanges)
+- Apple Music-style synced Lyrics sheet with blurred album-art backdrop, glowing 28sp active line, blur depth & seamless DstIn fade
+- Symmetrical 4-pill frosted glass dock in Now Playing (Mix · Queue · Lyrics · Vol%) with uniform 36dp height
+- Adaptive OLED black (#000000) dark + Material 3 expressive light theme in Track Options sheet
+
+## V89
+- AutoMix BPM Match: pitch-safe tempo glide via PlaybackParameters (paired with AWS EC2 ffmpeg+numpy BPM analyzer)
+- In-app Fine Soft Volume control (10%–100% in 2% micro-steps, perceptual x^1.75 curve) for quiet Bluetooth earbuds
+- Elasticsearch-grade local search upgrade: Hinglish phonetic normalization, trigram Dice matching & BM25 field weighting
+
+## V88
+- True Ping-Pong Dual-Player AutoMix swap (zero seek, zero AudioTrack reset, zero Bluetooth hiccup)
+
 ## V87
 - AutoMix zero-hiccup overhaul: pre-seeks next player before crossfade starts, single clean seek, 90ms AudioTrack prime & echo-free 60ms swap (eliminates double-seek jerk & stutter)
 - Live Synced Lyrics via free LRCLIB API with scrolling highlight, tap-to-seek, and offline caching (new Lyrics pill in Now Playing)
