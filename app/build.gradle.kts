@@ -84,6 +84,9 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
+
+    // Real-time frosted backdrop blur (120Hz RenderEffect on API 31+, tinted scrim fallback below)
+    implementation("dev.chrisbanes.haze:haze:1.1.1")
     implementation(libs.androidx.navigation.compose)
     debugImplementation(libs.androidx.ui.tooling)
 

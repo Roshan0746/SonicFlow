@@ -96,6 +96,10 @@ import com.minimalpulse.music.domain.model.RepeatMode
 import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.ui.theme.PixelShapes
 import kotlinx.coroutines.launch
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
 import kotlin.math.abs
 
 @Composable
@@ -249,8 +253,14 @@ fun NowPlayingSheet(
             }
     ) {
         val bgColor = MaterialTheme.colorScheme.background
+        val npHazeState = remember { HazeState() }
 
-        // Full-Bleed Edge-to-Edge Album Art Backdrop (Cinematic Scrim)
+        // Full-Bleed Edge-to-Edge Album Art Backdrop + Cinematic Scrim (Haze source)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .haze(state = npHazeState)
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -326,6 +336,7 @@ fun NowPlayingSheet(
                     )
                 )
         )
+        }
 
         Column(
             modifier = Modifier
@@ -354,10 +365,16 @@ fun NowPlayingSheet(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.34f))
+                        .hazeChild(state = npHazeState) {
+                            backgroundColor = Color.Black.copy(alpha = 0.25f)
+                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.26f)))
+                            blurRadius = 18.dp
+                            noiseFactor = 0.03f
+                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.48f))
+                        }
                         .border(
                             width = 1.dp,
-                            color = Color.White.copy(alpha = 0.16f),
+                            color = Color.White.copy(alpha = 0.20f),
                             shape = CircleShape
                         )
                         .bouncyPress(
@@ -399,10 +416,16 @@ fun NowPlayingSheet(
                     modifier = Modifier
                         .height(34.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.34f))
+                        .hazeChild(state = npHazeState) {
+                            backgroundColor = Color.Black.copy(alpha = 0.25f)
+                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.26f)))
+                            blurRadius = 18.dp
+                            noiseFactor = 0.03f
+                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.48f))
+                        }
                         .border(
                             width = 1.dp,
-                            color = Color.White.copy(alpha = 0.15f),
+                            color = Color.White.copy(alpha = 0.19f),
                             shape = CircleShape
                         )
                         .padding(horizontal = 13.dp),
@@ -448,10 +471,16 @@ fun NowPlayingSheet(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.34f))
+                        .hazeChild(state = npHazeState) {
+                            backgroundColor = Color.Black.copy(alpha = 0.25f)
+                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.26f)))
+                            blurRadius = 18.dp
+                            noiseFactor = 0.03f
+                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.48f))
+                        }
                         .border(
                             width = 1.dp,
-                            color = Color.White.copy(alpha = 0.16f),
+                            color = Color.White.copy(alpha = 0.20f),
                             shape = CircleShape
                         )
                         .bouncyPress(
@@ -573,8 +602,14 @@ fun NowPlayingSheet(
                         modifier = Modifier
                             .height(36.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f), CircleShape)
+                            .hazeChild(state = npHazeState) {
+                                backgroundColor = bgColor
+                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.06f)), HazeTint(bgColor.copy(alpha = 0.46f)))
+                                blurRadius = 20.dp
+                                noiseFactor = 0.04f
+                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
+                            }
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             .bouncyPress(
                                 scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
@@ -603,8 +638,14 @@ fun NowPlayingSheet(
                         modifier = Modifier
                             .height(36.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f), CircleShape)
+                            .hazeChild(state = npHazeState) {
+                                backgroundColor = bgColor
+                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.06f)), HazeTint(bgColor.copy(alpha = 0.46f)))
+                                blurRadius = 20.dp
+                                noiseFactor = 0.04f
+                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
+                            }
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                             .bouncyPress(
                                 scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
@@ -771,10 +812,16 @@ fun NowPlayingSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
+                    .hazeChild(state = npHazeState) {
+                        backgroundColor = bgColor
+                        tints = listOf(HazeTint(Color.White.copy(alpha = 0.05f)), HazeTint(bgColor.copy(alpha = 0.56f)))
+                        blurRadius = 22.dp
+                        noiseFactor = 0.04f
+                        fallbackTint = HazeTint(bgColor.copy(alpha = 0.88f))
+                    }
                     .border(
                         width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                        color = Color.White.copy(alpha = 0.14f),
                         shape = CircleShape
                     )
                     .padding(horizontal = 10.dp, vertical = 8.dp),

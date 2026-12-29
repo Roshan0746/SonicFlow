@@ -14,6 +14,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -61,6 +63,9 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.minimalpulse.music.domain.model.PlayerUiState
 import com.minimalpulse.music.ui.theme.PixelShapes
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
 import kotlin.math.abs
 
 @Composable
@@ -72,7 +77,8 @@ fun MiniPlayerBar(
     onSkipNext: () -> Unit = {},
     onSkipPrevious: () -> Unit = {},
     modifier: Modifier = Modifier,
-    visible: Boolean = state.currentTrack != null
+    visible: Boolean = state.currentTrack != null,
+    hazeState: HazeState? = null
 ) {
     val track = state.currentTrack
     val context = LocalContext.current
@@ -111,6 +117,8 @@ fun MiniPlayerBar(
 
         val primaryColor = MaterialTheme.colorScheme.primary
         val trackBgColor = MaterialTheme.colorScheme.surface
+        val miniGlassBg = MaterialTheme.colorScheme.surfaceContainerHigh
+        val miniGlassBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
 
         val haptics = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
@@ -178,21 +186,38 @@ fun MiniPlayerBar(
                         }
                     )
                 }
-                .clip(PixelShapes.Card)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clip(CircleShape)
+                .then(
+                    if (hazeState != null) {
+                        Modifier.hazeChild(state = hazeState) {
+                            backgroundColor = miniGlassBg
+                            tints = listOf(HazeTint(miniGlassBg.copy(alpha = 0.56f)))
+                            blurRadius = 22.dp
+                            noiseFactor = 0.04f
+                            fallbackTint = HazeTint(miniGlassBg.copy(alpha = 0.90f))
+                        }
+                    } else {
+                        Modifier.background(miniGlassBg.copy(alpha = 0.88f))
+                    }
+                )
+                .border(
+                    width = 1.dp,
+                    color = miniGlassBorder,
+                    shape = CircleShape
+                )
                 .bouncyPress(scale = 0.98f, onClick = onExpand)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(62.dp)
-                    .padding(start = 10.dp, end = 10.dp),
+                    .padding(start = 9.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(PixelShapes.RowArt)
+                        .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
@@ -308,7 +333,8 @@ fun MiniPlayerBar(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
+                    .padding(horizontal = 24.dp)
+                    .height(2.5.dp)
             ) {
                 val cy = size.height / 2f
                 val w = size.width
