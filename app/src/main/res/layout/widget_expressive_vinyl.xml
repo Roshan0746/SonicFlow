@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_glass_bg"
+    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:padding="12dp">
+
+    <!-- Top Row: Compact Art Badge + Subtle Source Pill -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/widget_art"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/widget_art_bg"
+            android:scaleType="centerCrop"
+            android:src="@drawable/widget_ic_music"
+            android:contentDescription="Album art" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1"
+            android:text="" />
+
+        <TextView
+            android:id="@+id/widget_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_dock_bg"
+            android:fontFamily="sans-serif-medium"
+                    android:textStyle="bold"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:text="LIVE"
+            android:textColor="#8DD8AD"
+            android:textSize="8.5sp" />
+    </LinearLayout>
+
+    <!-- Full-Width Marquee Song Title + Artist (RemoteViews-safe loop!) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:paddingTop="6dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+                    android:textStyle="bold"
+            android:maxLines="2"
+            android:lineSpacingMultiplier="1.05"
+            android:text="Pixel Player"
+            android:textColor="#F2F7F3"
+            android:textSize="12.5sp" />
+
+        <TextView
+            android:id="@+id/widget_artist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif"
+            android:maxLines="1"
+            android:text="Tap to play"
+            android:textColor="#B5CEC0"
+            android:textSize="10.5sp" />
+    </LinearLayout>
+
+    <!-- Slim rounded progress bar -->
+    <ProgressBar
+        android:id="@+id/widget_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3.5dp"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="7dp"
+        android:max="100"
+        android:progress="0"
+        android:progressDrawable="@drawable/widget_progress_bar" />
+
+    <!-- Sleek compact frosted control pill dock (smaller buttons) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:background="@drawable/widget_dock_bg"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp">
+
+        <ImageButton
+            android:id="@+id/widget_prev"
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:contentDescription="Previous"
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/widget_ic_prev" />
+
+        <FrameLayout
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp">
+
+            <ImageButton
+                android:id="@+id/widget_play_pause"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:background="@drawable/widget_play_circle"
+                android:contentDescription="Play or Pause"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_ic_play" />
+        </FrameLayout>
+
+        <ImageButton
+            android:id="@+id/widget_next"
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:contentDescription="Next"
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/widget_ic_next" />
+    </LinearLayout>
+</LinearLayout>
