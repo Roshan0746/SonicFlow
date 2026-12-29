@@ -1,3 +1,6 @@
+## V69
+- **Zero-Jump End-of-Crossfade Fix (`NowPlayingSheet.kt`)**: Replaced `animateFloatAsState` with a one-way `Animatable(0f)` that snaps to `0f` instantaneously on `track.id` handoff (eliminates the 160ms reverse zoom/flash jump), added `nextArtUrl != track.artworkUrl` continuity guard, and added smooth `AnimatedContent` fade on `track.artist` so `"Mixing in • Up next"` dissolves cleanly into the new artist name.
+
 ## V68
 - **Hotfix (`NowPlayingSheet.kt`)**: Hoisted `isCrossfading`, `isMixingTitle`, and `smoothXfState` into outer `NowPlayingSheet` Box scope so all artwork, ambient backdrop, top pill, and title/artist crossfade references compile cleanly.
 - **Unified 120Hz Expanding Tab Floating Glass Dock (`MinimalPulseAppRoot.kt`)**: Upgraded the bottom dock (`Home`, `Library`, `Search`) to the `04 Expanding Tab` pattern — single frosted pill where the active tab smoothly expands to show icon + label (`animateContentSize` + `expandHorizontally`/`shrinkHorizontally` spring) while inactive tabs collapse to crisp icon-only circles.

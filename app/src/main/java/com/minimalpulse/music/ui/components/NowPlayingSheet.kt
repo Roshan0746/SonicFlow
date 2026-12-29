@@ -56,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -259,14 +260,31 @@ fun NowPlayingSheet(
         val bgColor = MaterialTheme.colorScheme.background
         val npHazeState = remember { HazeState() }
 
-        // 120Hz GPU-interpolated crossfade driver (in outer Box scope — read ONLY inside graphicsLayer!)
-        val isCrossfading = state.crossfadeProgress > 0.005f && !state.crossfadeNextArtworkUrl.isNullOrBlank()
-        val isMixingTitle = state.crossfadeProgress > 0.015f && !state.crossfadeNextTitle.isNullOrBlank()
-        val smoothXfState = animateFloatAsState(
-            targetValue = state.crossfadeProgress.coerceIn(0f, 1f),
-            animationSpec = tween(durationMillis = 160, easing = LinearEasing),
-            label = "liquidXf120Hz"
-        )
+        // V69 Zero-Jump One-Way 120Hz Crossfade Driver
+        // Prevents animateFloatAsState from reversing 1.0 -> 0.0 when track.id switches at end of mix!
+        val nextArtUrl = state.crossfadeNextArtworkUrl
+        val isCrossfading = state.crossfadeProgress > 0.005f &&
+            !nextArtUrl.isNullOrBlank() &&
+            nextArtUrl != track.artworkUrl
+        val isMixingTitle = state.crossfadeProgress > 0.015f &&
+            !state.crossfadeNextTitle.isNullOrBlank() &&
+            state.crossfadeNextTitle != track.title
+        val smoothXfState = remember { Animatable(0f) }
+        LaunchedEffect(track.id) {
+            // Instant mathematically-identical handoff (final mix frame == new track scale 1.0, alpha 1.0)
+            smoothXfState.snapTo(0f)
+        }
+        LaunchedEffect(state.crossfadeProgress, isCrossfading) {
+            val target = if (isCrossfading) state.crossfadeProgress.coerceIn(0f, 1f) else 0f
+            if (target == 0f || target < smoothXfState.value - 0.15f) {
+                smoothXfState.snapTo(target)
+            } else {
+                smoothXfState.animateTo(
+                    targetValue = target,
+                    animationSpec = tween(durationMillis = 150, easing = LinearEasing)
+                )
+            }
+        }
 
         // Full-Bleed Edge-to-Edge Album Art Backdrop + Cinematic Scrim (Haze source)
         Box(
@@ -649,7 +667,7 @@ fun NowPlayingSheet(
                                 .graphicsLayer {
                                     val p = smoothXfState.value
                                     val e = p * p * (3f - 2f * p)
-                                    val s = 1f + e * 0.055f
+                                    val s = if (isCrossfading) (1f + e * 0.055f) else 1f
                                     scaleX = s
                                     scaleY = s
                                     alpha = if (isCrossfading) (1f - e) else 1f
@@ -831,21 +849,27 @@ fun NowPlayingSheet(
                                 )
                         )
                         Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = track.artist,
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .horizontalFadeEdge(10.dp)
-                                .basicMarquee(
-                                    iterations = Int.MAX_VALUE,
-                                    initialDelayMillis = 1400,
-                                    repeatDelayMillis = 2400,
-                                    velocity = 32.dp
-                                )
-                        )
+                        AnimatedContent(
+                            targetState = track.artist,
+                            transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
+                            label = "artistCrossfade"
+                        ) { artistText ->
+                            Text(
+                                text = artistText,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .horizontalFadeEdge(10.dp)
+                                    .basicMarquee(
+                                        iterations = Int.MAX_VALUE,
+                                        initialDelayMillis = 1400,
+                                        repeatDelayMillis = 2400,
+                                        velocity = 32.dp
+                                    )
+                            )
+                        }
                     }
                     if (isMixingTitle) {
                         Column(
