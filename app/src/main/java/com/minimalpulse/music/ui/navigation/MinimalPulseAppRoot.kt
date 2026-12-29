@@ -940,7 +940,8 @@ fun MinimalPulseAppRoot(
                     isLoading = lyricsLoading,
                     positionMs = playerState.positionMs,
                     onSeekTo = viewModel.queueManager::seekTo,
-                    onDismiss = { showLyricsSheet = false }
+                    onDismiss = { showLyricsSheet = false },
+                    artworkUrl = lyrTrack.artworkUrl
                 )
             }
         }

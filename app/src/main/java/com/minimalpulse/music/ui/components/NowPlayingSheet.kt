@@ -750,140 +750,158 @@ fun NowPlayingSheet(
                     }
                 }
 
-                // Compact Glassy Pill Buttons for Suggestions & Queue (swipe down anywhere minimizes player)
+                // Symmetrical Glassy 4-Pill Dock (Mix, Queue, Lyrics, Vol%) — uniform 36dp height, zero clipping
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val pillHeight = 36.dp
+                    val pillBorder = Color.White.copy(alpha = 0.16f)
+
+                    // 1. Mix / Suggestions
                     Row(
                         modifier = Modifier
-                            .height(36.dp)
+                            .weight(1f)
+                            .height(pillHeight)
                             .clip(CircleShape)
                             .hazeChild(state = npHazeState) {
                                 backgroundColor = bgColor
-                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.06f)), HazeTint(bgColor.copy(alpha = 0.46f)))
+                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.07f)), HazeTint(bgColor.copy(alpha = 0.48f)))
                                 blurRadius = 20.dp
                                 noiseFactor = 0.04f
                                 fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
                             }
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            .border(1.dp, pillBorder, CircleShape)
                             .bouncyPress(
                                 scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = onOpenSuggestions
                             )
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = "Suggestions",
+                            contentDescription = "Mix",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
+                        Spacer(Modifier.width(5.dp))
                         Text(
-                            text = "Suggestions",
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
+                            text = "Mix",
+                            fontSize = 11.5.sp,
+                            lineHeight = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )
                     }
+
+                    // 2. Queue
                     Row(
                         modifier = Modifier
-                            .height(36.dp)
+                            .weight(1f)
+                            .height(pillHeight)
                             .clip(CircleShape)
                             .hazeChild(state = npHazeState) {
                                 backgroundColor = bgColor
-                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.06f)), HazeTint(bgColor.copy(alpha = 0.46f)))
+                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.07f)), HazeTint(bgColor.copy(alpha = 0.48f)))
                                 blurRadius = 20.dp
                                 noiseFactor = 0.04f
                                 fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
                             }
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            .border(1.dp, pillBorder, CircleShape)
                             .bouncyPress(
                                 scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = onOpenQueue
                             )
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                             contentDescription = "Queue",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             text = "Queue",
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
+                            fontSize = 11.5.sp,
+                            lineHeight = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )
                     }
+
+                    // 3. Lyrics
                     Row(
                         modifier = Modifier
-                            .height(34.dp)
+                            .weight(1f)
+                            .height(pillHeight)
                             .clip(CircleShape)
                             .hazeChild(state = npHazeState) {
                                 backgroundColor = bgColor
-                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.05f)), HazeTint(bgColor.copy(alpha = 0.62f)))
-                                blurRadius = 18.dp
+                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.07f)), HazeTint(bgColor.copy(alpha = 0.48f)))
+                                blurRadius = 20.dp
                                 noiseFactor = 0.04f
-                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.88f))
+                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
                             }
-                            .border(
-                                width = 1.dp,
-                                color = Color.White.copy(alpha = 0.14f),
-                                shape = CircleShape
-                            )
+                            .border(1.dp, pillBorder, CircleShape)
                             .bouncyPress(
                                 scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = onOpenLyrics
                             )
-                            .padding(horizontal = 14.dp),
+                            .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Lyrics,
                             contentDescription = "Lyrics",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             text = "Lyrics",
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
+                            fontSize = 11.5.sp,
+                            lineHeight = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )
                     }
+
+                    // 4. Fine Soft Volume%
+                    val volActive = softVolPct < 99f || showFineVol
                     Row(
                         modifier = Modifier
-                            .height(34.dp)
+                            .weight(1f)
+                            .height(pillHeight)
                             .clip(CircleShape)
                             .hazeChild(state = npHazeState) {
                                 backgroundColor = bgColor
-                                tints = listOf(HazeTint(Color.White.copy(alpha = if (showFineVol) 0.14f else 0.05f)), HazeTint(bgColor.copy(alpha = 0.62f)))
-                                blurRadius = 18.dp
+                                tints = listOf(
+                                    HazeTint(if (volActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f)),
+                                    HazeTint(bgColor.copy(alpha = 0.48f))
+                                )
+                                blurRadius = 20.dp
                                 noiseFactor = 0.04f
-                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.88f))
+                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
                             }
                             .border(
                                 width = 1.dp,
-                                color = if (softVolPct < 99f || showFineVol) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f),
+                                color = if (volActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else pillBorder,
                                 shape = CircleShape
                             )
                             .bouncyPress(
@@ -891,22 +909,23 @@ fun NowPlayingSheet(
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = { showFineVol = !showFineVol }
                             )
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
                             imageVector = if (softVolPct < 55f) Icons.AutoMirrored.Rounded.VolumeDown else Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = "Fine Volume",
-                            tint = if (softVolPct < 99f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(15.dp)
+                            contentDescription = "Volume",
+                            tint = if (volActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(14.dp)
                         )
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "${softVolPct.toInt()}%",
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
+                            fontSize = 11.5.sp,
+                            lineHeight = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = if (volActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )
                     }
