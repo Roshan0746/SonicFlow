@@ -15,6 +15,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -117,6 +118,8 @@ class PlaybackService : MediaSessionService() {
     private var effectSessionOpened = false
     private lateinit var sharedAudioAttributes: AudioAttributes
     private var mainPlayerListener: Player.Listener? = null
+    @Volatile
+    private var softVolumeGain: Float = 1f
 
     private val widgetControlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -157,6 +160,17 @@ class PlaybackService : MediaSessionService() {
             }
             if (shouldResume) {
                 player.play()
+            }
+        }
+    }
+
+    private val softVolumeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != PlayerSettingsPreferences.ACTION_SOFT_VOLUME_CHANGED) return
+            val ctx = context ?: this@PlaybackService
+            softVolumeGain = PlayerSettingsPreferences.getEffectiveVolumeMultiplier(ctx)
+            if (!isCrossfading && !isHandingOffCrossfade) {
+                exoPlayer?.volume = softVolumeGain.coerceIn(0f, 1f)
             }
         }
     }
@@ -299,7 +313,9 @@ class PlaybackService : MediaSessionService() {
         }
         playerBuilder.setMediaSourceFactory(sharedMediaSourceFactory)
 
+        softVolumeGain = PlayerSettingsPreferences.getEffectiveVolumeMultiplier(this)
         val player = playerBuilder.build()
+        player.volume = softVolumeGain.coerceIn(0f, 1f)
         exoPlayer = player
 
         // Symmetrical secondary player for true zero-hiccup Ping-Pong Dual-Player AutoMix swap
@@ -371,6 +387,13 @@ class PlaybackService : MediaSessionService() {
         }
         mainPlayerListener = listener
         player.addListener(listener)
+
+        val softVolFilter = IntentFilter(PlayerSettingsPreferences.ACTION_SOFT_VOLUME_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.registerReceiver(this, softVolumeReceiver, softVolFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(softVolumeReceiver, softVolFilter)
+        }
 
         val filter = IntentFilter(AudioEffectSessionHelper.ACTION_TOGGLE_EXTERNAL_EQ)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -585,11 +608,12 @@ class PlaybackService : MediaSessionService() {
                 xf.pause()
                 xf.stop()
                 xf.clearMediaItems()
+                xf.playbackParameters = PlaybackParameters.DEFAULT
                 xf.volume = 0f
             }
         }
         if (restoreVolume) {
-            exoPlayer?.volume = 1f
+            exoPlayer?.volume = softVolumeGain.coerceIn(0f, 1f)
         }
     }
 
@@ -685,11 +709,15 @@ class PlaybackService : MediaSessionService() {
                 val effectiveRemaining = (outroEndMs - pos).coerceAtLeast(0L)
 
                 if (effectiveRemaining <= effectiveXfMs && preparedNextMediaId == nextItem.mediaId && xfReady) {
+                    val startRatio = mixPlan?.startSpeedRatio ?: 1f
                     if (!isCrossfading) {
                         isCrossfading = true
                         if (!mixPlanAppliedStart && mixPlan != null && mixPlan.nextStartMs > 0L) {
                             mixPlanAppliedStart = true
                             runCatching { xf.seekTo(mixPlan.nextStartMs) }
+                        }
+                        runCatching {
+                            xf.playbackParameters = if (startRatio != 1f) PlaybackParameters(startRatio) else PlaybackParameters.DEFAULT
                         }
                         runCatching { xf.play() }
                     }
@@ -697,8 +725,14 @@ class PlaybackService : MediaSessionService() {
                     val angle = t * (Math.PI / 2.0)
                     val gOut = mixPlan?.gainOut ?: 1f
                     val gIn = mixPlan?.gainIn ?: 1f
-                    player.volume = (cos(angle).toFloat() * gOut).coerceIn(0f, 1f)
-                    xf.volume = (sin(angle).toFloat() * gIn).coerceIn(0f, 1f)
+                    val masterSoft = softVolumeGain.coerceIn(0.018f, 1f)
+                    // Smooth BPM tempo glide back to 1.0x across the crossfade (pitch-safe!)
+                    if (startRatio != 1f) {
+                        val curSpeed = (startRatio + (1f - startRatio) * t).coerceIn(0.88f, 1.12f)
+                        runCatching { xf.playbackParameters = PlaybackParameters(curSpeed) }
+                    }
+                    player.volume = (cos(angle).toFloat() * gOut * masterSoft).coerceIn(0f, 1f)
+                    xf.volume = (sin(angle).toFloat() * gIn * masterSoft).coerceIn(0f, 1f)
                     crossfadeProgress = t
                     crossfadeNextTitle = nextItem.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
                     crossfadeNextArtworkUrl = nextItem.mediaMetadata.artworkUri?.toString()
@@ -723,7 +757,8 @@ class PlaybackService : MediaSessionService() {
                             runCatching {
                                 // 1. Finish fading outgoing Song 1 cleanly to silence while Song 2 stays untouched
                                 player.volume = 0f
-                                xf.volume = targetG
+                                xf.playbackParameters = PlaybackParameters.DEFAULT
+                                xf.volume = (targetG * softVolumeGain).coerceIn(0f, 1f)
 
                                 // 2. Snapshot full queue around nextIdx and attach to xf WITHOUT interrupting index 0
                                 val totalCount = player.mediaItemCount
@@ -783,6 +818,7 @@ class PlaybackService : MediaSessionService() {
                                 player.pause()
                                 player.stop()
                                 player.clearMediaItems()
+                                player.playbackParameters = PlaybackParameters.DEFAULT
                                 player.volume = 0f
                             }
                         } finally {
@@ -809,6 +845,7 @@ class PlaybackService : MediaSessionService() {
         sleepEndOfTrackArmed = false
         runCatching { com.minimalpulse.music.widget.PixelWidgetHub.setPlayingState(this, false) }
         serviceScope.cancel()
+        runCatching { unregisterReceiver(softVolumeReceiver) }
         runCatching { unregisterReceiver(externalEqReceiver) }
         runCatching { unregisterReceiver(widgetControlReceiver) }
         runCatching { unregisterReceiver(btResumeReceiver) }

@@ -46,7 +46,15 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import android.content.Intent
+import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -265,6 +273,20 @@ fun NowPlayingSheet(
         // V69 Zero-Jump One-Way 120Hz Crossfade Driver
         // Prevents animateFloatAsState from reversing 1.0 -> 0.0 when track.id switches at end of mix!
         val nextArtUrl = state.crossfadeNextArtworkUrl
+        val localCtx = androidx.compose.ui.platform.LocalContext.current
+        var showFineVol by remember { mutableStateOf(false) }
+        var softVolPct by remember {
+            mutableFloatStateOf(PlayerSettingsPreferences.getSoftVolumePercent(localCtx).toFloat())
+        }
+        val applySoftVol: (Float) -> Unit = { raw ->
+            val snapped = ((raw / 2f).toInt() * 2).coerceIn(10, 100)
+            softVolPct = snapped.toFloat()
+            PlayerSettingsPreferences.setSoftVolumePercent(localCtx, snapped)
+            localCtx.sendBroadcast(
+                Intent(PlayerSettingsPreferences.ACTION_SOFT_VOLUME_CHANGED)
+                    .setPackage(localCtx.packageName)
+            )
+        }
         val isCrossfading = state.crossfadeProgress > 0.005f &&
             !nextArtUrl.isNullOrBlank() &&
             nextArtUrl != track.artworkUrl
@@ -848,6 +870,100 @@ fun NowPlayingSheet(
                             maxLines = 1
                         )
                     }
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(CircleShape)
+                            .hazeChild(state = npHazeState) {
+                                backgroundColor = bgColor
+                                tints = listOf(HazeTint(Color.White.copy(alpha = if (showFineVol) 0.14f else 0.05f)), HazeTint(bgColor.copy(alpha = 0.62f)))
+                                blurRadius = 18.dp
+                                noiseFactor = 0.04f
+                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.88f))
+                            }
+                            .border(
+                                width = 1.dp,
+                                color = if (softVolPct < 99f || showFineVol) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f),
+                                shape = CircleShape
+                            )
+                            .bouncyPress(
+                                scale = 0.94f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = { showFineVol = !showFineVol }
+                            )
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (softVolPct < 55f) Icons.AutoMirrored.Rounded.VolumeDown else Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = "Fine Volume",
+                            tint = if (softVolPct < 99f) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "${softVolPct.toInt()}%",
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (showFineVol) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = "Decrease fine volume",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .bouncyPress(
+                                scale = 0.88f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = { applySoftVol(softVolPct - 2f) }
+                            )
+                            .padding(4.dp)
+                    )
+                    Slider(
+                        value = softVolPct,
+                        onValueChange = { applySoftVol(it) },
+                        valueRange = 10f..100f,
+                        steps = 44,
+                        modifier = Modifier.weight(1f),
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                        )
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Increase fine volume",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .bouncyPress(
+                                scale = 0.88f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = { applySoftVol(softVolPct + 2f) }
+                            )
+                            .padding(4.dp)
+                    )
                 }
             }
 

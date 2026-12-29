@@ -5,14 +5,15 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * High-speed hybrid Fuzzy Search engine tailored for music libraries.
+ * Elasticsearch-grade local hybrid search engine tailored for Bollywood/Hindi/English music libraries.
  *
- * Scoring priority:
+ * Ranking signals combined with BM25-style field boosting (Title > Artist > Album):
  * 1. Exact title / artist match
- * 2. Prefix match ("tum" -> "Tum Hi Ho")
- * 3. Substring match ("hi ho" -> "Tum Hi Ho")
- * 4. Token-order-independent match ("arijit tum" -> "Tum Hi Ho - Arijit Singh")
- * 5. Typo-tolerant Damerau-Levenshtein similarity ("arjit" -> "Arijit", "kesriya" -> "Kesariya")
+ * 2. Prefix & substring match ("tum" -> "Tum Hi Ho")
+ * 3. Token-order-independent match ("arijit tum" -> "Tum Hi Ho - Arijit Singh")
+ * 4. Hinglish phonetic normalization ("arijeet" <-> "arijit", "ishq" <-> "ishk", "pyaar" <-> "pyar")
+ * 5. Character Trigram (N-gram) Dice overlap ("tumhiho" -> "Tum Hi Ho", "kesariyaa" -> "Kesariya")
+ * 6. Damerau-Levenshtein edit similarity (handles swaps, missing & extra characters)
  */
 object FuzzySearchEngine {
 
@@ -20,6 +21,8 @@ object FuzzySearchEngine {
         val track: Track,
         val score: Double
     )
+
+    private val NOISE_ALBUMS = setOf("yt music", "youtube", "yt radio", "audius")
 
     fun search(
         query: String,
@@ -29,17 +32,28 @@ object FuzzySearchEngine {
     ): List<Track> {
         val normalizedQuery = normalize(query.take(80))
         if (normalizedQuery.isEmpty()) return emptyList()
+        val phoneticQuery = toPhonetic(normalizedQuery)
+        val compactQuery = normalizedQuery.replace(" ", "")
         val queryTokens = normalizedQuery.split(" ").filter { it.isNotBlank() }
+        val phoneticQueryTokens = queryTokens.map { toPhonetic(it) }
+        val queryTrigrams = buildTrigrams(compactQuery)
 
         return tracks.asSequence()
             .mapNotNull { track ->
-                val score = scoreTrack(normalizedQuery, queryTokens, track)
+                val score = scoreTrack(
+                    query = normalizedQuery,
+                    phoneticQuery = phoneticQuery,
+                    compactQuery = compactQuery,
+                    queryTokens = queryTokens,
+                    phoneticQueryTokens = phoneticQueryTokens,
+                    queryTrigrams = queryTrigrams,
+                    track = track
+                )
                 if (score >= minScore) ScoredTrack(track, score) else null
             }
             .sortedWith(
                 compareByDescending<ScoredTrack> { it.score }
                     .thenByDescending { it.track.isDownloaded || it.track.isLocal }
-
             )
             .take(limit)
             .map { it.track }
@@ -48,48 +62,114 @@ object FuzzySearchEngine {
 
     private fun scoreTrack(
         query: String,
+        phoneticQuery: String,
+        compactQuery: String,
         queryTokens: List<String>,
+        phoneticQueryTokens: List<String>,
+        queryTrigrams: Set<String>,
         track: Track
     ): Double {
         val title = normalize(track.title)
         val artist = normalize(track.artist)
         val rawAlbum = normalize(track.album)
-        val album = if (rawAlbum in setOf("yt music", "youtube", "yt radio", "audius")) "" else rawAlbum
-        val combined = "$title $artist $album"
+        val album = if (rawAlbum in NOISE_ALBUMS) "" else rawAlbum
 
-        // Instant strong signals
+        val pTitle = toPhonetic(title)
+        val pArtist = toPhonetic(artist)
+        val pAlbum = if (album.isNotEmpty()) toPhonetic(album) else ""
+
+        // Strong exact / prefix / substring signals with BM25-style field boosts
         if (title == query) return 1.0
+        if (pTitle == phoneticQuery && phoneticQuery.isNotEmpty()) return 0.98
         if (title.startsWith(query)) return 0.96
-        if (artist.startsWith(query)) return 0.88
+        if (pTitle.startsWith(phoneticQuery) && phoneticQuery.isNotEmpty()) return 0.93
+        if (artist.startsWith(query)) return 0.89
+        if (pArtist.startsWith(phoneticQuery) && phoneticQuery.isNotEmpty()) return 0.86
         if (title.contains(query)) return 0.84
-        if (artist.contains(query)) return 0.76
-        if (album.isNotEmpty() && album.contains(query)) return 0.68
+        if (pTitle.contains(phoneticQuery) && phoneticQuery.isNotEmpty()) return 0.81
+        if (artist.contains(query)) return 0.77
+        if (pArtist.contains(phoneticQuery) && phoneticQuery.isNotEmpty()) return 0.74
+        if (album.isNotEmpty() && (album.contains(query) || pAlbum.contains(phoneticQuery))) return 0.68
 
-        // Token-order-independent + per-token typo tolerance
-        val targetTokens = combined.split(" ").filter { it.isNotBlank() }
-        if (targetTokens.isEmpty()) return 0.0
+        // Compact substring catch ("tumhiho" inside "tum hi ho")
+        val compactTitle = title.replace(" ", "")
+        val compactArtist = artist.replace(" ", "")
+        if (compactQuery.length >= 4 && compactTitle.contains(compactQuery)) return 0.82
+        if (compactQuery.length >= 4 && compactArtist.contains(compactQuery)) return 0.74
+
+        // Token-order-independent + per-token edit & phonetic tolerance
+        val titleTokens = title.split(" ").filter { it.isNotBlank() }
+        val artistTokens = artist.split(" ").filter { it.isNotBlank() }
+        val albumTokens = if (album.isNotEmpty()) album.split(" ").filter { it.isNotBlank() } else emptyList()
+        if (titleTokens.isEmpty() && artistTokens.isEmpty() && albumTokens.isEmpty()) return 0.0
 
         var matchedTokenScore = 0.0
-        for (qToken in queryTokens) {
+        for (i in queryTokens.indices) {
+            val qToken = queryTokens[i]
+            val pqToken = phoneticQueryTokens[i]
             var bestForToken = 0.0
-            for (tToken in targetTokens) {
-                val sim = when {
-                    tToken == qToken -> 1.0
-                    tToken.startsWith(qToken) -> 0.92
-                    tToken.contains(qToken) -> 0.80
-                    else -> damerauLevenshteinSimilarity(qToken, tToken)
-                }
-                if (sim > bestForToken) bestForToken = sim
-                if (bestForToken == 1.0) break
+
+            // Title boost = 1.0, Artist boost = 0.92, Album boost = 0.78
+            bestForToken = max(bestForToken, bestTokenScore(qToken, pqToken, titleTokens, 1.0))
+            if (bestForToken < 1.0) {
+                bestForToken = max(bestForToken, bestTokenScore(qToken, pqToken, artistTokens, 0.92))
+            }
+            if (bestForToken < 0.78 && albumTokens.isNotEmpty()) {
+                bestForToken = max(bestForToken, bestTokenScore(qToken, pqToken, albumTokens, 0.78))
             }
             matchedTokenScore += bestForToken
         }
 
         val tokenAverage = matchedTokenScore / queryTokens.size
-        val fullTitleSimilarity = damerauLevenshteinSimilarity(query, title) * 0.95
-        val fullArtistSimilarity = damerauLevenshteinSimilarity(query, artist) * 0.85
+        val fullTitleSim = max(
+            damerauLevenshteinSimilarity(query, title),
+            damerauLevenshteinSimilarity(phoneticQuery, pTitle) * 0.96
+        ) * 0.95
+        val fullArtistSim = max(
+            damerauLevenshteinSimilarity(query, artist),
+            damerauLevenshteinSimilarity(phoneticQuery, pArtist) * 0.96
+        ) * 0.85
 
-        return max(tokenAverage, max(fullTitleSimilarity, fullArtistSimilarity))
+        // Character trigram Dice similarity (catches joined/split/extra-letter spelling mistakes)
+        val titleTrigramSim = trigramDice(queryTrigrams, buildTrigrams(compactTitle)) * 0.92
+        val artistTrigramSim = trigramDice(queryTrigrams, buildTrigrams(compactArtist)) * 0.84
+        val phoneticTrigramSim = trigramDice(
+            buildTrigrams(toPhonetic(compactQuery)),
+            buildTrigrams(pTitle.replace(" ", ""))
+        ) * 0.90
+
+        return max(
+            max(tokenAverage, max(fullTitleSim, fullArtistSim)),
+            max(titleTrigramSim, max(artistTrigramSim, phoneticTrigramSim))
+        )
+    }
+
+    private fun bestTokenScore(
+        qToken: String,
+        pqToken: String,
+        targetTokens: List<String>,
+        fieldWeight: Double
+    ): Double {
+        var best = 0.0
+        for (tToken in targetTokens) {
+            val ptToken = toPhonetic(tToken)
+            val sim = when {
+                tToken == qToken -> 1.0
+                ptToken == pqToken && pqToken.isNotEmpty() -> 0.95
+                tToken.startsWith(qToken) -> 0.92
+                ptToken.startsWith(pqToken) && pqToken.length >= 2 -> 0.88
+                tToken.contains(qToken) -> 0.80
+                ptToken.contains(pqToken) && pqToken.length >= 3 -> 0.76
+                else -> max(
+                    damerauLevenshteinSimilarity(qToken, tToken),
+                    damerauLevenshteinSimilarity(pqToken, ptToken) * 0.94
+                )
+            }
+            val weighted = sim * fieldWeight
+            if (weighted > best) best = weighted
+            if (best >= fieldWeight) break
+        }
+        return best
     }
 
     private fun normalize(input: String): String {
@@ -98,6 +178,66 @@ object FuzzySearchEngine {
             .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+    }
+
+    /**
+     * Lightweight Hinglish + English phonetic normalizer.
+     * Maps common spelling variants to the same canonical skeleton:
+     * "arijeet" == "arijit", "ishq" == "ishk", "pyaar" == "pyar", "phir" == "fir".
+     */
+    private fun toPhonetic(input: String): String {
+        if (input.isEmpty()) return ""
+        val sb = StringBuilder(input.length)
+        val replaced = input
+            .replace("ph", "f")
+            .replace("kh", "k")
+            .replace("gh", "g")
+            .replace("bh", "b")
+            .replace("th", "t")
+            .replace("dh", "d")
+            .replace("sh", "s")
+            .replace("ch", "c")
+            .replace("jh", "j")
+            .replace("q", "k")
+            .replace("v", "w")
+            .replace("z", "j")
+            .replace("ee", "i")
+            .replace("ea", "i")
+            .replace("oo", "u")
+            .replace("ou", "u")
+            .replace("aa", "a")
+            .replace("ai", "e")
+            .replace("y", "i")
+        var prev = ' '
+        for (ch in replaced) {
+            // Collapse consecutive duplicate letters ("kesariyaa" -> "kesariya", "aashiqui" -> "asiki")
+            if (ch == prev && ch != ' ') continue
+            sb.append(ch)
+            prev = ch
+        }
+        return sb.toString().trim()
+    }
+
+    private fun buildTrigrams(compact: String): Set<String> {
+        if (compact.isEmpty()) return emptySet()
+        if (compact.length < 3) return setOf(compact)
+        val out = HashSet<String>(compact.length)
+        for (i in 0..compact.length - 3) {
+            out.add(compact.substring(i, i + 3))
+        }
+        return out
+    }
+
+    private fun trigramDice(a: Set<String>, b: Set<String>): Double {
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        var overlap = 0
+        val smaller = if (a.size <= b.size) a else b
+        val larger = if (a.size <= b.size) b else a
+        for (g in smaller) {
+            if (g in larger) overlap++
+        }
+        if (overlap == 0) return 0.0
+        return (2.0 * overlap.toDouble()) / (a.size + b.size).toDouble()
     }
 
     /**

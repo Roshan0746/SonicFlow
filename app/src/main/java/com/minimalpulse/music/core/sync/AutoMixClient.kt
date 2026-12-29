@@ -20,7 +20,8 @@ data class AutoMixTrackProfile(
     val meanVolumeDb: Float,
     val recommendedGain: Float,
     val outroEnergy: String,
-    val recommendedFadeSec: Int
+    val recommendedFadeSec: Int,
+    val bpm: Float = 0f
 )
 
 data class AutoMixPlan(
@@ -30,7 +31,10 @@ data class AutoMixPlan(
     val outroCueMs: Long,
     val gainOut: Float,
     val gainIn: Float,
-    val mixStyle: String
+    val mixStyle: String,
+    val fromBpm: Float = 0f,
+    val toBpm: Float = 0f,
+    val startSpeedRatio: Float = 1f
 )
 
 /**
@@ -84,7 +88,8 @@ object AutoMixClient {
                             meanVolumeDb = j.optDouble("mean_volume_db", -14.0).toFloat(),
                             recommendedGain = j.optDouble("recommended_gain", 1.0).toFloat().coerceIn(0.68f, 1.32f),
                             outroEnergy = j.optString("outro_energy", "balanced"),
-                            recommendedFadeSec = j.optInt("recommended_fade_sec", 7).coerceIn(2, 12)
+                            recommendedFadeSec = j.optInt("recommended_fade_sec", 7).coerceIn(2, 12),
+                            bpm = j.optDouble("bpm", 0.0).toFloat().coerceIn(0f, 240f)
                         )
                     }
                 }
@@ -109,6 +114,7 @@ object AutoMixClient {
                             put("recommended_gain", v.recommendedGain.toDouble())
                             put("outro_energy", v.outroEnergy)
                             put("recommended_fade_sec", v.recommendedFadeSec)
+                            put("bpm", v.bpm.toDouble())
                         }
                     )
                 }
@@ -131,13 +137,29 @@ object AutoMixClient {
             meanVolumeDb = j.optDouble("mean_volume_db", -14.0).toFloat(),
             recommendedGain = j.optDouble("recommended_gain", 1.0).toFloat().coerceIn(0.68f, 1.32f),
             outroEnergy = j.optString("outro_energy", "balanced"),
-            recommendedFadeSec = j.optInt("recommended_fade_sec", 7).coerceIn(2, 12)
+            recommendedFadeSec = j.optInt("recommended_fade_sec", 7).coerceIn(2, 12),
+            bpm = j.optDouble("bpm", 0.0).toFloat().coerceIn(0f, 240f)
         )
     }
 
     /**
      * Pure local zero-network AutoMix plan builder (works 100% in flight mode!).
      */
+    /**
+     * Computes a gentle, pitch-safe tempo ratio to align incoming song's BPM with outgoing song.
+     * Supports half-time / double-time matches (e.g. 70 <-> 140 BPM) and clamps to +/-12% so vocals stay natural.
+     */
+    fun computeStartSpeedRatio(fromBpm: Float, toBpm: Float): Float {
+        if (fromBpm < 50f || toBpm < 50f) return 1f
+        val candidates = listOf(
+            fromBpm / toBpm,
+            (fromBpm * 2f) / toBpm,
+            fromBpm / (toBpm * 2f)
+        )
+        val best = candidates.minByOrNull { kotlin.math.abs(it - 1f) } ?: 1f
+        return if (best in 0.88f..1.12f) best else 1f
+    }
+
     fun buildLocalPlan(
         context: Context,
         fromTrackId: String,
@@ -156,6 +178,9 @@ object AutoMixClient {
             "loud" -> "tight_handoff"
             else -> if (f != null && t != null) "smooth_mix" else "partial_offline"
         }
+        val fBpm = f?.bpm ?: 0f
+        val tBpm = t?.bpm ?: 0f
+        val speedRatio = computeStartSpeedRatio(fBpm, tBpm)
         return AutoMixPlan(
             smart = f != null && t != null,
             fadeDurationMs = maxOf(2, fadeSec) * 1000L,
@@ -163,7 +188,10 @@ object AutoMixClient {
             outroCueMs = f?.outroCueMs ?: 0L,
             gainOut = f?.recommendedGain ?: 1f,
             gainIn = t?.recommendedGain ?: 1f,
-            mixStyle = mixStyle
+            mixStyle = mixStyle,
+            fromBpm = fBpm,
+            toBpm = tBpm,
+            startSpeedRatio = speedRatio
         )
     }
 
@@ -280,7 +308,13 @@ object AutoMixClient {
                     outroCueMs = j.optLong("outro_cue_ms", 0L).coerceAtLeast(0L),
                     gainOut = j.optDouble("gain_out", 1.0).toFloat().coerceIn(0.68f, 1.32f),
                     gainIn = j.optDouble("gain_in", 1.0).toFloat().coerceIn(0.68f, 1.32f),
-                    mixStyle = j.optString("mix_style", "equal_power_fallback")
+                    mixStyle = j.optString("mix_style", "equal_power_fallback"),
+                    fromBpm = j.optDouble("from_bpm", 0.0).toFloat().coerceIn(0f, 240f),
+                    toBpm = j.optDouble("to_bpm", 0.0).toFloat().coerceIn(0f, 240f),
+                    startSpeedRatio = computeStartSpeedRatio(
+                        j.optDouble("from_bpm", 0.0).toFloat(),
+                        j.optDouble("to_bpm", 0.0).toFloat()
+                    )
                 )
             }
         }.getOrNull()

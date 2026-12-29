@@ -33,6 +33,8 @@ object PlayerSettingsPreferences {
     private const val KEY_OFFLINE_ONLY = "offline_only_mode"
     private const val KEY_OFFLINE_STORAGE_CAP_MB = "offline_storage_cap_mb"
     private const val KEY_DOWNLOAD_NOTIF_MODE = "download_notif_mode"
+    private const val KEY_SOFT_VOLUME_PCT = "soft_volume_pct"
+    const val ACTION_SOFT_VOLUME_CHANGED = "com.minimalpulse.music.action.SOFT_VOLUME_CHANGED"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -42,6 +44,28 @@ object PlayerSettingsPreferences {
 
     fun setOfflineOnlyEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_OFFLINE_ONLY, enabled).apply()
+    }
+
+    /**
+     * In-app fine-grained soft volume attenuation in 2% steps (10..100%).
+     * Lets users dial volume smoothly below Android hardware step 1 on loud Bluetooth earbuds.
+     */
+    fun getSoftVolumePercent(context: Context): Int =
+        prefs(context).getInt(KEY_SOFT_VOLUME_PCT, 100).coerceIn(10, 100)
+
+    fun setSoftVolumePercent(context: Context, percent: Int) {
+        val clamped = percent.coerceIn(10, 100)
+        prefs(context).edit().putInt(KEY_SOFT_VOLUME_PCT, clamped).apply()
+    }
+
+    /**
+     * Perceptual logarithmic-like gain multiplier (x^1.75) so low percentages feel gentle and even.
+     */
+    fun getEffectiveVolumeMultiplier(context: Context): Float {
+        val pct = getSoftVolumePercent(context)
+        if (pct >= 100) return 1f
+        val norm = (pct / 100.0).coerceIn(0.10, 1.0)
+        return Math.pow(norm, 1.75).toFloat().coerceIn(0.018f, 1f)
     }
 
     /**
