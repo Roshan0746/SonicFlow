@@ -114,6 +114,52 @@ fun TrackOptionsBottomSheet(
     val context = LocalContext.current
     val heartColor = Color(0xFFFF6B8A)
 
+    var showArtistPicker by remember { mutableStateOf(false) }
+    val pickerArtists = remember(track.artist) {
+        track.artist
+            .split(Regex("\\s*(?:,|&|;|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bwith\\b)\\s*", RegexOption.IGNORE_CASE))
+            .map { it.trim() }
+            .filter { it.length >= 2 }
+            .distinctBy { it.lowercase() }
+    }
+
+    if (showArtistPicker && onGoToArtistByName != null) {
+        InWindowBottomSheet(
+            onDismiss = { showArtistPicker = false },
+            containerColor = if (sheetIsDark()) Color(0xFF000000) else MaterialTheme.colorScheme.surfaceContainerLow
+        ) { _ ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Select Artist",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                )
+                GroupedSheetCard {
+                    pickerArtists.forEachIndexed { idx, artistName ->
+                        if (idx > 0) CardRowDivider()
+                        GroupedOptionRow(
+                            icon = Icons.Rounded.Person,
+                            label = artistName,
+                            showChevron = true,
+                            onClick = {
+                                showArtistPicker = false
+                                dismissAndRun(true) { onGoToArtistByName(artistName) }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     InWindowBottomSheet(
         onDismiss = onDismiss,
         containerColor = if (sheetIsDark()) Color(0xFF000000) else MaterialTheme.colorScheme.surfaceContainerLow
@@ -348,27 +394,20 @@ fun TrackOptionsBottomSheet(
                         .map { it.trim() }
                         .filter { it.length >= 2 }
                         .distinctBy { it.lowercase() }
-                    if (splitArtists.size > 1 && onGoToArtistByName != null) {
-                        splitArtists.take(4).forEach { artistName ->
-                            CardRowDivider()
-                            GroupedOptionRow(
-                                icon = Icons.Rounded.Person,
-                                label = "Go to $artistName",
-                                subtitle = "Artist page",
-                                showChevron = true,
-                                onClick = { dismissAndRun(true) { onGoToArtistByName(artistName) } }
-                            )
+                    CardRowDivider()
+                    GroupedOptionRow(
+                        icon = Icons.Rounded.Person,
+                        label = "Go to artist",
+                        subtitle = track.artist,
+                        showChevron = true,
+                        onClick = {
+                            if (splitArtists.size > 1 && onGoToArtistByName != null) {
+                                showArtistPicker = true
+                            } else if (onGoToArtist != null) {
+                                dismissAndRun(true, onGoToArtist)
+                            }
                         }
-                    } else if (onGoToArtist != null) {
-                        CardRowDivider()
-                        GroupedOptionRow(
-                            icon = Icons.Rounded.Person,
-                            label = "Go to artist",
-                            subtitle = track.artist,
-                            showChevron = true,
-                            onClick = { dismissAndRun(true, onGoToArtist) }
-                        )
-                    }
+                    )
                 }
                 if (onGoToAlbum != null) {
                     CardRowDivider()
