@@ -415,18 +415,18 @@ fun MinimalPulseAppRoot(
                     }
                 }
 
-                // V58 Taller top progressive blur scrim (0% -> 100% silky melt under status bar)
+                // Soft top progressive blur scrim so scrolled titles melt smoothly under status bar
                 if (true) {
                     val topFadeBg = MaterialTheme.colorScheme.background
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(22.dp)
                             .align(Alignment.TopCenter)
                             .hazeChild(state = rootHazeState) {
                                 backgroundColor = topFadeBg
-                                tints = listOf(HazeTint(topFadeBg.copy(alpha = 0.42f)))
-                                blurRadius = 18.dp
+                                tints = listOf(HazeTint(topFadeBg.copy(alpha = 0.50f)))
+                                blurRadius = 16.dp
                                 progressive = HazeProgressive.verticalGradient(
                                     startIntensity = 1f,
                                     endIntensity = 0f
@@ -435,34 +435,23 @@ fun MinimalPulseAppRoot(
                             }
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(topFadeBg.copy(alpha = 0.58f), Color.Transparent)
+                                    listOf(topFadeBg.copy(alpha = 0.65f), Color.Transparent)
                                 )
                             )
                     )
                 }
 
-                // V58 Bottom progressive blur scrim behind blurred MiniPlayerBar & floating M4 dock
+                // Soft bottom scrim behind blurred MiniPlayerBar & floating M4 dock
                 if (true) {
                     val fadeBg = MaterialTheme.colorScheme.background
-                    val showMini = currentTab != AppTab.HOME && playerState.currentTrack != null
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (showMini) 150.dp else 112.dp)
+                            .height(if (currentTab != AppTab.HOME && playerState.currentTrack != null) 136.dp else 72.dp)
                             .align(Alignment.BottomCenter)
-                            .hazeChild(state = rootHazeState) {
-                                backgroundColor = fadeBg
-                                tints = listOf(HazeTint(fadeBg.copy(alpha = 0.36f)))
-                                blurRadius = 22.dp
-                                progressive = HazeProgressive.verticalGradient(
-                                    startIntensity = 0f,
-                                    endIntensity = 1f
-                                )
-                                fallbackTint = HazeTint(fadeBg.copy(alpha = 0.74f))
-                            }
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.Transparent, fadeBg.copy(alpha = 0.56f))
+                                    listOf(Color.Transparent, fadeBg.copy(alpha = 0.42f))
                                 )
                             )
                     )
@@ -503,14 +492,14 @@ fun MinimalPulseAppRoot(
                             .clip(CircleShape)
                             .hazeChild(state = rootHazeState) {
                                 backgroundColor = dockGlassBg
-                                tints = listOf(HazeTint(dockGlassBg.copy(alpha = 0.50f)))
+                                tints = listOf(HazeTint(dockGlassBg.copy(alpha = 0.56f)))
                                 blurRadius = 22.dp
                                 noiseFactor = 0.04f
                                 fallbackTint = HazeTint(dockGlassBg.copy(alpha = 0.92f))
                             }
                             .border(
                                 width = 1.dp,
-                                color = Color.White.copy(alpha = 0.20f),
+                                color = Color.White.copy(alpha = 0.16f),
                                 shape = CircleShape
                             )
                             .padding(horizontal = 5.dp, vertical = 5.dp),
@@ -594,7 +583,7 @@ fun MinimalPulseAppRoot(
                             .clip(CircleShape)
                             .hazeChild(state = rootHazeState) {
                                 backgroundColor = dockGlassBg
-                                tints = listOf(HazeTint(searchBg.copy(alpha = if (searchSelected) 0.88f else 0.56f)))
+                                tints = listOf(HazeTint(searchBg.copy(alpha = if (searchSelected) 0.88f else 0.64f)))
                                 blurRadius = 22.dp
                                 noiseFactor = 0.04f
                                 fallbackTint = HazeTint(searchBg.copy(alpha = 0.92f))

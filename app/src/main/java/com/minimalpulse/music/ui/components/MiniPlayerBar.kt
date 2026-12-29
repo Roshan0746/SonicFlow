@@ -191,7 +191,7 @@ fun MiniPlayerBar(
                     if (hazeState != null) {
                         Modifier.hazeChild(state = hazeState) {
                             backgroundColor = miniGlassBg
-                            tints = listOf(HazeTint(miniGlassBg.copy(alpha = 0.50f)))
+                            tints = listOf(HazeTint(miniGlassBg.copy(alpha = 0.56f)))
                             blurRadius = 22.dp
                             noiseFactor = 0.04f
                             fallbackTint = HazeTint(miniGlassBg.copy(alpha = 0.90f))

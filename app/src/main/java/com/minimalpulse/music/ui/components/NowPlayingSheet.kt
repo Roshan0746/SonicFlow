@@ -814,14 +814,14 @@ fun NowPlayingSheet(
                     .clip(CircleShape)
                     .hazeChild(state = npHazeState) {
                         backgroundColor = bgColor
-                        tints = listOf(HazeTint(Color.White.copy(alpha = 0.05f)), HazeTint(bgColor.copy(alpha = 0.48f)))
+                        tints = listOf(HazeTint(Color.White.copy(alpha = 0.05f)), HazeTint(bgColor.copy(alpha = 0.56f)))
                         blurRadius = 22.dp
                         noiseFactor = 0.04f
                         fallbackTint = HazeTint(bgColor.copy(alpha = 0.88f))
                     }
                     .border(
                         width = 1.dp,
-                        color = Color.White.copy(alpha = 0.17f),
+                        color = Color.White.copy(alpha = 0.14f),
                         shape = CircleShape
                     )
                     .padding(horizontal = 10.dp, vertical = 8.dp),
