@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Pixel Player</string>
+    <string name="channel_playback_name">Playback</string>
+    <string name="channel_downloads_name">Offline Downloads</string>
+</resources>
