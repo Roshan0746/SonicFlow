@@ -43,6 +43,8 @@ import com.minimalpulse.music.MainActivity
 import com.minimalpulse.music.R
 import com.minimalpulse.music.core.audio.AudioEffectSessionHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
+import com.minimalpulse.music.core.sync.AutoMixClient
+import com.minimalpulse.music.core.sync.AutoMixPlan
 import com.minimalpulse.music.widget.PixelMiniWidgetProvider
 import com.minimalpulse.music.core.prefs.DownloadOrigin
 import com.minimalpulse.music.data.download.OfflineDownloadManager
@@ -105,6 +107,8 @@ class PlaybackService : MediaSessionService() {
     private var crossfadePlayer: ExoPlayer? = null
     private var crossfadeJob: Job? = null
     private var preparedNextMediaId: String? = null
+    private var activeMixPlan: AutoMixPlan? = null
+    private var mixPlanAppliedStart: Boolean = false
     private var isCrossfading: Boolean = false
     private var streamCache: SimpleCache? = null
     private var effectSessionOpened = false
@@ -554,6 +558,8 @@ class PlaybackService : MediaSessionService() {
     private fun resetCrossfadeState(restoreVolume: Boolean) {
         isCrossfading = false
         preparedNextMediaId = null
+        activeMixPlan = null
+        mixPlanAppliedStart = false
         crossfadeProgress = 0f
         crossfadeNextTitle = null
         crossfadeNextArtworkUrl = null
@@ -612,7 +618,7 @@ class PlaybackService : MediaSessionService() {
                     continue
                 }
 
-                // Phase 1: Pre-buffer next item 10s before crossfade window so handoff has zero gap
+                // Phase 1: Pre-buffer next item + asynchronously query AWS EC2 AutoMix Brain
                 if (remaining <= xfMs + 10_000L && preparedNextMediaId != nextItem.mediaId) {
                     resetCrossfadeState(restoreVolume = true)
                     runCatching {
@@ -622,6 +628,18 @@ class PlaybackService : MediaSessionService() {
                         xf.playWhenReady = false
                         preparedNextMediaId = nextItem.mediaId
                     }
+                    val curId = player.currentMediaItem?.mediaId.orEmpty()
+                    val nextId = nextItem.mediaId
+                    val curUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
+                    val nextUri = nextItem.localConfiguration?.uri?.toString()
+                    serviceScope.launch {
+                        AutoMixClient.analyzeIfNeeded(this@PlaybackService, curId, curUri, duration)
+                        AutoMixClient.analyzeIfNeeded(this@PlaybackService, nextId, nextUri, 0L)
+                        val plan = AutoMixClient.fetchMixPlan(this@PlaybackService, curId, nextId, xfSec)
+                        if (preparedNextMediaId == nextId && plan != null) {
+                            activeMixPlan = plan
+                        }
+                    }
                 }
 
                 if (xf.playerError != null) {
@@ -630,22 +648,35 @@ class PlaybackService : MediaSessionService() {
                     continue
                 }
 
-                // Phase 2: Equal-power cosine/sine crossfade (constant perceived loudness, zero -3dB dip)
+                // Phase 2: Smart AutoMix equal-power crossfade (silence trim + loudness match + adaptive duration)
                 val xfReady = xf.playbackState == Player.STATE_READY && xf.playerError == null
-                if (remaining <= xfMs && preparedNextMediaId == nextItem.mediaId && xfReady) {
+                val mixPlan = activeMixPlan
+                val effectiveXfMs = mixPlan?.fadeDurationMs?.coerceIn(2_000L, xfMs) ?: xfMs
+                val outroEndMs = if (mixPlan != null && mixPlan.outroCueMs in (effectiveXfMs + 10_000L)..duration) {
+                    mixPlan.outroCueMs
+                } else duration
+                val effectiveRemaining = (outroEndMs - pos).coerceAtLeast(0L)
+
+                if (effectiveRemaining <= effectiveXfMs && preparedNextMediaId == nextItem.mediaId && xfReady) {
                     if (!isCrossfading) {
                         isCrossfading = true
+                        if (!mixPlanAppliedStart && mixPlan != null && mixPlan.nextStartMs > 0L) {
+                            mixPlanAppliedStart = true
+                            runCatching { xf.seekTo(mixPlan.nextStartMs) }
+                        }
                         runCatching { xf.play() }
                     }
-                    val t = ((xfMs - remaining).toFloat() / xfMs.toFloat()).coerceIn(0f, 1f)
+                    val t = ((effectiveXfMs - effectiveRemaining).toFloat() / effectiveXfMs.toFloat()).coerceIn(0f, 1f)
                     val angle = t * (Math.PI / 2.0)
-                    player.volume = cos(angle).toFloat().coerceIn(0f, 1f)
-                    xf.volume = sin(angle).toFloat().coerceIn(0f, 1f)
+                    val gOut = mixPlan?.gainOut ?: 1f
+                    val gIn = mixPlan?.gainIn ?: 1f
+                    player.volume = (cos(angle).toFloat() * gOut).coerceIn(0f, 1f)
+                    xf.volume = (sin(angle).toFloat() * gIn).coerceIn(0f, 1f)
                     crossfadeProgress = t
                     crossfadeNextTitle = nextItem.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
                     crossfadeNextArtworkUrl = nextItem.mediaMetadata.artworkUri?.toString()
 
-                    if (t >= 0.98f || remaining <= 120L) {
+                    if (t >= 0.98f || effectiveRemaining <= 120L) {
                         val handoffPos = xf.currentPosition.coerceAtLeast(0L)
                         isCrossfading = false
                         preparedNextMediaId = null

@@ -1,3 +1,7 @@
+## V70
+- **Live AWS EC2 AutoMix Brain Integration (`AutoMixClient.kt`, `PlaybackService.kt`)**: Connects to `/automix/analyze` & `/automix/pair` on port `8000` with short timeouts and full offline fallback. Trims dead intro/outro silence, applies `-14 dB` loudness matching (`gainOut`/`gainIn`), and picks adaptive fade durations (`dreamy_blend`, `smooth_mix`, `tight_handoff`).
+- **Settings Hub Redesign (`PixelSettingsScreen.kt`, `MinimalPulseAppRoot.kt`)**: Moved `Log Out` into a dedicated subtle red card at the bottom (zero accidental taps), added an inline `Dark Mode` quick toggle under `PREFERENCES`, added `Replay App Tour` under `SYSTEM`, and added an inline version pill on `About Pixel Player`.
+
 ## V69
 - **Zero-Jump End-of-Crossfade Fix (`NowPlayingSheet.kt`)**: Replaced `animateFloatAsState` with a one-way `Animatable(0f)` that snaps to `0f` instantaneously on `track.id` handoff (eliminates the 160ms reverse zoom/flash jump), added `nextArtUrl != track.artworkUrl` continuity guard, and added smooth `AnimatedContent` fade on `track.artist` so `"Mixing in • Up next"` dissolves cleanly into the new artist name.
 

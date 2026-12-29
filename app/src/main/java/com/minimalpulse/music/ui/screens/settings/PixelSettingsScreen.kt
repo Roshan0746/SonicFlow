@@ -57,6 +57,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Info
@@ -172,6 +175,7 @@ fun PixelSettingsScreen(
     onCloudPushNow: () -> Unit = {},
     onCloudPullNow: () -> Unit = {},
     onCloudLogout: () -> Unit = {},
+    onReplayTour: () -> Unit = {},
     onResetTasteProfile: () -> Unit = {},
     onClearAllOffline: () -> Unit = {},
     onBackupRestored: () -> Unit,
@@ -555,23 +559,7 @@ fun PixelSettingsScreen(
                                 )
                             }
                         }
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
-                                .bouncyPress(
-                                    scale = 0.92f,
-                                    onClick = onCloudLogout
-                                )
-                                .padding(horizontal = 11.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "Logout",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
+
                     }
 
                     val syncPending = CloudSyncClient.isPending(context)
@@ -670,6 +658,15 @@ fun PixelSettingsScreen(
                     title = "Appearance",
                     subtitle = "${themeMode.name.lowercase().replaceFirstChar { it.uppercase() }} • Adaptive album colors",
                     onClick = { settingsPage = "appearance" }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsSwitchRow(
+                    title = "Dark Mode",
+                    subtitle = if (isDark) "On • Switch to light theme" else "Off • Switch to dark theme",
+                    checked = isDark,
+                    onCheckedChange = { wantDark ->
+                        onThemeModeChange(if (wantDark) ThemeMode.DARK else ThemeMode.LIGHT)
+                    }
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsNavItem(
@@ -1367,11 +1364,52 @@ fun PixelSettingsScreen(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
                 SettingsNavItem(
+                    icon = Icons.Rounded.Explore,
+                    title = "Replay App Tour",
+                    subtitle = "Walk through the 7-step spotlight guide",
+                    onClick = onReplayTour
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsNavItem(
                     icon = Icons.Rounded.Info,
                     title = "About Pixel Player",
-                    subtitle = "v${com.minimalpulse.music.BuildConfig.VERSION_NAME} • Creator • Open-source stack",
+                    subtitle = "Creator • Open-source stack • Updates",
+                    badgeText = "v${com.minimalpulse.music.BuildConfig.VERSION_NAME}",
                     onClick = { settingsPage = "about" }
                 )
+            }
+
+            if (syncSession != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PixelShapes.Card)
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.10f))
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.24f),
+                            shape = PixelShapes.Card
+                        )
+                        .bouncyPress(scale = 0.96f, onClick = onCloudLogout)
+                        .padding(vertical = 15.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Logout,
+                        contentDescription = "Log Out",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Log Out",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
 
@@ -1919,6 +1957,7 @@ private fun SettingsNavItem(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     subtitle: String,
+    badgeText: String? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -1959,6 +1998,22 @@ private fun SettingsNavItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+        if (!badgeText.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = badgeText,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
         }
         Icon(
             imageVector = Icons.Rounded.ChevronRight,

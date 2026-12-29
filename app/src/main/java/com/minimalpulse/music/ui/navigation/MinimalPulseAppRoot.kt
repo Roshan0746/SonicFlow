@@ -639,6 +639,12 @@ fun MinimalPulseAppRoot(
                 onCloudPushNow = viewModel::pushCloudSyncNow,
                 onCloudPullNow = viewModel::pullCloudSyncNow,
                 onCloudLogout = viewModel::logoutCloudSync,
+                onReplayTour = {
+                    PlayerSettingsPreferences.setAppTourCompleted(context, false)
+                    showSettingsScreen = false
+                    currentTab = AppTab.HOME
+                    showAppTour = true
+                },
                 onResetTasteProfile = viewModel::resetTasteProfile,
                 onClearAllOffline = viewModel::clearAllOfflineDownloads,
                 onBackupRestored = viewModel::reloadAfterRestore,
