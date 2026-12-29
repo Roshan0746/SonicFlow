@@ -47,6 +47,9 @@ interface MusicDao {
         updatedAtMs: Long = System.currentTimeMillis()
     )
 
+    @Query("UPDATE tracks SET downloadStatus = 'NOT_DOWNLOADED', downloadProgress = 0.0, updatedAtMs = :updatedAtMs WHERE downloadStatus = 'FAILED'")
+    suspend fun clearFailedDownloadStatuses(updatedAtMs: Long = System.currentTimeMillis())
+
     @Query("DELETE FROM tracks WHERE id = :trackId")
     suspend fun deleteTrackById(trackId: String)
 

@@ -1,3 +1,8 @@
+## V93
+- Permanently clears failed download statuses in Room DB when tapping "Clear" (never reappears after refresh or restart)
+- Compacted Library search bar to a sleek 42dp pill matching the rest of Pixel Player's M3 Expressive UI
+- Added status bar inset padding to Queue sheet so Queue / Repeat / Clear sit cleanly below the top system icons
+
 ## V92
 - Fixed real dual-stack vs IPv4 hedged racing: per-thread OkHttpClient in NewPipeExtractor + IPv6 fallback preserved for NAT64/DNS64
 - Hardened HedgedStreamResolver: network-keyed URL cache, atomic circuit breakers, strict total deadline budget, forceRefresh bypass, and 2-strike IPv4 learning/recovery

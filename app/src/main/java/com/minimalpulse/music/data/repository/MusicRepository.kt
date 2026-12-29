@@ -142,6 +142,10 @@ class MusicRepository @Inject constructor(
         }
     }
 
+    suspend fun clearFailedDownloads() {
+        musicDao.clearFailedDownloadStatuses()
+    }
+
     suspend fun clearRecentSearches() = musicDao.clearRecentSearches()
 
     suspend fun resolveStreamUrl(track: Track): String? {

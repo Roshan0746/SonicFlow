@@ -549,6 +549,9 @@ class MainViewModel @Inject constructor(
     fun clearFailedDownloads() {
         OfflineMetaStore.clearFailures(appContext)
         _failedDownloads.value = emptyList()
+        viewModelScope.launch {
+            runCatching { repository.clearFailedDownloads() }
+        }
     }
 
     private fun buildOfflineSuggestions(seed: Track, previousIds: Set<String>): List<Track> {
