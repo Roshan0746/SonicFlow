@@ -974,6 +974,9 @@ fun MinimalPulseAppRoot(
                 onGoToArtist = if (menuTrack.artist.isNotBlank()) {
                     { viewModel.openArtist(menuTrack.artist, menuTrack.artworkUrl, menuTrack) }
                 } else null,
+                onGoToArtistByName = { artistName ->
+                    viewModel.openArtist(artistName, menuTrack.artworkUrl, menuTrack)
+                },
                 onDismiss = { selectedTrackForMenu = null },
                 onPlayNext = { viewModel.queueManager.playNext(menuTrack) },
                 onAddToQueue = { viewModel.queueManager.addToQueue(menuTrack) },
@@ -984,9 +987,7 @@ fun MinimalPulseAppRoot(
                 onDownloadAction = { viewModel.onDownloadAction(menuTrack) },
                 onTogglePinOffline = { viewModel.togglePinOffline(menuTrack.id) },
                 albumLabel = AlbumResolver.resolveAlbumName(menuTrack),
-                onGoToAlbum = AlbumResolver.resolveAlbumName(menuTrack)?.let {
-                    { viewModel.openAlbum(menuTrack) }
-                },
+                onGoToAlbum = { viewModel.openAlbum(menuTrack) },
                 onGoToQueue = { showQueueSheet = true },
                 sleepRemainingSec = playerState.sleepRemainingSec,
                 sleepEndOfTrack = playerState.sleepEndOfTrack,

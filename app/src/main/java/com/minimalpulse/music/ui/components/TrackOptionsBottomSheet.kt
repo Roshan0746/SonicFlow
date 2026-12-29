@@ -98,6 +98,7 @@ fun TrackOptionsBottomSheet(
     onTogglePinOffline: (() -> Unit)? = null,
     albumLabel: String? = null,
     onGoToArtist: (() -> Unit)? = null,
+    onGoToArtistByName: ((String) -> Unit)? = null,
     onGoToAlbum: (() -> Unit)? = null,
     onGoToQueue: () -> Unit,
     onEditTags: () -> Unit,
@@ -341,22 +342,40 @@ fun TrackOptionsBottomSheet(
                     label = "Add to playlist",
                     onClick = { dismissAndRun(true, onAddToPlaylist) }
                 )
-                if (onGoToArtist != null && track.artist.isNotBlank()) {
-                    CardRowDivider()
-                    GroupedOptionRow(
-                        icon = Icons.Rounded.Person,
-                        label = "Go to artist",
-                        subtitle = track.artist,
-                        showChevron = true,
-                        onClick = { dismissAndRun(true, onGoToArtist) }
-                    )
+                if ((onGoToArtist != null || onGoToArtistByName != null) && track.artist.isNotBlank()) {
+                    val splitArtists = track.artist
+                        .split(Regex("\\s*(?:,|&|;|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bwith\\b)\\s*", RegexOption.IGNORE_CASE))
+                        .map { it.trim() }
+                        .filter { it.length >= 2 }
+                        .distinctBy { it.lowercase() }
+                    if (splitArtists.size > 1 && onGoToArtistByName != null) {
+                        splitArtists.take(4).forEach { artistName ->
+                            CardRowDivider()
+                            GroupedOptionRow(
+                                icon = Icons.Rounded.Person,
+                                label = "Go to $artistName",
+                                subtitle = "Artist page",
+                                showChevron = true,
+                                onClick = { dismissAndRun(true) { onGoToArtistByName(artistName) } }
+                            )
+                        }
+                    } else if (onGoToArtist != null) {
+                        CardRowDivider()
+                        GroupedOptionRow(
+                            icon = Icons.Rounded.Person,
+                            label = "Go to artist",
+                            subtitle = track.artist,
+                            showChevron = true,
+                            onClick = { dismissAndRun(true, onGoToArtist) }
+                        )
+                    }
                 }
                 if (onGoToAlbum != null) {
                     CardRowDivider()
                     GroupedOptionRow(
                         icon = Icons.Rounded.Album,
                         label = "Go to album",
-                        subtitle = albumLabel,
+                        subtitle = albumLabel ?: "View movie / album tracks",
                         showChevron = true,
                         onClick = { dismissAndRun(true, onGoToAlbum) }
                     )
