@@ -132,7 +132,7 @@
                     android:id="@+id/w2_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_marginStart="6dp"
                     android:text="0:00/0:00"
                     android:textColor="#E6FFFFFF"
                     android:textSize="8.5sp"

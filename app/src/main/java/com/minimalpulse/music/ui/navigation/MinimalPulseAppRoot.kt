@@ -572,10 +572,16 @@ fun MinimalPulseAppRoot(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
                     .graphicsLayer {
                         scaleX = sheetParallaxScale
                         scaleY = sheetParallaxScale
                     }
+            }
             ) {
             NowPlayingSheet(
                 state = playerState,

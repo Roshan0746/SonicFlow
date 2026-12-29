@@ -1,6 +1,6 @@
-## Pixel Player V51
+## Pixel Player V52
 
-### Verified Google Sign-In & Auto Cloud Sync
-- Connected 1-Tap Google Sign-In directly to live EC2 `/sync/google-login` endpoint with real Google ID-token verification.
-- Playlists, listening history, and saved offline songs now auto-sync seamlessly across devices under your verified Gmail account.
-- Silent owner-only Beta OTA channel verified active (`prerelease: true` default for safe testing).
+### Account Backup Stats, Edge-Bleed Fix & Widget Polish
+- **Live Cloud Backup Bar**: Replaced redundant sync text in Settings with live counts (`X playlists • Y offline • Z history`) plus green/amber sync dot.
+- **Suggestions & Queue Edge Fix**: Added solid black backing behind the scaled Now Playing sheet so the Home screen never peeks on the left/right edges.
+- **Widget Offline & Duration Fix**: Fixed `OFFLINE` badge / checkmark detection using `SavedOfflineStore` + local file check, and prevented `0:00 / 0:00` duration flash while switching tracks.

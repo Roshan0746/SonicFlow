@@ -97,6 +97,8 @@ import android.app.Activity
 import com.minimalpulse.music.core.auth.GoogleSignInHelper
 import com.minimalpulse.music.core.backup.BackupHelper
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
+import com.minimalpulse.music.core.prefs.SavedOfflineStore
+import com.minimalpulse.music.core.prefs.PlayHistoryStore
 import com.minimalpulse.music.core.sync.CloudSyncSession
 import com.minimalpulse.music.core.sync.CloudSyncClient
 import com.minimalpulse.music.core.update.OtaUpdateHelper
@@ -514,6 +516,12 @@ fun PixelSettingsScreen(
                     }
 
                     val syncPending = CloudSyncClient.isPending(context)
+                    val offlineCount = remember(syncSession?.lastSyncedMs, playlistCount) {
+                        SavedOfflineStore.load(context).size
+                    }
+                    val historyCount = remember(syncSession?.lastSyncedMs, playlistCount) {
+                        PlayHistoryStore.load(context).size
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -521,25 +529,36 @@ fun PixelSettingsScreen(
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (syncPending) Color(0xFFFFB74D) else Color(0xFF66BB6A)
-                                )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (syncPending) Color(0xFFFFB74D) else Color(0xFF66BB6A))
+                            )
+                            Text(
+                                text = "$playlistCount playlists",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = "$offlineCount offline",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (syncPending) {
-                                "Auto-sync pending — will retry when online"
-                            } else {
-                                "Auto-sync active — playlists & saved songs stay backed up"
-                            },
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium
+                            text = "$historyCount history",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

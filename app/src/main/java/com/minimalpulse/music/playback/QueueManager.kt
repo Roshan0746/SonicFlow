@@ -602,8 +602,10 @@ class QueueManager @Inject constructor(
             isPlaying = snapshot.isPlaying,
             progressPercent = pct,
             positionMs = snapshot.positionMs,
-            durationMs = snapshot.durationMs,
-            isOffline = track.isLocal || track.isDownloaded
+            durationMs = snapshot.durationMs.takeIf { it > 0L } ?: track.durationMs,
+            isOffline = track.isLocal || track.isDownloaded ||
+                (track.playableUri.startsWith("/") && File(track.playableUri).exists()) ||
+                com.minimalpulse.music.core.prefs.SavedOfflineStore.load(context).any { it.id == track.id }
         )
     }
 
