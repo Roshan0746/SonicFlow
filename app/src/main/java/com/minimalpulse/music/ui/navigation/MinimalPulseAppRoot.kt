@@ -719,12 +719,10 @@ fun MinimalPulseAppRoot(
                     val localMatch = downloadedById[s.id]
                     when {
                         localMatch != null -> s.copy(
-                            isDownloaded = true,
                             downloadStatus = DownloadStatus.DOWNLOADED,
                             localPath = localMatch.localPath ?: s.localPath
                         )
                         s.id in savedOfflineIds -> s.copy(
-                            isDownloaded = true,
                             downloadStatus = DownloadStatus.DOWNLOADED
                         )
                         else -> s
