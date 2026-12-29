@@ -433,27 +433,21 @@ fun MinimalPulseAppRoot(
                     onOpenQueue = { showQueueSheet = true },
                     onSkipNext = viewModel.queueManager::skipNext,
                     onSkipPrevious = viewModel.queueManager::skipPrevious,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 74.dp)
                 )
-            }
 
-            // M4 Expressive Frosted Split Pill Dock + Detached Search FAB (Set 3 Soft Duotone icons)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-                            )
-                        )
-                    )
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
+                // M4 Expressive True Floating Split Pill Dock + Detached Search FAB (zero black strip)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -572,6 +566,7 @@ fun MinimalPulseAppRoot(
                         )
                     }
                 }
+            }
             }
         }
 

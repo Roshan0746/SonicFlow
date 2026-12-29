@@ -1,6 +1,5 @@
-## Pixel Player V54
-
-### M4 Frosted Split Pill Dock & Suggestions Offline Badges
-- **M4 Split Pill Dock**: Replaced the bottom bar with a sleek frosted translucent `Home` + `Library` pill and detached circular `Search` FAB with subtle gradient blur fade.
-- **Icon Set 3 (Soft Duotone Music Vibe)**: Updated all nav icons to smaller (`18dp`), crisp, balanced arch Home, music note Library, and sparkle Search vectors with `12.5sp` aligned typography.
-- **Suggestions Offline `✓` Badge**: Already-downloaded songs in Suggestions now automatically display an animated checkmark badge so you instantly know which tracks are offline.
+## Pixel Player V56
+- **V55 Floating M4 Home Dock preserved**: Zero black strip, detached Search FAB, lifted MiniPlayerBar.
+- **Now Playing Floating Glass Deck**: Bottom controls (Shuffle, Prev, Play/Pause, Next, Repeat) sit inside a subtle frosted glass capsule matching the M4 dock.
+- **Now Playing Top & Action Pills**: Subtle hairline glass borders on collapse, live status pill, queue, Suggestions/Queue pills, and track actions with unified icon/font sizing.
+- **Library Glass Split Filter Pill + Shuffle FAB**: Downloads / Device / Playlists inside one M4 frosted pill bar with a detached circular Shuffle button right beside it.

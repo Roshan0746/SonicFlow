@@ -20,6 +20,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -94,6 +95,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -363,74 +365,114 @@ fun LibraryScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
+        // V56 M4 Frosted Glass Split Filter Pill + Detached Shuffle FAB
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            item {
-                FilterChip(
-                    selected = selectedFilter == 0,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedFilter = 0
-                        openedPlaylistId = null
-                    },
-                    label = {
-                        Text(
-                            "Downloads (${downloadedTracks.size})",
-                            maxLines = 1,
-                            softWrap = false,
-                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f))
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                        shape = CircleShape
                     )
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val filterTabs = listOf(
+                    Triple(0, "Downloads", downloadedTracks.size),
+                    Triple(1, "Device", visibleLocalTracks.size),
+                    Triple(2, "Playlists", playlists.size)
                 )
-            }
-            item {
-                FilterChip(
-                    selected = selectedFilter == 1,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedFilter = 1
-                        openedPlaylistId = null
-                    },
-                    label = {
+                filterTabs.forEach { (idx, label, count) ->
+                    val isSelected = selectedFilter == idx
+                    val pillBg by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        animationSpec = tween(200),
+                        label = "libFilterBg"
+                    )
+                    val pillFg by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(180),
+                        label = "libFilterFg"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .bouncyPress(
+                                scale = 0.94f,
+                                haptic = HapticFeedbackType.TextHandleMove,
+                                onClick = {
+                                    selectedFilter = idx
+                                    if (idx != 2) openedPlaylistId = null
+                                }
+                            )
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            "Device (${visibleLocalTracks.size})",
+                            text = if (isSelected) "$label $count" else label,
+                            fontSize = 11.5.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = pillFg,
                             maxLines = 1,
                             softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
                         )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                )
+                    }
+                }
             }
-            item {
-                FilterChip(
-                    selected = selectedFilter == 2,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedFilter = 2
-                    },
-                    label = {
-                        Text(
-                            "Playlists (${playlists.size})",
-                            maxLines = 1,
-                            softWrap = false,
-                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+
+            val shufflePool = when (selectedFilter) {
+                0 -> downloadedTracks
+                1 -> visibleLocalTracks
+                else -> downloadedTracks.ifEmpty { visibleLocalTracks }
+            }
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (shufflePool.isNotEmpty()) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+                        else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.60f)
                     )
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                        shape = CircleShape
+                    )
+                    .bouncyPress(
+                        scale = 0.92f,
+                        haptic = HapticFeedbackType.TextHandleMove,
+                        onClick = {
+                            if (shufflePool.isNotEmpty()) {
+                                val shuffled = shufflePool.shuffled()
+                                onPlayTrack(shuffled.first(), shuffled)
+                            }
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = "Shuffle",
+                    tint = if (shufflePool.isNotEmpty()) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

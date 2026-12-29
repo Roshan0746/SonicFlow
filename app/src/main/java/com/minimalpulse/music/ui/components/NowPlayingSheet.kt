@@ -344,7 +344,7 @@ fun NowPlayingSheet(
                     .background(Color.White.copy(alpha = 0.55f))
             )
 
-            // Top bar with frosted dark glass pills for guaranteed contrast over full-bleed art
+            // Top bar with subtle floating frosted glass pills matching M4 dock
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -352,11 +352,16 @@ fun NowPlayingSheet(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.36f))
+                        .background(Color.Black.copy(alpha = 0.34f))
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.16f),
+                            shape = CircleShape
+                        )
                         .bouncyPress(
-                            scale = 0.90f,
+                            scale = 0.92f,
                             haptic = HapticFeedbackType.TextHandleMove,
                             onClick = onCollapse
                         ),
@@ -365,82 +370,92 @@ fun NowPlayingSheet(
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = "Collapse",
-                        tint = Color.White
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "NOW PLAYING",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
-                        color = Color.White.copy(alpha = 0.78f)
-                    )
-                    val npStatus = if (state.sleepRemainingSec > 0) {
-                        "Sleep in ${formatTime(state.sleepRemainingSec * 1000L)}"
-                    } else if (isDownloading) {
-                        if (downloadPct > 0) "Saving offline $downloadPct%…" else "Saving offline…"
-                    } else if (state.isBuffering) {
-                        "Buffering audio…"
-                    } else if (isDownloaded) {
-                        "Offline • Ready"
-                    } else {
-                        "Pixel Player • Stream"
-                    }
-                    val shouldShimmer = state.isBuffering || isDownloading
-                    val statusDotColor by animateColorAsState(
-                        targetValue = when {
-                            isDownloaded -> Color(0xFF4ADE80)
-                            shouldShimmer -> MaterialTheme.colorScheme.primary
-                            else -> Color.White.copy(alpha = 0.70f)
-                        },
-                        animationSpec = tween(220),
-                        label = "npStatusDotColor"
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(statusDotColor)
+                val npStatus = if (state.sleepRemainingSec > 0) {
+                    "Sleep in ${formatTime(state.sleepRemainingSec * 1000L)}"
+                } else if (isDownloading) {
+                    if (downloadPct > 0) "Saving offline $downloadPct%…" else "Saving offline…"
+                } else if (state.isBuffering) {
+                    "Buffering…"
+                } else if (isDownloaded) {
+                    "Offline • Ready"
+                } else {
+                    "Pixel Player • Stream"
+                }
+                val shouldShimmer = state.isBuffering || isDownloading
+                val statusDotColor by animateColorAsState(
+                    targetValue = when {
+                        isDownloaded -> Color(0xFF4ADE80)
+                        shouldShimmer -> MaterialTheme.colorScheme.primary
+                        else -> Color.White.copy(alpha = 0.72f)
+                    },
+                    animationSpec = tween(220),
+                    label = "npStatusDotColor"
+                )
+                Row(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.34f))
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.15f),
+                            shape = CircleShape
                         )
-                        AnimatedContent(
-                            targetState = npStatus to shouldShimmer,
-                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                            label = "npStatusTransition"
-                        ) { (labelText, shimmer) ->
-                            if (shimmer) {
-                                ShimmerText(
-                                    text = labelText,
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    baseColor = Color.White.copy(alpha = 0.78f),
-                                    highlightColor = MaterialTheme.colorScheme.primary,
-                                    durationMillis = 1800
-                                )
-                            } else {
-                                Text(
-                                    text = labelText,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
+                        .padding(horizontal = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(statusDotColor)
+                    )
+                    AnimatedContent(
+                        targetState = npStatus to shouldShimmer,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        label = "npStatusTransition"
+                    ) { (labelText, shimmer) ->
+                        if (shimmer) {
+                            ShimmerText(
+                                text = labelText,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                baseColor = Color.White.copy(alpha = 0.80f),
+                                highlightColor = MaterialTheme.colorScheme.primary,
+                                durationMillis = 1800
+                            )
+                        } else {
+                            Text(
+                                text = labelText,
+                                fontSize = 11.5.sp,
+                                lineHeight = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.94f),
+                                maxLines = 1
+                            )
                         }
                     }
                 }
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.36f))
+                        .background(Color.Black.copy(alpha = 0.34f))
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.16f),
+                            shape = CircleShape
+                        )
                         .bouncyPress(
-                            scale = 0.90f,
+                            scale = 0.92f,
                             haptic = HapticFeedbackType.TextHandleMove,
                             onClick = onOpenQueue
                         ),
@@ -449,7 +464,8 @@ fun NowPlayingSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                         contentDescription = "Queue",
-                        tint = Color.White
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -555,46 +571,48 @@ fun NowPlayingSheet(
                 ) {
                     Row(
                         modifier = Modifier
-                            .height(34.dp)
+                            .height(36.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f))
-                            .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f), CircleShape)
                             .bouncyPress(
-                                scale = 0.93f,
+                                scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = onOpenSuggestions
                             )
-                            .padding(horizontal = 13.dp),
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = "Suggestions",
                             tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Text(
                             text = "Suggestions",
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
                         )
                     }
                     Row(
                         modifier = Modifier
-                            .height(34.dp)
+                            .height(36.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.80f))
-                            .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f), CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f), CircleShape)
                             .bouncyPress(
-                                scale = 0.93f,
+                                scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = onOpenQueue
                             )
-                            .padding(horizontal = 13.dp),
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
@@ -604,9 +622,11 @@ fun NowPlayingSheet(
                         )
                         Text(
                             text = "Queue",
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
                         )
                     }
                 }
@@ -664,11 +684,12 @@ fun NowPlayingSheet(
                 }
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.76f))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f), CircleShape)
                         .bouncyPress(
-                            scale = 0.90f,
+                            scale = 0.92f,
                             haptic = HapticFeedbackType.TextHandleMove,
                             onClick = onAddToPlaylist
                         ),
@@ -677,16 +698,18 @@ fun NowPlayingSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
                         contentDescription = "Add to playlist",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
                 Box(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.76f))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f), CircleShape)
                         .bouncyPress(
-                            scale = 0.90f,
+                            scale = 0.92f,
                             haptic = HapticFeedbackType.TextHandleMove,
                             onClick = onOpenMenu
                         ),
@@ -696,7 +719,7 @@ fun NowPlayingSheet(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = "More options",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -743,31 +766,40 @@ fun NowPlayingSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // M3 Expressive Chunky 5-Button Row
+            // V56 Subtle Floating Frosted Glass Control Deck (matches M4 dock)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f))
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                        shape = CircleShape
+                    )
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val shuffleBg by animateColorAsState(
                     targetValue = if (state.shuffleEnabled) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceVariant,
-                    animationSpec = tween(180),
+                    else Color.Transparent,
+                    animationSpec = tween(200),
                     label = "shuffleBg"
                 )
                 val shuffleTint by animateColorAsState(
                     targetValue = if (state.shuffleEnabled) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurface,
-                    animationSpec = tween(180),
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(200),
                     label = "shuffleTint"
                 )
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(shuffleBg)
                         .bouncyPress(
-                            scale = 0.90f,
+                            scale = 0.92f,
                             haptic = HapticFeedbackType.TextHandleMove,
                             onClick = onToggleShuffle
                         ),
@@ -776,20 +808,21 @@ fun NowPlayingSheet(
                     Icon(
                         imageVector = Icons.Rounded.Shuffle,
                         contentDescription = "Shuffle",
-                        tint = shuffleTint
+                        tint = shuffleTint,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
                 val kickPx = with(density) { 4.dp.toPx() }
                 Box(
                     modifier = Modifier
-                        .width(61.dp)
-                        .height(51.dp)
+                        .width(50.dp)
+                        .height(44.dp)
                         .graphicsLayer { translationX = prevKick.value }
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f))
                         .bouncyPress(
-                            scale = 0.90f,
+                            scale = 0.92f,
                             haptic = HapticFeedbackType.TextHandleMove,
                             onClick = {
                                 scope.launch {
@@ -811,28 +844,28 @@ fun NowPlayingSheet(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous",
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
 
                 MorphingPlayPauseButton(
                     isPlaying = state.isPlaying,
                     onClick = onTogglePlayPause,
-                    playingWidthBonus = 11.dp,
-                    size = 74.dp,
-                    iconSize = 34.dp,
-                    playingCorner = 24.dp
+                    playingWidthBonus = 8.dp,
+                    size = 64.dp,
+                    iconSize = 29.dp,
+                    playingCorner = 20.dp
                 )
 
                 Box(
                     modifier = Modifier
-                        .width(61.dp)
-                        .height(51.dp)
+                        .width(50.dp)
+                        .height(44.dp)
                         .graphicsLayer { translationX = nextKick.value }
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f))
                         .bouncyPress(
-                            scale = 0.90f,
+                            scale = 0.92f,
                             haptic = HapticFeedbackType.TextHandleMove,
                             onClick = {
                                 scope.launch {
@@ -854,30 +887,30 @@ fun NowPlayingSheet(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next",
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
 
                 val repeatActive = state.repeatMode != RepeatMode.OFF
                 val repeatBg by animateColorAsState(
                     targetValue = if (repeatActive) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceVariant,
-                    animationSpec = tween(180),
+                    else Color.Transparent,
+                    animationSpec = tween(200),
                     label = "repeatBg"
                 )
                 val repeatTint by animateColorAsState(
                     targetValue = if (repeatActive) MaterialTheme.colorScheme.onPrimaryContainer
-                    else MaterialTheme.colorScheme.onSurface,
-                    animationSpec = tween(180),
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(200),
                     label = "repeatTint"
                 )
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(repeatBg)
                         .bouncyPress(
-                            scale = 0.90f,
+                            scale = 0.92f,
                             haptic = HapticFeedbackType.TextHandleMove,
                             onClick = onCycleRepeat
                         ),
@@ -896,7 +929,8 @@ fun NowPlayingSheet(
                         Icon(
                             imageVector = if (mode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                             contentDescription = "Repeat",
-                            tint = repeatTint
+                            tint = repeatTint,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
