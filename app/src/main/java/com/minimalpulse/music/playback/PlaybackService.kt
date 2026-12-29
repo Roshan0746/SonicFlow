@@ -115,6 +115,8 @@ class PlaybackService : MediaSessionService() {
     private var isHandingOffCrossfade: Boolean = false
     private var streamCache: SimpleCache? = null
     private var effectSessionOpened = false
+    private lateinit var sharedAudioAttributes: AudioAttributes
+    private var mainPlayerListener: Player.Listener? = null
 
     private val widgetControlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -242,6 +244,7 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
+        sharedAudioAttributes = audioAttributes
 
         val cacheDir = File(cacheDir, "exo_stream_cache")
         val localCache = runCatching {
@@ -299,32 +302,18 @@ class PlaybackService : MediaSessionService() {
         val player = playerBuilder.build()
         exoPlayer = player
 
-        // Secondary pre-buffer player for equal-power Apple-Music-style crossfade
-        val xfAttrs = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
-        // Read-only SimpleCache factory so xfPlayer hits cached audio with zero write-lock contention
-        val xfMediaSourceFactory = if (localCache != null) {
-            val readOnlyCacheFactory = CacheDataSource.Factory()
-                .setCache(localCache)
-                .setUpstreamDataSourceFactory(resolvingFactory)
-                .setCacheWriteDataSinkFactory(null)
-                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-            DefaultMediaSourceFactory(readOnlyCacheFactory)
-        } else {
-            DefaultMediaSourceFactory(resolvingFactory)
-        }
+        // Symmetrical secondary player for true zero-hiccup Ping-Pong Dual-Player AutoMix swap
         val xfPlayer = ExoPlayer.Builder(this)
-            .setAudioAttributes(xfAttrs, false)
+            .setAudioAttributes(audioAttributes, false)
+            .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
-            .setMediaSourceFactory(xfMediaSourceFactory)
+            .setMediaSourceFactory(sharedMediaSourceFactory)
             .build()
         xfPlayer.volume = 0f
         crossfadePlayer = xfPlayer
         startCrossfadeMonitor()
 
-        player.addListener(object : Player.Listener {
+        val listener = object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 if (audioSessionId > 0 && PlayerSettingsPreferences.isExternalEqEnabled(this@PlaybackService)) {
                     AudioEffectSessionHelper.openSession(this@PlaybackService, audioSessionId)
@@ -333,8 +322,9 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                val active = exoPlayer ?: return
                 if (isPlaying && !effectSessionOpened && PlayerSettingsPreferences.isExternalEqEnabled(this@PlaybackService)) {
-                    val sessionId = player.audioSessionId
+                    val sessionId = active.audioSessionId
                     if (sessionId > 0) {
                         AudioEffectSessionHelper.openSession(this@PlaybackService, sessionId)
                         effectSessionOpened = true
@@ -351,30 +341,36 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-                mediaSession?.setCustomLayout(buildCustomLayout(player))
+                val active = exoPlayer ?: return
+                mediaSession?.setCustomLayout(buildCustomLayout(active))
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val active = exoPlayer ?: return
                 if (!isHandingOffCrossfade) {
                     resetCrossfadeState(restoreVolume = true)
                 }
-                if (player.isPlaying) startCrossfadeMonitor()
+                if (active.isPlaying) startCrossfadeMonitor()
                 mediaSession?.let { session ->
-                    session.setCustomLayout(buildCustomLayout(player))
-                    onUpdateNotification(session, player.isPlaying)
+                    session.setCustomLayout(buildCustomLayout(active))
+                    onUpdateNotification(session, active.isPlaying)
                 }
             }
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                val active = exoPlayer ?: return
                 mediaSession?.let { session ->
-                    onUpdateNotification(session, player.isPlaying)
+                    onUpdateNotification(session, active.isPlaying)
                 }
             }
 
             override fun onRepeatModeChanged(repeatMode: Int) {
-                mediaSession?.setCustomLayout(buildCustomLayout(player))
+                val active = exoPlayer ?: return
+                mediaSession?.setCustomLayout(buildCustomLayout(active))
             }
-        })
+        }
+        mainPlayerListener = listener
+        player.addListener(listener)
 
         val filter = IntentFilter(AudioEffectSessionHelper.ACTION_TOGGLE_EXTERNAL_EQ)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -708,8 +704,10 @@ class PlaybackService : MediaSessionService() {
                     crossfadeNextArtworkUrl = nextItem.mediaMetadata.artworkUri?.toString()
 
                     if (t >= 0.98f || effectiveRemaining <= 140L) {
-                        // V80 Surgical Zero-Jerk Handoff: block listener reset while seekTo fires so xf stays alive
-                        // through the full 240ms equal-power micro-crossfade, and hold steady targetG without post-fade jump.
+                        // V88 True Ping-Pong Dual-Player Swap:
+                        // Never seek or restart Song 2! Let xf keep singing uninterrupted on its live
+                        // AudioTrack while we copy the surrounding queue onto xf and promote xf to
+                        // be the active MediaSession player. Zero seek, zero decoder flush, zero Bluetooth hiccup.
                         val targetG = gIn.coerceIn(0.68f, 1.0f)
                         isHandingOffCrossfade = true
                         try {
@@ -723,35 +721,69 @@ class PlaybackService : MediaSessionService() {
                             crossfadeNextTitle = null
                             crossfadeNextArtworkUrl = null
                             runCatching {
-                                // V87 Zero-Hiccup Handoff: single clean seek + AudioTrack prime + phase-safe 60ms swap
-                                val liveXfStart = xf.currentPosition.coerceAtLeast(0L)
+                                // 1. Finish fading outgoing Song 1 cleanly to silence while Song 2 stays untouched
                                 player.volume = 0f
                                 xf.volume = targetG
-                                player.seekTo(nextIdx, liveXfStart + 35L)
-                                player.play()
-                                // Wait until main decoder is READY & actively outputting audio (while xf sings uninterrupted)
-                                var waited = 0
-                                while (waited < 1000 && (player.playbackState != Player.STATE_READY || !player.isPlaying)) {
-                                    delay(10L)
-                                    waited += 10
+
+                                // 2. Snapshot full queue around nextIdx and attach to xf WITHOUT interrupting index 0
+                                val totalCount = player.mediaItemCount
+                                val beforeItems = ArrayList<MediaItem>(nextIdx.coerceAtLeast(0))
+                                for (i in 0 until nextIdx) {
+                                    beforeItems.add(player.getMediaItemAt(i))
                                 }
-                                // Brief AudioTrack prime so hardware sink is hot before swap (zero double-seek!)
-                                delay(90L)
-                                // Tight 60ms equal-power swap (6 x 10ms) — eliminates comb-filter echo & hiccup!
-                                val steps = 6
-                                for (step in 1..steps) {
-                                    val k = step.toFloat() / steps.toFloat()
-                                    val microAngle = k * (Math.PI / 2.0)
-                                    player.volume = (targetG * sin(microAngle).toFloat()).coerceIn(0f, 1f)
-                                    xf.volume = (targetG * cos(microAngle).toFloat()).coerceIn(0f, 1f)
-                                    delay(10L)
+                                val afterCount = (totalCount - nextIdx - 1).coerceAtLeast(0)
+                                val afterItems = ArrayList<MediaItem>(afterCount)
+                                for (i in (nextIdx + 1) until totalCount) {
+                                    afterItems.add(player.getMediaItemAt(i))
                                 }
-                                xf.pause()
-                                xf.stop()
-                                xf.clearMediaItems()
-                                xf.volume = 0f
-                                // 4. Hold matched loudness steady (no post-fade ramp jump to 1.0f)
-                                player.volume = targetG
+                                val prevShuffle = player.shuffleModeEnabled
+                                val prevRepeat = player.repeatMode
+                                val oldSessionId = player.audioSessionId
+
+                                if (beforeItems.isNotEmpty()) {
+                                    xf.addMediaItems(0, beforeItems)
+                                }
+                                if (afterItems.isNotEmpty()) {
+                                    xf.addMediaItems(afterItems)
+                                }
+                                xf.shuffleModeEnabled = prevShuffle
+                                xf.repeatMode = prevRepeat
+
+                                // 3. Transfer listener & audio focus ownership BEFORE pausing old player
+                                val listener = mainPlayerListener
+                                if (listener != null) {
+                                    player.removeListener(listener)
+                                    xf.addListener(listener)
+                                }
+                                player.setAudioAttributes(sharedAudioAttributes, false)
+                                xf.setAudioAttributes(sharedAudioAttributes, true)
+
+                                // 4. Atomic Ping-Pong promotion (MediaSession + active refs)
+                                exoPlayer = xf
+                                crossfadePlayer = player
+                                mediaSession?.let { session ->
+                                    session.setPlayer(xf)
+                                    session.setCustomLayout(buildCustomLayout(xf))
+                                    onUpdateNotification(session, xf.isPlaying)
+                                }
+
+                                // 5. Re-bind external EQ (Poweramp) to new active audioSessionId if changed
+                                if (PlayerSettingsPreferences.isExternalEqEnabled(this@PlaybackService)) {
+                                    val newSessionId = xf.audioSessionId
+                                    if (newSessionId > 0 && newSessionId != oldSessionId) {
+                                        if (oldSessionId > 0) {
+                                            AudioEffectSessionHelper.closeSession(this@PlaybackService, oldSessionId)
+                                        }
+                                        AudioEffectSessionHelper.openSession(this@PlaybackService, newSessionId)
+                                        effectSessionOpened = true
+                                    }
+                                }
+
+                                // 6. Quietly park old player as standby crossfade deck
+                                player.pause()
+                                player.stop()
+                                player.clearMediaItems()
+                                player.volume = 0f
                             }
                         } finally {
                             isHandingOffCrossfade = false
