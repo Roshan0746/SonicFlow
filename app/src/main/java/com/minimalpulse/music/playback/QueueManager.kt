@@ -117,6 +117,16 @@ class QueueManager @Inject constructor(
                 startProgressTicker()
             } else {
                 stopProgressTicker()
+                val curPos = controller?.currentPosition?.coerceAtLeast(0L) ?: _state.value.positionMs
+                val qTracks = _state.value.queue.map { it.track }
+                if (qTracks.isNotEmpty()) {
+                    QueueStateStore.save(
+                        context = context,
+                        tracks = qTracks,
+                        currentIndex = _state.value.currentIndex,
+                        positionMs = curPos
+                    )
+                }
             }
         }
 
@@ -147,6 +157,11 @@ class QueueManager @Inject constructor(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (_state.value.sleepEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                controller?.pause()
+                _state.update { it.copy(sleepEndOfTrack = false, sleepRemainingSec = 0) }
+                emitQueueNotice("Sleep timer stopped playback")
+            }
             syncCurrentIndex()
         }
 
@@ -185,15 +200,22 @@ class QueueManager @Inject constructor(
         }
     }
 
+    fun setSleepTimerEndOfTrack() {
+        sleepTimerJob?.cancel()
+        controller?.volume = 1f
+        _state.update { it.copy(sleepRemainingSec = 0, sleepEndOfTrack = true) }
+        emitQueueNotice("Sleep timer: End of track")
+    }
+
     fun setSleepTimerMinutes(minutes: Int) {
         sleepTimerJob?.cancel()
         controller?.volume = 1f
         if (minutes <= 0) {
-            _state.update { it.copy(sleepRemainingSec = 0) }
+            _state.update { it.copy(sleepRemainingSec = 0, sleepEndOfTrack = false) }
             return
         }
         var remaining = minutes * 60
-        _state.update { it.copy(sleepRemainingSec = remaining) }
+        _state.update { it.copy(sleepRemainingSec = remaining, sleepEndOfTrack = false) }
         sleepTimerJob = scope.launch {
             while (remaining > 0) {
                 delay(1000L)

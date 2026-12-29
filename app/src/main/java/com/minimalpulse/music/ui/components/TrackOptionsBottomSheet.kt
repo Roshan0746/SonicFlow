@@ -23,12 +23,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
@@ -60,6 +62,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -91,7 +94,11 @@ fun TrackOptionsBottomSheet(
     onEditTags: () -> Unit,
     onShowInfo: () -> Unit,
     onDeleteFromDevice: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    sleepRemainingSec: Int = 0,
+    sleepEndOfTrack: Boolean = false,
+    onSetSleepTimerMinutes: ((Int) -> Unit)? = null,
+    onSetSleepTimerEndOfTrack: (() -> Unit)? = null
 ) {
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -333,6 +340,102 @@ fun TrackOptionsBottomSheet(
                 label = "Track info & audio specs",
                 onClick = { dismissAndRun(true, onShowInfo) }
             )
+
+            if (onSetSleepTimerMinutes != null && onSetSleepTimerEndOfTrack != null) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bedtime,
+                                contentDescription = "Sleep Timer",
+                                tint = if (sleepEndOfTrack || sleepRemainingSec > 0) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Sleep Timer",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = when {
+                                sleepEndOfTrack -> "End of track"
+                                sleepRemainingSec > 0 -> "${(sleepRemainingSec + 59) / 60}m left"
+                                else -> "Off"
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (sleepEndOfTrack || sleepRemainingSec > 0) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val timerItems = listOf(
+                            "Off" to (-1),
+                            "End" to (-2),
+                            "15m" to 15,
+                            "30m" to 30,
+                            "45m" to 45,
+                            "60m" to 60
+                        )
+                        timerItems.forEach { (label, code) ->
+                            val isActive = when (code) {
+                                -1 -> !sleepEndOfTrack && sleepRemainingSec == 0
+                                -2 -> sleepEndOfTrack
+                                else -> !sleepEndOfTrack && sleepRemainingSec > 0 && ((sleepRemainingSec + 59) / 60) == code
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isActive) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        when (code) {
+                                            -1 -> onSetSleepTimerMinutes(0)
+                                            -2 -> onSetSleepTimerEndOfTrack()
+                                            else -> onSetSleepTimerMinutes(code)
+                                        }
+                                    }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isActive) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             OptionSheetRow(
                 icon = Icons.Rounded.Share,

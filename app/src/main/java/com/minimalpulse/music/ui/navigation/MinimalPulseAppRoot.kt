@@ -370,6 +370,7 @@ fun MinimalPulseAppRoot(
                             onOpenSettings = { AudioPermissionManager.openAppSettings(context) },
                             onOpenThemeSettings = { showSettingsScreen = true },
                             onOpenSearch = { currentTab = AppTab.SEARCH },
+                            onSelectMood = { currentTab = AppTab.SEARCH },
                             onOpenOfflineTab = { currentTab = AppTab.LIBRARY },
                             onOpenQueue = { showQueueSheet = true },
                             onExpandPlayer = { isPlayerExpanded = true },
@@ -846,6 +847,10 @@ fun MinimalPulseAppRoot(
                     { viewModel.openAlbum(menuTrack) }
                 },
                 onGoToQueue = { showQueueSheet = true },
+                sleepRemainingSec = playerState.sleepRemainingSec,
+                sleepEndOfTrack = playerState.sleepEndOfTrack,
+                onSetSleepTimerMinutes = viewModel.queueManager::setSleepTimerMinutes,
+                onSetSleepTimerEndOfTrack = viewModel.queueManager::setSleepTimerEndOfTrack,
                 onEditTags = {
                     editTitleText = menuTrack.title
                     editArtistText = menuTrack.artist

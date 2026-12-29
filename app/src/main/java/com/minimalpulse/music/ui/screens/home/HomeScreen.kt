@@ -85,6 +85,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenThemeSettings: () -> Unit,
     onOpenSearch: () -> Unit,
+    onSelectMood: ((String) -> Unit)? = null,
     onOpenOfflineTab: () -> Unit,
     onOpenQueue: () -> Unit,
     onExpandPlayer: () -> Unit,
@@ -346,6 +347,41 @@ fun HomeScreen(
                                     maxLines = 1
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // V59 Quick Mood / Vibe Chips
+        if (onSelectMood != null) {
+            item(key = "home_mood_chips") {
+                val moods = listOf("Chill", "Late Night", "Workout", "90s Hindi", "Lo-Fi")
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(moods.size, key = { moods[it] }) { i ->
+                        val mood = moods[i]
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .bouncyPress(
+                                    scale = 0.94f,
+                                    haptic = HapticFeedbackType.TextHandleMove,
+                                    onClick = { onSelectMood(mood) }
+                                )
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = mood,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }

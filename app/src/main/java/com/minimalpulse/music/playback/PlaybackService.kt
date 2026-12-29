@@ -54,7 +54,11 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -88,6 +92,10 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var exoPlayer: ExoPlayer? = null
+    private var crossfadePlayer: ExoPlayer? = null
+    private var crossfadeJob: Job? = null
+    private var preparedNextMediaId: String? = null
+    private var isCrossfading: Boolean = false
     private var streamCache: SimpleCache? = null
     private var effectSessionOpened = false
 
@@ -254,18 +262,32 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        if (localCache != null) {
+        val sharedMediaSourceFactory = if (localCache != null) {
             val cacheFactory = CacheDataSource.Factory()
                 .setCache(localCache)
                 .setUpstreamDataSourceFactory(resolvingFactory)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-            playerBuilder.setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+            DefaultMediaSourceFactory(cacheFactory)
         } else {
-            playerBuilder.setMediaSourceFactory(DefaultMediaSourceFactory(resolvingFactory))
+            DefaultMediaSourceFactory(resolvingFactory)
         }
+        playerBuilder.setMediaSourceFactory(sharedMediaSourceFactory)
 
         val player = playerBuilder.build()
         exoPlayer = player
+
+        // Secondary pre-buffer player for equal-power Apple-Music-style crossfade
+        val xfAttrs = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        val xfPlayer = ExoPlayer.Builder(this)
+            .setAudioAttributes(xfAttrs, false)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setMediaSourceFactory(sharedMediaSourceFactory)
+            .build()
+        xfPlayer.volume = 0f
+        crossfadePlayer = xfPlayer
 
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -286,6 +308,11 @@ class PlaybackService : MediaSessionService() {
                 mediaSession?.let { session ->
                     onUpdateNotification(session, isPlaying)
                 }
+                if (isPlaying) {
+                    startCrossfadeMonitor()
+                } else {
+                    cancelCrossfade(restoreVolume = true)
+                }
             }
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -293,6 +320,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                cancelCrossfade(restoreVolume = true)
                 mediaSession?.let { session ->
                     session.setCustomLayout(buildCustomLayout(player))
                     onUpdateNotification(session, player.isPlaying)
@@ -508,6 +536,108 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun cancelCrossfade(restoreVolume: Boolean) {
+        crossfadeJob?.cancel()
+        crossfadeJob = null
+        isCrossfading = false
+        preparedNextMediaId = null
+        crossfadePlayer?.let { xf ->
+            runCatching {
+                xf.pause()
+                xf.stop()
+                xf.clearMediaItems()
+                xf.volume = 0f
+            }
+        }
+        if (restoreVolume) {
+            exoPlayer?.volume = 1f
+        }
+    }
+
+    private fun startCrossfadeMonitor() {
+        if (crossfadeJob?.isActive == true) return
+        crossfadeJob = serviceScope.launch {
+            while (true) {
+                val player = exoPlayer
+                val xf = crossfadePlayer
+                if (player == null || xf == null || !player.isPlaying) {
+                    delay(150L)
+                    continue
+                }
+                val gaplessOn = PlayerSettingsPreferences.isGaplessEnabled(this@PlaybackService)
+                val xfSec = PlayerSettingsPreferences.getCrossfadeSec(this@PlaybackService)
+                val xfMs = xfSec * 1000L
+                val duration = player.duration
+                val pos = player.currentPosition
+                val remaining = if (duration > 0L) (duration - pos).coerceAtLeast(0L) else Long.MAX_VALUE
+                val canCrossfade = gaplessOn &&
+                    xfSec > 0 &&
+                    player.repeatMode != Player.REPEAT_MODE_ONE &&
+                    player.hasNextMediaItem() &&
+                    duration > xfMs * 2L + 3_000L
+
+                if (!canCrossfade) {
+                    if (isCrossfading) cancelCrossfade(restoreVolume = true)
+                    delay(200L)
+                    continue
+                }
+
+                val nextIdx = player.nextMediaItemIndex
+                val nextItem = if (nextIdx in 0 until player.mediaItemCount) player.getMediaItemAt(nextIdx) else null
+                if (nextItem == null) {
+                    delay(200L)
+                    continue
+                }
+
+                // Phase 1: Pre-buffer next item 10s before crossfade window so handoff has zero gap
+                if (remaining <= xfMs + 10_000L && preparedNextMediaId != nextItem.mediaId) {
+                    runCatching {
+                        xf.volume = 0f
+                        xf.setMediaItem(nextItem)
+                        xf.prepare()
+                        xf.playWhenReady = false
+                        preparedNextMediaId = nextItem.mediaId
+                    }
+                }
+
+                // Phase 2: Equal-power cosine/sine crossfade (constant perceived loudness, zero -3dB dip)
+                if (remaining <= xfMs && preparedNextMediaId == nextItem.mediaId) {
+                    if (!isCrossfading) {
+                        isCrossfading = true
+                        runCatching { xf.play() }
+                    }
+                    val t = ((xfMs - remaining).toFloat() / xfMs.toFloat()).coerceIn(0f, 1f)
+                    val angle = t * (Math.PI / 2.0)
+                    player.volume = cos(angle).toFloat().coerceIn(0f, 1f)
+                    xf.volume = sin(angle).toFloat().coerceIn(0f, 1f)
+
+                    if (t >= 0.98f || remaining <= 120L) {
+                        val handoffPos = xf.currentPosition.coerceAtLeast(0L)
+                        isCrossfading = false
+                        preparedNextMediaId = null
+                        runCatching {
+                            player.seekTo(nextIdx, handoffPos)
+                            player.volume = 1f
+                            xf.pause()
+                            xf.stop()
+                            xf.clearMediaItems()
+                            xf.volume = 0f
+                        }
+                        delay(250L)
+                        continue
+                    }
+                    delay(50L)
+                } else {
+                    if (isCrossfading) {
+                        // User scrubbed back out of crossfade zone
+                        cancelCrossfade(restoreVolume = true)
+                    }
+                    delay(150L)
+                }
+            }
+        }
+    }
+
     @OptIn(UnstableApi::class)
     override fun onDestroy() {
         serviceScope.cancel()
@@ -523,6 +653,9 @@ class PlaybackService : MediaSessionService() {
             player.release()
             release()
         }
+        cancelCrossfade(restoreVolume = false)
+        runCatching { crossfadePlayer?.release() }
+        crossfadePlayer = null
         exoPlayer = null
         mediaSession = null
         runCatching { streamCache?.release() }

@@ -391,7 +391,9 @@ fun NowPlayingSheet(
                         modifier = Modifier.size(22.dp)
                     )
                 }
-                val npStatus = if (state.sleepRemainingSec > 0) {
+                val npStatus = if (state.sleepEndOfTrack) {
+                    "Sleep • End of track"
+                } else if (state.sleepRemainingSec > 0) {
                     "Sleep in ${formatTime(state.sleepRemainingSec * 1000L)}"
                 } else if (isDownloading) {
                     if (downloadPct > 0) "Saving offline $downloadPct%…" else "Saving offline…"

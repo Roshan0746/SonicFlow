@@ -65,7 +65,8 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
-    val sleepRemainingSec: Int = 0
+    val sleepRemainingSec: Int = 0,
+    val sleepEndOfTrack: Boolean = false
 ) {
     val progress: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f

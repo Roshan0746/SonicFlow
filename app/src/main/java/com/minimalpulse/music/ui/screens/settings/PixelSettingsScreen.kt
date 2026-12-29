@@ -778,56 +778,108 @@ fun PixelSettingsScreen(
             }
         }
 
-        // 5. PLAYBACK & SLEEP TIMER
-        SettingsCard(
-            title = "PLAYBACK & SLEEP TIMER",
-            trailing = if (sleepRemainingSec > 0) formatCountdown(sleepRemainingSec) else "Off"
-        ) {
-            val options = listOf(0, 15, 30, 45, 60)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+        // 5. YOUR REPLAY (Audio Stats)
+        val replayEntries = remember {
+            com.minimalpulse.music.core.prefs.PlayHistoryStore.load(context)
+        }
+        if (replayEntries.isNotEmpty()) {
+            val totalPlays = remember(replayEntries) { replayEntries.sumOf { it.playCount } }
+            val estMinutes = remember(replayEntries) {
+                replayEntries.sumOf { entry ->
+                    val dMin = if (entry.track.durationMs > 0L) (entry.track.durationMs / 60_000.0) else 3.5
+                    (dMin * entry.playCount).toInt()
+                }.coerceAtLeast(1)
+            }
+            val topTracks = remember(replayEntries) {
+                replayEntries.sortedByDescending { it.playCount }.take(5)
+            }
+            val topArtists = remember(replayEntries) {
+                replayEntries
+                    .groupBy { it.track.artist.substringBefore(",").substringBefore("&").trim().ifBlank { "Unknown" } }
+                    .mapValues { (_, list) -> list.sumOf { it.playCount } }
+                    .entries.sortedByDescending { it.value }
+                    .take(3)
+            }
+            SettingsCard(
+                title = "YOUR REPLAY",
+                trailing = "$totalPlays plays • ~${estMinutes}m"
             ) {
-                options.forEach { min ->
-                    val active = (min == 0 && sleepRemainingSec == 0) ||
-                        (min > 0 && ((sleepRemainingSec + 59) / 60) == min)
-                    val bg by animateColorAsState(
-                        targetValue = if (active) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                        animationSpec = tween(180),
-                        label = "sleepPillBg"
-                    )
-                    val fg by animateColorAsState(
-                        targetValue = if (active) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurface,
-                        animationSpec = tween(180),
-                        label = "sleepPillFg"
-                    )
-                    Box(
+                topTracks.forEachIndexed { idx, item ->
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(PixelShapes.RowArt)
-                            .background(bg)
-                            .bouncyPress(
-                                scale = 0.94f,
-                                haptic = HapticFeedbackType.TextHandleMove,
-                                onClick = { onSetSleepTimerMinutes(min) }
-                            )
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = if (min == 0) "Off" else "${min}m",
+                            text = "${idx + 1}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.width(16.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.track.title,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = item.track.artist,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "${item.playCount}×",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = fg,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
                         )
                     }
                 }
+                if (topArtists.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        topArtists.forEach { (artist, plays) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$artist • $plays",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
+        }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        // 6. PLAYBACK & CROSSFADE (Sleep Timer moved to Now Playing 3-dot menu)
+        SettingsCard(
+            title = "PLAYBACK & CROSSFADE",
+            trailing = if (gaplessEnabled && crossfadeSec > 0) "Gapless • ${crossfadeSec}s" else if (gaplessEnabled) "Gapless" else "Off"
+        ) {
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
