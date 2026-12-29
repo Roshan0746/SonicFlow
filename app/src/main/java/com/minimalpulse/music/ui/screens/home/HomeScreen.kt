@@ -41,6 +41,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Favorite
+import com.minimalpulse.music.core.prefs.FavoriteArtistEntry
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -110,7 +114,12 @@ fun HomeScreen(
     onPlayTrack: (Track, List<Track>) -> Unit,
     onMoreClick: (Track) -> Unit,
     userDisplayName: String? = null,
-    userPhotoUrl: String? = null
+    userPhotoUrl: String? = null,
+    favoriteCount: Int = 0,
+    favoriteOfflineCount: Int = 0,
+    favoriteArtists: List<FavoriteArtistEntry> = emptyList(),
+    onOpenFavorites: () -> Unit = {},
+    onOpenArtist: (String, String?) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val activeTrack = playerState.currentTrack ?: tracks.firstOrNull()
@@ -188,6 +197,126 @@ fun HomeScreen(
                     size = 40.dp,
                     modifier = Modifier.tourTarget("account_avatar")
                 )
+            }
+        }
+
+        // V83: Favorites Quick Card + Favorite Artists Row
+        item(key = "home_favorites_hub") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .bouncyPress(scale = 0.97f, onClick = onOpenFavorites)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFFFF6B8A).copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Favorite,
+                            contentDescription = "Favorites",
+                            tint = Color(0xFFFF6B8A),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Favorites",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        val favSubtitle = if (favoriteCount == 0) {
+                            "Tap ♥ on any song to save it here"
+                        } else {
+                            val songWord = if (favoriteCount == 1) "song" else "songs"
+                            "$favoriteCount $songWord • $favoriteOfflineCount offline"
+                        }
+                        Text(
+                            text = favSubtitle,
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                if (favoriteArtists.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Favorite Artists",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(favoriteArtists, key = { "fav_artist_${it.name.lowercase()}" }) { artist ->
+                                Column(
+                                    modifier = Modifier
+                                        .width(68.dp)
+                                        .bouncyPress(scale = 0.94f, onClick = { onOpenArtist(artist.name, artist.artworkUrl) }),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(60.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (!artist.artworkUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = remember(artist.artworkUrl) {
+                                                    ImageRequest.Builder(context)
+                                                        .data(artist.artworkUrl)
+                                                        .crossfade(200)
+                                                        .build()
+                                                },
+                                                contentDescription = artist.name,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.matchParentSize()
+                                            )
+                                        } else {
+                                            val initials = artist.name.trim()
+                                                .split(Regex("\s+"))
+                                                .take(2)
+                                                .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+                                                .joinToString("")
+                                                .ifBlank { "A" }
+                                            Text(
+                                                text = initials,
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = artist.name,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

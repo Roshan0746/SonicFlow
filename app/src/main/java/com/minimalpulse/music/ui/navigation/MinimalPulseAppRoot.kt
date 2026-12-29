@@ -117,6 +117,8 @@ import com.minimalpulse.music.ui.components.MiniPlayerBar
 import com.minimalpulse.music.ui.components.bouncyPress
 import com.minimalpulse.music.core.util.AlbumResolver
 import com.minimalpulse.music.ui.components.AlbumDetailSheet
+import com.minimalpulse.music.ui.components.ArtistDetailSheet
+import com.minimalpulse.music.ui.components.FavoritesSheet
 import com.minimalpulse.music.ui.components.NowPlayingSheet
 import com.minimalpulse.music.ui.components.OtaUpdateDialog
 import com.minimalpulse.music.ui.components.QueueBottomSheet
@@ -188,6 +190,16 @@ fun MinimalPulseAppRoot(
     val failedDownloads by viewModel.failedDownloads.collectAsStateWithLifecycle()
     val hiddenFolders by viewModel.hiddenFolders.collectAsStateWithLifecycle()
     val albumSheet by viewModel.albumSheet.collectAsStateWithLifecycle()
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val artistSheet by viewModel.artistSheet.collectAsStateWithLifecycle()
+    var showFavoritesSheet by remember { mutableStateOf(false) }
+    val favoriteTracks = remember(favorites.trackIds, allTracks) {
+        val byId = allTracks.associateBy { it.id }
+        favorites.trackIds.mapNotNull { byId[it] }
+    }
+    val favoriteOfflineCount = remember(favoriteTracks) {
+        favoriteTracks.count { it.isLocal || it.isDownloaded }
+    }
 
     fun playTrackWithOfflineGuard(track: Track, newQueue: List<Track>? = null) {
         if (offlineOnly && !track.isLocal && !track.isDownloaded) {
@@ -407,7 +419,12 @@ fun MinimalPulseAppRoot(
                             onPlayTrack = { track, _ -> playTrackWithOfflineGuard(track, null) },
                             onMoreClick = { track -> selectedTrackForMenu = track to null },
                             userDisplayName = userDisplayLabel,
-                            userPhotoUrl = syncSession?.photoUrl
+                            userPhotoUrl = syncSession?.photoUrl,
+                            favoriteCount = favoriteTracks.size,
+                            favoriteOfflineCount = favoriteOfflineCount,
+                            favoriteArtists = favorites.artists,
+                            onOpenFavorites = { showFavoritesSheet = true },
+                            onOpenArtist = { name, art -> viewModel.openArtist(name, art) }
                         )
 
                         AppTab.SEARCH -> SearchScreen(
@@ -841,6 +858,57 @@ fun MinimalPulseAppRoot(
             }
         }
 
+        if (showFavoritesSheet) {
+            FavoritesSheet(
+                favoriteTracks = favoriteTracks,
+                currentTrackId = playerState.currentTrack?.id,
+                autoSaveOffline = favorites.autoSaveOffline,
+                onDismiss = { showFavoritesSheet = false },
+                onPlayAll = { list ->
+                    list.firstOrNull()?.let { first -> playTrackWithOfflineGuard(first, list) }
+                },
+                onShufflePlay = { list ->
+                    val shuffled = list.shuffled()
+                    shuffled.firstOrNull()?.let { first -> playTrackWithOfflineGuard(first, shuffled) }
+                },
+                onDownloadAllOffline = { list -> viewModel.downloadAllFavoritesOffline(list) },
+                onToggleAutoSaveOffline = { enabled -> viewModel.setAutoSaveFavoritesOffline(enabled) },
+                onPlayTrack = { track, list -> playTrackWithOfflineGuard(track, list) },
+                onToggleFavorite = { track -> viewModel.toggleFavoriteTrack(track) },
+                onMoreClick = { track -> selectedTrackForMenu = track to null }
+            )
+        }
+
+        artistSheet?.let { artist ->
+            val artistLiveMap = remember(allTracks) { allTracks.associateBy { it.id } }
+            val liveArtistTracks = remember(artist.tracks, artistLiveMap) {
+                artist.tracks.map { t -> artistLiveMap[t.id] ?: t }
+            }
+            val isFollowingArtist = favorites.artists.any {
+                it.name.equals(artist.artistName, ignoreCase = true)
+            }
+            ArtistDetailSheet(
+                artistName = artist.artistName,
+                artworkUrl = artist.artworkUrl,
+                tracks = liveArtistTracks,
+                isLoadingOnline = artist.isLoadingOnline,
+                isFollowing = isFollowingArtist,
+                currentTrackId = playerState.currentTrack?.id,
+                onDismiss = viewModel::closeArtist,
+                onToggleFollow = { viewModel.toggleFollowArtist(artist.artistName, artist.artworkUrl) },
+                onPlayTrack = { track, list -> playTrackWithOfflineGuard(track, list) },
+                onPlayTop = { list ->
+                    list.firstOrNull()?.let { first -> playTrackWithOfflineGuard(first, list) }
+                },
+                onShuffleRadio = { list ->
+                    val shuffled = list.shuffled()
+                    shuffled.firstOrNull()?.let { first -> playTrackWithOfflineGuard(first, shuffled) }
+                },
+                onSaveAllOffline = { list -> viewModel.downloadAllFavoritesOffline(list) },
+                onMoreClick = { track -> selectedTrackForMenu = track to null }
+            )
+        }
+
         if (showQueueSheet) {
             QueueBottomSheet(
                 queue = playerState.queue,
@@ -862,6 +930,11 @@ fun MinimalPulseAppRoot(
                 track = menuTrack,
                 isInsidePlaylist = menuPlaylistId != null,
                 isPinnedOffline = downloadOrigins[menuTrack.id] == DownloadOrigin.PINNED,
+                isFavorite = menuTrack.id in favorites.trackIds,
+                onToggleFavorite = { viewModel.toggleFavoriteTrack(menuTrack) },
+                onGoToArtist = if (menuTrack.artist.isNotBlank()) {
+                    { viewModel.openArtist(menuTrack.artist, menuTrack.artworkUrl, menuTrack) }
+                } else null,
                 onDismiss = { selectedTrackForMenu = null },
                 onPlayNext = { viewModel.queueManager.playNext(menuTrack) },
                 onAddToQueue = { viewModel.queueManager.addToQueue(menuTrack) },

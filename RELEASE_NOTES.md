@@ -1,3 +1,9 @@
+## V83
+- New single flagship 2×2 iOS-Blur Banner Fade widget with Day/Night Light & Dark themes and live glowing waveform (removed 4×2 & 4×1 widgets)
+- Added Favorites (♥) with instant Home access, sort/filter chips (Recent, Title A–Z, Artist, Offline Only), and Auto-save Favorites offline toggle
+- Added Favorite Artists row on Home and full Artist page with Follow, Play Top, Radio & Save All Offline
+- Overhauled Song Action Sheet with grouped layout, instant ♥ toggle, 4 quick-action tiles, and Go to Artist / Go to Album
+
 ## V82
 - Redesigned all 3 home-screen widgets (4x2 Card, 4x1 Pill, full-art 2x2 Square) in minimal Material 3 Expressive style
 - Removed cluttered blur backdrops, fake waveforms, and STREAM badges

@@ -5,22 +5,19 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
-import android.os.Build
+import android.content.res.Configuration
 import android.widget.RemoteViews
 import com.minimalpulse.music.MainActivity
 import com.minimalpulse.music.R
+import com.minimalpulse.music.playback.PlaybackService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Shared hub updating all 3 minimal Material 3 Expressive widgets simultaneously
- * with SharedPreferences persistence and low-battery Binder IPC:
- * - 2x2: Full-Art Rounded Square (PixelMiniWidgetProvider)
- * - 4x1: Minimal Dynamic-Tinted Pill (PixelCapsuleWidgetProvider)
- * - 4x2: Minimal Dynamic-Tinted Card (PixelHeroWidgetProvider)
+ * Flagship single 2x2 iOS-Blur Banner Fade widget hub with
+ * SharedPreferences persistence, Day/Night auto-adapt, and low-battery IPC.
  */
 object PixelWidgetHub {
     const val ACTION_PLAY_PAUSE = "com.minimalpulse.music.widget.ACTION_PLAY_PAUSE"
@@ -41,8 +38,8 @@ object PixelWidgetHub {
     private const val KEY_ART_URL = "artwork_url"
     private const val KEY_PLAYING = "is_playing"
     private const val KEY_PROGRESS = "progress"
-    private const val KEY_ACCENT = "seed_accent"
-    private const val KEY_DARK = "seed_dark"
+    private const val KEY_ACCENT_DARK = "seed_accent_dark"
+    private const val KEY_ACCENT_LIGHT = "seed_accent_light"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -52,11 +49,16 @@ object PixelWidgetHub {
     @Volatile private var lastArtworkUrl: String? = null
     @Volatile private var lastIsPlaying: Boolean = false
     @Volatile private var lastProgress: Int = 0
-    @Volatile private var lastAccent: Int = PixelWidgetArt.DEFAULT_ACCENT
-    @Volatile private var lastDark: Int = PixelWidgetArt.DEFAULT_DARK
+    @Volatile private var lastAccentDark: Int = PixelWidgetArt.DEFAULT_ACCENT_DARK
+    @Volatile private var lastAccentLight: Int = PixelWidgetArt.DEFAULT_ACCENT_LIGHT
     @Volatile private var cachedUrl: String? = null
-    @Volatile private var cachedBundle: PixelWidgetArt.MinimalBundle? = null
+    @Volatile private var cachedBundle: PixelWidgetArt.BannerBundle? = null
     @Volatile private var decodingUrl: String? = null
+
+    private fun isNightMode(context: Context): Boolean {
+        val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return mode == Configuration.UI_MODE_NIGHT_YES
+    }
 
     private fun hydrateIfNeeded(context: Context) {
         if (hydrated) return
@@ -66,8 +68,8 @@ object PixelWidgetHub {
         lastArtworkUrl = prefs.getString(KEY_ART_URL, null)
         lastIsPlaying = prefs.getBoolean(KEY_PLAYING, false)
         lastProgress = prefs.getInt(KEY_PROGRESS, 0).coerceIn(0, 100)
-        lastAccent = prefs.getInt(KEY_ACCENT, PixelWidgetArt.DEFAULT_ACCENT)
-        lastDark = prefs.getInt(KEY_DARK, PixelWidgetArt.DEFAULT_DARK)
+        lastAccentDark = prefs.getInt(KEY_ACCENT_DARK, PixelWidgetArt.DEFAULT_ACCENT_DARK)
+        lastAccentLight = prefs.getInt(KEY_ACCENT_LIGHT, PixelWidgetArt.DEFAULT_ACCENT_LIGHT)
         hydrated = true
     }
 
@@ -79,8 +81,8 @@ object PixelWidgetHub {
             .putString(KEY_ART_URL, lastArtworkUrl)
             .putBoolean(KEY_PLAYING, lastIsPlaying)
             .putInt(KEY_PROGRESS, lastProgress)
-            .putInt(KEY_ACCENT, lastAccent)
-            .putInt(KEY_DARK, lastDark)
+            .putInt(KEY_ACCENT_DARK, lastAccentDark)
+            .putInt(KEY_ACCENT_LIGHT, lastAccentLight)
             .apply()
     }
 
@@ -112,10 +114,8 @@ object PixelWidgetHub {
         isOffline: Boolean = false
     ) {
         hydrateIfNeeded(context)
-        val newTitle = title.ifBlank { "Pixel Player" }
-        val newArtist = artist.ifBlank { "Tap to play" }
-        lastTitle = newTitle
-        lastArtist = newArtist
+        lastTitle = title.ifBlank { "Pixel Player" }
+        lastArtist = artist.ifBlank { "Tap to play" }
         lastArtworkUrl = artworkUrl
         lastIsPlaying = isPlaying
         lastProgress = progressPercent.coerceIn(0, 100)
@@ -133,13 +133,13 @@ object PixelWidgetHub {
         scope.launch {
             try {
                 val raw = PixelWidgetArt.decodeRawBitmap(appCtx, artworkUrl) ?: return@launch
-                val bundle = PixelWidgetArt.buildMinimalBundle(raw)
+                val bundle = PixelWidgetArt.buildBannerBundle(raw)
                 raw.recycle()
                 if (lastArtworkUrl == artworkUrl) {
                     cachedUrl = artworkUrl
                     cachedBundle = bundle
-                    lastAccent = bundle.seedAccent
-                    lastDark = bundle.seedDark
+                    lastAccentDark = bundle.accentDark
+                    lastAccentLight = bundle.accentLight
                     persistState(appCtx)
                     pushAll(appCtx)
                 }
@@ -151,38 +151,31 @@ object PixelWidgetHub {
         }
     }
 
-    private fun applySurfaceTint(views: RemoteViews, viewId: Int, color: Int) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(color))
-        }
-    }
-
-    private fun applyProgressTint(views: RemoteViews, viewId: Int, color: Int) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setColorStateList(viewId, "setProgressTintList", ColorStateList.valueOf(color))
-        }
-    }
-
-    private fun applyPlayButtonStyle(views: RemoteViews, viewId: Int, isPlaying: Boolean, accentColor: Int) {
-        views.setInt(
-            viewId,
-            "setBackgroundResource",
-            if (isPlaying) R.drawable.widget_play_squircle else R.drawable.widget_play_circle
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(accentColor))
-        }
-        views.setImageViewResource(
-            viewId,
-            if (isPlaying) R.drawable.widget_ic_pause else R.drawable.widget_ic_play
-        )
-    }
-
     private fun pushAll(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
+        val ids2 = manager.getAppWidgetIds(ComponentName(context, PixelMiniWidgetProvider::class.java))
+        if (ids2.isEmpty()) return
+
+        val night = isNightMode(context)
         val bundle = if (lastArtworkUrl != null && lastArtworkUrl == cachedUrl) cachedBundle else null
-        val accent = bundle?.seedAccent ?: lastAccent
-        val dark = bundle?.seedDark ?: lastDark
+        val cardBmp = if (night) {
+            bundle?.cardDark ?: PixelWidgetArt.defaultCard(isNight = true)
+        } else {
+            bundle?.cardLight ?: PixelWidgetArt.defaultCard(isNight = false)
+        }
+        val accent = if (night) {
+            bundle?.accentDark ?: lastAccentDark
+        } else {
+            bundle?.accentLight ?: lastAccentLight
+        }
+        val waveBmp = PixelWidgetArt.drawBannerWaveform(lastProgress, accent, night)
+
+        val shortArtist = lastArtist.split("&", ",", "feat.").firstOrNull()?.trim().orEmpty()
+        val displayTitle = if (shortArtist.isNotBlank() && lastTitle != "Pixel Player" && shortArtist != "Tap to play") {
+            "$shortArtist - $lastTitle"
+        } else {
+            lastTitle
+        }
 
         val openApp = PendingIntent.getActivity(
             context, 200,
@@ -195,74 +188,21 @@ object PixelWidgetHub {
         val piNext = bc(context, ACTION_NEXT, 202)
         val piPrev = bc(context, ACTION_PREV, 203)
 
-        // 1. 2x2 Full-Art Rounded Square
-        val ids2 = manager.getAppWidgetIds(ComponentName(context, PixelMiniWidgetProvider::class.java))
-        if (ids2.isNotEmpty()) {
-            for (id in ids2) {
-                val v = RemoteViews(context.packageName, R.layout.widget_poster_2x2).apply {
-                    applySurfaceTint(this, R.id.w2_root, dark)
-                    if (bundle != null) {
-                        setImageViewBitmap(R.id.w2_full_art, bundle.fullArt2x2)
-                    } else {
-                        setImageViewResource(R.id.w2_full_art, R.drawable.widget_ic_music)
-                    }
-                    setTextViewText(R.id.w2_title, lastTitle)
-                    setTextViewText(R.id.w2_artist, lastArtist)
-                    setProgressBar(R.id.w2_progress, 100, lastProgress, false)
-                    applyProgressTint(this, R.id.w2_progress, accent)
-                    applyPlayButtonStyle(this, R.id.w2_play_pause, lastIsPlaying, accent)
-                    setOnClickPendingIntent(R.id.w2_root, openApp)
-                    setOnClickPendingIntent(R.id.w2_play_pause, piPlay)
-                }
-                manager.updateAppWidget(id, v)
+        for (id in ids2) {
+            val v = RemoteViews(context.packageName, R.layout.widget_poster_2x2).apply {
+                setImageViewBitmap(R.id.w2_ios_bg, cardBmp)
+                setImageViewBitmap(R.id.w2_wave, waveBmp)
+                setTextViewText(R.id.w2_title, displayTitle)
+                setImageViewResource(
+                    R.id.w2_play_pause,
+                    if (lastIsPlaying) R.drawable.widget_ic_pause else R.drawable.widget_ic_play
+                )
+                setOnClickPendingIntent(R.id.w2_root, openApp)
+                setOnClickPendingIntent(R.id.w2_prev, piPrev)
+                setOnClickPendingIntent(R.id.w2_play_pause, piPlay)
+                setOnClickPendingIntent(R.id.w2_next, piNext)
             }
-        }
-
-        // 2. 4x1 Minimal Dynamic-Tinted Pill
-        val ids41 = manager.getAppWidgetIds(ComponentName(context, PixelCapsuleWidgetProvider::class.java))
-        if (ids41.isNotEmpty()) {
-            for (id in ids41) {
-                val v = RemoteViews(context.packageName, R.layout.widget_capsule_4x1).apply {
-                    applySurfaceTint(this, R.id.w41_root, dark)
-                    if (bundle != null) {
-                        setImageViewBitmap(R.id.w41_art, bundle.circleArt)
-                    } else {
-                        setImageViewResource(R.id.w41_art, R.drawable.widget_ic_music)
-                    }
-                    setTextViewText(R.id.w41_title, lastTitle)
-                    setTextViewText(R.id.w41_artist, lastArtist)
-                    applyPlayButtonStyle(this, R.id.w41_play_pause, lastIsPlaying, accent)
-                    setOnClickPendingIntent(R.id.w41_root, openApp)
-                    setOnClickPendingIntent(R.id.w41_play_pause, piPlay)
-                    setOnClickPendingIntent(R.id.w41_next, piNext)
-                }
-                manager.updateAppWidget(id, v)
-            }
-        }
-
-        // 3. 4x2 Minimal Dynamic-Tinted Card
-        val ids42 = manager.getAppWidgetIds(ComponentName(context, PixelHeroWidgetProvider::class.java))
-        if (ids42.isNotEmpty()) {
-            for (id in ids42) {
-                val v = RemoteViews(context.packageName, R.layout.widget_hero_4x2).apply {
-                    applySurfaceTint(this, R.id.w42_root, dark)
-                    if (bundle != null) {
-                        setImageViewBitmap(R.id.w42_art, bundle.tileArt)
-                    } else {
-                        setImageViewResource(R.id.w42_art, R.drawable.widget_ic_music)
-                    }
-                    setTextViewText(R.id.w42_title, lastTitle)
-                    setTextViewText(R.id.w42_artist, lastArtist)
-                    setProgressBar(R.id.w42_progress, 100, lastProgress, false)
-                    applyProgressTint(this, R.id.w42_progress, accent)
-                    applyPlayButtonStyle(this, R.id.w42_play_pause, lastIsPlaying, accent)
-                    setOnClickPendingIntent(R.id.w42_root, openApp)
-                    setOnClickPendingIntent(R.id.w42_prev, piPrev)
-                    setOnClickPendingIntent(R.id.w42_play_pause, piPlay)
-                    setOnClickPendingIntent(R.id.w42_next, piNext)
-                }
-                manager.updateAppWidget(id, v)
-            }
+            manager.updateAppWidget(id, v)
         }
     }
 

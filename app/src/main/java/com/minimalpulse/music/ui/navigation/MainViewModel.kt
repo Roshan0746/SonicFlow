@@ -8,6 +8,9 @@ import com.minimalpulse.music.core.prefs.PlayHistoryEntry
 import com.minimalpulse.music.core.prefs.DownloadOrigin
 import com.minimalpulse.music.core.prefs.FailedDownloadEntry
 import com.minimalpulse.music.core.prefs.OfflineMetaStore
+import com.minimalpulse.music.core.prefs.FavoriteArtistEntry
+import com.minimalpulse.music.core.prefs.FavoritesSnapshot
+import com.minimalpulse.music.core.prefs.FavoritesStore
 import com.minimalpulse.music.core.util.AlbumResolver
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.PlaylistStore
@@ -258,6 +261,120 @@ class MainViewModel @Inject constructor(
             val msg = if (queued > 0) "Downloading $queued album songs offline" else "All album songs already saved or queued"
             Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    // V83: Favorites (liked songs + followed artists) & Artist sheet
+    private val _favorites = MutableStateFlow(FavoritesStore.load(appContext))
+    val favorites: StateFlow<FavoritesSnapshot> = _favorites.asStateFlow()
+
+    data class ArtistSheetState(
+        val artistName: String,
+        val artworkUrl: String?,
+        val tracks: List<Track> = emptyList(),
+        val isLoadingOnline: Boolean = false
+    )
+
+    private val _artistSheet = MutableStateFlow<ArtistSheetState?>(null)
+    val artistSheet: StateFlow<ArtistSheetState?> = _artistSheet.asStateFlow()
+
+    fun toggleFavoriteTrack(track: Track) {
+        val (updated, added) = FavoritesStore.toggleTrack(appContext, track.id)
+        _favorites.value = updated
+        if (added && updated.autoSaveOffline && !track.isLocal && !track.isDownloaded) {
+            viewModelScope.launch {
+                repository.downloadBatch(listOf(track), DownloadOrigin.PINNED)
+                refreshOfflineMeta()
+            }
+        }
+        Toast.makeText(
+            appContext,
+            if (added) "Added to Favorites" else "Removed from Favorites",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun toggleFollowArtist(artistName: String, artworkUrl: String?) {
+        val clean = FavoritesStore.parsePrimaryArtist(artistName)
+        if (clean.isBlank()) return
+        val (updated, followed) = FavoritesStore.toggleArtist(appContext, clean, artworkUrl)
+        _favorites.value = updated
+        Toast.makeText(
+            appContext,
+            if (followed) "Following $clean" else "Unfollowed $clean",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun setAutoSaveFavoritesOffline(enabled: Boolean) {
+        _favorites.value = FavoritesStore.setAutoSaveOffline(appContext, enabled)
+    }
+
+    fun downloadAllFavoritesOffline(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            val queued = repository.downloadBatch(tracks, DownloadOrigin.PINNED)
+            refreshOfflineMeta()
+            val msg = if (queued > 0) "Downloading $queued favorite songs offline" else "All favorites already saved or queued"
+            Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openArtist(artistName: String, artworkUrl: String? = null, seedTrack: Track? = null) {
+        val clean = FavoritesStore.parsePrimaryArtist(artistName)
+        if (clean.isBlank()) {
+            Toast.makeText(appContext, "No artist info for this track", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val localMatches = allTracks.value.filter {
+            it.artist.contains(clean, ignoreCase = true)
+        }
+        val seedList = ((if (seedTrack != null) listOf(seedTrack) else emptyList()) + localMatches)
+            .distinctBy { it.id }
+        val resolvedArt = artworkUrl
+            ?: seedTrack?.artworkUrl
+            ?: seedList.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
+        val allowOnline = !_offlineOnly.value
+        _artistSheet.value = ArtistSheetState(
+            artistName = clean,
+            artworkUrl = resolvedArt,
+            tracks = seedList,
+            isLoadingOnline = allowOnline
+        )
+        if (!allowOnline) return
+
+        viewModelScope.launch {
+            val onlineRaw = runCatching {
+                repository.fuzzySearch(clean, includeOnline = true)
+            }.getOrDefault(emptyList())
+            val current = _artistSheet.value ?: return@launch
+            if (!current.artistName.equals(clean, ignoreCase = true)) return@launch
+            val onlineMatched = onlineRaw.filter {
+                it.artist.contains(clean, ignoreCase = true)
+            }.ifEmpty { onlineRaw.take(15) }
+            val merged = (current.tracks + onlineMatched)
+                .groupBy { "${it.title.lowercase().trim()}|${it.artist.lowercase().trim()}" }
+                .values
+                .mapNotNull { group ->
+                    group.minByOrNull { t ->
+                        when {
+                            t.isLocal -> 0
+                            t.isDownloaded -> 1
+                            t.id.startsWith("js:") -> 2
+                            t.id.startsWith("yt:") -> 3
+                            else -> 4
+                        }
+                    }
+                }
+            _artistSheet.value = current.copy(
+                artworkUrl = current.artworkUrl ?: merged.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl,
+                tracks = merged,
+                isLoadingOnline = false
+            )
+        }
+    }
+
+    fun closeArtist() {
+        _artistSheet.value = null
     }
 
     fun refreshOfflineMeta() {

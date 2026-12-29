@@ -5,29 +5,38 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.net.Uri
 import java.net.URL
 
 /**
- * Lightweight renderer for Pixel Player's minimal M3 Expressive widgets.
- * Produces crisp thumbnails (zero heavy blur or waveform IPC) and extracts
- * a dynamic dark surface + accent color pair from the track artwork.
+ * Pure Canvas renderer for Pixel Player's flagship 2x2 iOS-Blur Banner Fade widget.
+ * Builds the blurred card once per track change (zero redraw overhead on progress ticks).
  */
 object PixelWidgetArt {
 
-    val DEFAULT_ACCENT: Int = Color.parseColor("#FFB8D2C0")
-    val DEFAULT_DARK: Int = Color.parseColor("#FF171B19")
+    val DEFAULT_ACCENT_DARK: Int = Color.parseColor("#FFFF8C5A")
+    val DEFAULT_ACCENT_LIGHT: Int = Color.parseColor("#FFD85A26")
+    val DEFAULT_SHELL_DARK: Int = Color.parseColor("#FF141416")
+    val DEFAULT_SHELL_LIGHT: Int = Color.parseColor("#FFF6F5F3")
 
-    data class MinimalBundle(
-        val seedAccent: Int,
-        val seedDark: Int,
-        val tileArt: Bitmap,
-        val circleArt: Bitmap,
-        val fullArt2x2: Bitmap
+    private val WAVE_HEIGHTS = floatArrayOf(
+        0.24f, 0.38f, 0.60f, 0.42f, 0.80f, 0.96f, 0.54f, 0.68f, 0.36f, 0.46f,
+        0.88f, 0.98f, 0.72f, 0.50f, 0.32f, 0.64f, 0.82f, 0.40f, 0.28f, 0.56f,
+        0.36f, 0.24f
+    )
+
+    data class BannerBundle(
+        val accentDark: Int,
+        val accentLight: Int,
+        val cardDark: Bitmap,
+        val cardLight: Bitmap
     )
 
     fun decodeRawBitmap(context: Context, urlStr: String): Bitmap? {
@@ -42,9 +51,9 @@ object PixelWidgetArt {
         }.getOrNull()
     }
 
-    fun extractDominantAccent(raw: Bitmap): Pair<Int, Int> {
+    fun extractAccents(raw: Bitmap): Pair<Int, Int> {
         val tiny = runCatching { Bitmap.createScaledBitmap(raw, 20, 20, true) }.getOrNull()
-            ?: return Pair(DEFAULT_ACCENT, DEFAULT_DARK)
+            ?: return Pair(DEFAULT_ACCENT_DARK, DEFAULT_ACCENT_LIGHT)
         val bins = DoubleArray(36)
         val sinSum = DoubleArray(36)
         val cosSum = DoubleArray(36)
@@ -67,7 +76,7 @@ object PixelWidgetArt {
         }
         if (tiny != raw) tiny.recycle()
         if (total <= 0.05) {
-            return Pair(DEFAULT_ACCENT, DEFAULT_DARK)
+            return Pair(DEFAULT_ACCENT_DARK, DEFAULT_ACCENT_LIGHT)
         }
         var best = 0
         var bestScore = -1.0
@@ -80,47 +89,135 @@ object PixelWidgetArt {
         val cA = group.sumOf { cosSum[it] }
         var hue = Math.toDegrees(kotlin.math.atan2(sA, cA)).toFloat()
         if (hue < 0f) hue += 360f
-        val accent = Color.HSVToColor(floatArrayOf(hue, 0.36f, 0.92f))
-        val dark = Color.HSVToColor(floatArrayOf(hue, 0.34f, 0.14f))
-        return Pair(accent, dark)
+        val accentDark = Color.HSVToColor(floatArrayOf(hue, 0.56f, 0.98f))
+        val accentLight = Color.HSVToColor(floatArrayOf(hue, 0.68f, 0.72f))
+        return Pair(accentDark, accentLight)
     }
 
-    fun buildMinimalBundle(raw: Bitmap): MinimalBundle {
-        val (accent, dark) = extractDominantAccent(raw)
-        val tileArt = roundedBitmap(raw, 144, 34f)
-        val circleArt = circularBitmap(raw, 128)
-        val fullArt2x2 = roundedBitmap(raw, 256, 44f)
-        return MinimalBundle(
-            seedAccent = accent,
-            seedDark = dark,
-            tileArt = tileArt,
-            circleArt = circleArt,
-            fullArt2x2 = fullArt2x2
+    fun buildBannerBundle(raw: Bitmap): BannerBundle {
+        val (accentDark, accentLight) = extractAccents(raw)
+        val cardDark = renderIosBlurBannerCard(raw, isNight = true)
+        val cardLight = renderIosBlurBannerCard(raw, isNight = false)
+        return BannerBundle(
+            accentDark = accentDark,
+            accentLight = accentLight,
+            cardDark = cardDark,
+            cardLight = cardLight
         )
     }
 
-    fun roundedBitmap(raw: Bitmap, size: Int, radius: Float): Bitmap {
-        val scaled = centerCrop(raw, size, size)
+    fun defaultCard(isNight: Boolean): Bitmap {
+        val size = 320
+        val radius = 52f
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), radius, radius, paint)
-        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-        canvas.drawBitmap(scaled, 0f, 0f, paint)
-        if (scaled != raw) scaled.recycle()
+        val rect = RectF(0f, 0f, size.toFloat(), size.toFloat())
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isNight) DEFAULT_SHELL_DARK else DEFAULT_SHELL_LIGHT
+        }
+        canvas.drawRoundRect(rect, radius, radius, fill)
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+            color = if (isNight) Color.argb(120, 42, 42, 48) else Color.argb(130, 224, 221, 215)
+        }
+        canvas.drawRoundRect(RectF(3f, 3f, size - 3f, size - 3f), radius, radius, border)
         return out
     }
 
-    fun circularBitmap(raw: Bitmap, size: Int): Bitmap {
-        val scaled = centerCrop(raw, size, size)
+    private fun renderIosBlurBannerCard(raw: Bitmap, isNight: Boolean): Bitmap {
+        val size = 320
+        val radius = 52f
+        val sharpFull = centerCrop(raw, size, size)
+
+        // Creamy two-pass iOS Gaussian-style blur for the whole lower background
+        val mid = Bitmap.createScaledBitmap(sharpFull, 34, 34, true)
+        val tiny = Bitmap.createScaledBitmap(mid, 14, 14, true)
+        mid.recycle()
+        val blurredFull = Bitmap.createScaledBitmap(tiny, size, size, true)
+        tiny.recycle()
+
+        // Create masked top sharp banner fading smoothly into transparent at y = 44%
+        val topBanner = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val topCanvas = Canvas(topBanner)
+        val bannerRect = Rect(0, 0, size, (size * 0.56f).toInt())
+        topCanvas.drawBitmap(sharpFull, bannerRect, bannerRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        val fadeMask = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, size * 0.24f, 0f, size * 0.54f,
+                intArrayOf(Color.WHITE, Color.argb(180, 255, 255, 255), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        }
+        topCanvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), fadeMask)
+        sharpFull.recycle()
+
+        // Compose final rounded card
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val r = size / 2f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        canvas.drawCircle(r, r, r, paint)
-        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-        canvas.drawBitmap(scaled, 0f, 0f, paint)
-        if (scaled != raw) scaled.recycle()
+        val rect = RectF(0f, 0f, size.toFloat(), size.toFloat())
+        val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawRoundRect(rect, radius, radius, maskPaint)
+        maskPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+
+        // 1. Blurred artwork fills entire card
+        canvas.drawBitmap(blurredFull, 0f, 0f, maskPaint)
+        blurredFull.recycle()
+
+        // 2. Frosted Day/Night iOS glass gradient scrim over blurred area
+        val baseRgb = if (isNight) Color.rgb(18, 18, 22) else Color.rgb(246, 245, 243)
+        val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, size.toFloat(),
+                intArrayOf(
+                    Color.argb(if (isNight) 26 else 18, Color.red(baseRgb), Color.green(baseRgb), Color.blue(baseRgb)),
+                    Color.argb(if (isNight) 156 else 178, Color.red(baseRgb), Color.green(baseRgb), Color.blue(baseRgb)),
+                    Color.argb(if (isNight) 212 else 224, Color.red(baseRgb), Color.green(baseRgb), Color.blue(baseRgb))
+                ),
+                floatArrayOf(0f, 0.50f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        }
+        canvas.drawRect(rect, scrimPaint)
+
+        // 3. Sharp top album art banner smoothly melting into the blurred glass gradient
+        val topPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        }
+        canvas.drawBitmap(topBanner, 0f, 0f, topPaint)
+        topBanner.recycle()
+
+        // 4. Subtle outer glass rim (matches Vinyl-Deck silhouette cleanly)
+        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+            color = if (isNight) Color.argb(64, 255, 255, 255) else Color.argb(120, 255, 255, 255)
+        }
+        canvas.drawRoundRect(RectF(2.5f, 2.5f, size - 2.5f, size - 2.5f), radius, radius, border)
+        return out
+    }
+
+    fun drawBannerWaveform(progressPercent: Int, accentColor: Int, isNight: Boolean): Bitmap {
+        val w = 360
+        val h = 38
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val count = WAVE_HEIGHTS.size
+        val slot = w.toFloat() / count
+        val barW = slot * 0.42f
+        val activeCount = ((progressPercent.coerceIn(0, 100) / 100f) * count).toInt()
+        val inactiveColor = if (isNight) Color.argb(56, 255, 255, 255) else Color.argb(46, 20, 20, 24)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until count) {
+            val bh = (WAVE_HEIGHTS[i] * (h - 6f)).coerceAtLeast(6f)
+            val left = i * slot + (slot - barW) / 2f
+            val top = (h - bh) / 2f
+            paint.color = if (i < activeCount) accentColor else inactiveColor
+            canvas.drawRoundRect(RectF(left, top, left + barW, top + bh), barW / 2f, barW / 2f, paint)
+        }
         return out
     }
 
