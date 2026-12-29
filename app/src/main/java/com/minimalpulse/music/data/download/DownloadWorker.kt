@@ -319,6 +319,15 @@ class DownloadWorker @AssistedInject constructor(
                 localPath = targetFile.absolutePath
             )
             runCatching { OfflineStorageCleaner.enforceCapIfNeeded(applicationContext, musicDao) }
+            // V71: Scan & persist AutoMix profile at download time while online streamUrl is live
+            runCatching {
+                com.minimalpulse.music.core.sync.AutoMixClient.analyzeIfNeeded(
+                    context = applicationContext,
+                    trackId = trackId,
+                    streamUrl = streamUrl,
+                    durationMs = durationMs
+                )
+            }
 
             runCatching { NotificationManagerCompat.from(applicationContext).cancel(notificationId) }
             postCompletionNotification(

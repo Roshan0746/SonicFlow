@@ -1,3 +1,8 @@
+## V71
+- **Trip-Proof Offline AutoMix Brain (`AutoMixClient.kt`, `DownloadWorker.kt`, `PlaybackService.kt`)**:
+  - Scans tracks **at download time** while online `http/https` stream URLs are live — stores profiles permanently in BOTH **AWS EC2 `automix_cache.db`** AND **on-device `SharedPreferences` JSON cache**.
+  - Added 0ms `buildLocalPlan()` lookup in `PlaybackService` Phase 1 so intro/outro silence trim, `-14 dB` loudness matching, and adaptive crossfade work **100% offline in airplane mode** across app restarts and reboots.
+
 ## V70
 - **Live AWS EC2 AutoMix Brain Integration (`AutoMixClient.kt`, `PlaybackService.kt`)**: Connects to `/automix/analyze` & `/automix/pair` on port `8000` with short timeouts and full offline fallback. Trims dead intro/outro silence, applies `-14 dB` loudness matching (`gainOut`/`gainIn`), and picks adaptive fade durations (`dreamy_blend`, `smooth_mix`, `tight_handoff`).
 - **Settings Hub Redesign (`PixelSettingsScreen.kt`, `MinimalPulseAppRoot.kt`)**: Moved `Log Out` into a dedicated subtle red card at the bottom (zero accidental taps), added an inline `Dark Mode` quick toggle under `PREFERENCES`, added `Replay App Tour` under `SYSTEM`, and added an inline version pill on `About Pixel Player`.

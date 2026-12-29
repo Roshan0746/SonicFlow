@@ -12,6 +12,17 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
+data class AutoMixTrackProfile(
+    val trackId: String,
+    val durationMs: Long,
+    val introCueMs: Long,
+    val outroCueMs: Long,
+    val meanVolumeDb: Float,
+    val recommendedGain: Float,
+    val outroEnergy: String,
+    val recommendedFadeSec: Int
+)
+
 data class AutoMixPlan(
     val smart: Boolean,
     val fadeDurationMs: Long,
@@ -23,49 +34,208 @@ data class AutoMixPlan(
 )
 
 /**
- * Lightweight client for AWS EC2 FastAPI AutoMix Brain (/automix/*).
- * Strict short timeouts + in-memory cache + 100% graceful offline fallback.
+ * Dual-layer AutoMix Brain client:
+ * 1. Cloud layer: AWS EC2 FastAPI (/automix/...) backed by SQLite WAL cache.
+ * 2. Local offline layer: Persistent SharedPreferences JSON store so trips in
+ *    airplane mode still get exact intro/outro trim, loudness match & smart fade.
  */
 object AutoMixClient {
+    private const val PREFS_NAME = "pixel_player_automix_cache"
+    private const val KEY_PROFILES_JSON = "track_profiles_json"
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+
     private val http: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(2500, TimeUnit.MILLISECONDS)
-            .readTimeout(4500, TimeUnit.MILLISECONDS)
+            .readTimeout(6000, TimeUnit.MILLISECONDS)
             .writeTimeout(2500, TimeUnit.MILLISECONDS)
             .build()
     }
+
+    @Volatile
+    private var loadedFromDisk = false
+    private val trackProfiles = ConcurrentHashMap<String, AutoMixTrackProfile>()
     private val pairCache = ConcurrentHashMap<String, AutoMixPlan>()
-    private val analyzedIds = ConcurrentHashMap.newKeySet<String>()
+    private val inFlightIds = ConcurrentHashMap.newKeySet<String>()
 
     private fun baseUrl(context: Context): String {
         return PlayerSettingsPreferences.getBackendUrl(context).trimEnd('/')
+    }
+
+    private fun ensureLoaded(context: Context) {
+        if (loadedFromDisk) return
+        synchronized(this) {
+            if (loadedFromDisk) return
+            runCatching {
+                val raw = context.applicationContext
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getString(KEY_PROFILES_JSON, null)
+                if (!raw.isNullOrBlank()) {
+                    val obj = JSONObject(raw)
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val j = obj.optJSONObject(k) ?: continue
+                        trackProfiles[k] = AutoMixTrackProfile(
+                            trackId = k,
+                            durationMs = j.optLong("duration_ms", 0L),
+                            introCueMs = j.optLong("intro_cue_ms", 0L).coerceIn(0L, 6000L),
+                            outroCueMs = j.optLong("outro_cue_ms", 0L).coerceAtLeast(0L),
+                            meanVolumeDb = j.optDouble("mean_volume_db", -14.0).toFloat(),
+                            recommendedGain = j.optDouble("recommended_gain", 1.0).toFloat().coerceIn(0.68f, 1.32f),
+                            outroEnergy = j.optString("outro_energy", "balanced"),
+                            recommendedFadeSec = j.optInt("recommended_fade_sec", 7).coerceIn(2, 12)
+                        )
+                    }
+                }
+            }
+            loadedFromDisk = true
+        }
+    }
+
+    private fun persistProfile(context: Context, profile: AutoMixTrackProfile) {
+        trackProfiles[profile.trackId] = profile
+        synchronized(this) {
+            runCatching {
+                val root = JSONObject()
+                for ((k, v) in trackProfiles) {
+                    root.put(
+                        k,
+                        JSONObject().apply {
+                            put("duration_ms", v.durationMs)
+                            put("intro_cue_ms", v.introCueMs)
+                            put("outro_cue_ms", v.outroCueMs)
+                            put("mean_volume_db", v.meanVolumeDb.toDouble())
+                            put("recommended_gain", v.recommendedGain.toDouble())
+                            put("outro_energy", v.outroEnergy)
+                            put("recommended_fade_sec", v.recommendedFadeSec)
+                        }
+                    )
+                }
+                context.applicationContext
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_PROFILES_JSON, root.toString())
+                    .apply()
+            }
+        }
+    }
+
+    private fun parseProfile(trackId: String, j: JSONObject): AutoMixTrackProfile? {
+        if (!j.has("recommended_gain") && !j.has("intro_cue_ms")) return null
+        return AutoMixTrackProfile(
+            trackId = trackId,
+            durationMs = j.optLong("duration_ms", 0L),
+            introCueMs = j.optLong("intro_cue_ms", 0L).coerceIn(0L, 6000L),
+            outroCueMs = j.optLong("outro_cue_ms", 0L).coerceAtLeast(0L),
+            meanVolumeDb = j.optDouble("mean_volume_db", -14.0).toFloat(),
+            recommendedGain = j.optDouble("recommended_gain", 1.0).toFloat().coerceIn(0.68f, 1.32f),
+            outroEnergy = j.optString("outro_energy", "balanced"),
+            recommendedFadeSec = j.optInt("recommended_fade_sec", 7).coerceIn(2, 12)
+        )
+    }
+
+    /**
+     * Pure local zero-network AutoMix plan builder (works 100% in flight mode!).
+     */
+    fun buildLocalPlan(
+        context: Context,
+        fromTrackId: String,
+        toTrackId: String,
+        maxFadeSec: Int
+    ): AutoMixPlan? {
+        ensureLoaded(context)
+        val f = trackProfiles[fromTrackId]
+        val t = trackProfiles[toTrackId]
+        if (f == null && t == null) return null
+
+        val maxF = maxFadeSec.coerceIn(2, 12)
+        val fadeSec = if (f != null) minOf(maxF, f.recommendedFadeSec) else maxF
+        val mixStyle = when (f?.outroEnergy) {
+            "soft" -> "dreamy_blend"
+            "loud" -> "tight_handoff"
+            else -> if (f != null && t != null) "smooth_mix" else "partial_offline"
+        }
+        return AutoMixPlan(
+            smart = f != null && t != null,
+            fadeDurationMs = maxOf(2, fadeSec) * 1000L,
+            nextStartMs = t?.introCueMs ?: 0L,
+            outroCueMs = f?.outroCueMs ?: 0L,
+            gainOut = f?.recommendedGain ?: 1f,
+            gainIn = t?.recommendedGain ?: 1f,
+            mixStyle = mixStyle
+        )
     }
 
     fun getCachedPair(fromId: String, toId: String): AutoMixPlan? {
         return pairCache["${fromId}__${toId}"]
     }
 
+    fun getCachedTrackCount(context: Context): Int {
+        ensureLoaded(context)
+        return trackProfiles.size
+    }
+
+    /**
+     * Analyzes a track on EC2 /automix/analyze (cached forever on backend SQLite)
+     * AND persists the result locally on-device for offline trips.
+     */
     suspend fun analyzeIfNeeded(
         context: Context,
         trackId: String,
         streamUrl: String?,
         durationMs: Long
     ) = withContext(Dispatchers.IO) {
-        if (trackId.isBlank() || durationMs < 20_000L || !analyzedIds.add(trackId)) return@withContext
-        runCatching {
+        if (trackId.isBlank()) return@withContext
+        ensureLoaded(context)
+        if (trackProfiles.containsKey(trackId)) return@withContext
+        if (durationMs < 20_000L && streamUrl.isNullOrBlank()) return@withContext
+        if (!inFlightIds.add(trackId)) return@withContext
+        try {
+            // 1. Check backend cache quickly first (GET /automix/{id}) if we don't have streamUrl
+            val isHttp = !streamUrl.isNullOrBlank() && streamUrl.startsWith("http")
+            if (!isHttp) {
+                val getReq = Request.Builder()
+                    .url("${baseUrl(context)}/automix/$trackId")
+                    .get()
+                    .build()
+                http.newCall(getReq).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val body = resp.body?.string().orEmpty()
+                        if (body.isNotBlank()) {
+                            parseProfile(trackId, JSONObject(body))?.let {
+                                persistProfile(context, it)
+                            }
+                        }
+                    }
+                }
+                return@withContext
+            }
+
+            // 2. Full analyze on EC2 (computes once, cached forever in backend + local phone)
             val payload = JSONObject().apply {
                 put("track_id", trackId)
-                if (!streamUrl.isNullOrBlank()) put("stream_url", streamUrl)
-                put("duration_ms", durationMs)
+                put("stream_url", streamUrl)
+                put("duration_ms", durationMs.coerceAtLeast(0L))
             }.toString()
             val req = Request.Builder()
                 .url("${baseUrl(context)}/automix/analyze")
                 .post(payload.toRequestBody(JSON_MEDIA))
                 .build()
-            http.newCall(req).execute().use { /* fire-and-forget cache warm */ }
-        }.onFailure {
-            analyzedIds.remove(trackId)
+            http.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val body = resp.body?.string().orEmpty()
+                    if (body.isNotBlank()) {
+                        parseProfile(trackId, JSONObject(body))?.let {
+                            persistProfile(context, it)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Silent fail — app falls back cleanly to local equal-power crossfade
+        } finally {
+            inFlightIds.remove(trackId)
         }
     }
 
@@ -78,7 +248,16 @@ object AutoMixClient {
         if (fromTrackId.isBlank() || toTrackId.isBlank()) return@withContext null
         val key = "${fromTrackId}__${toTrackId}"
         pairCache[key]?.let { return@withContext it }
-        runCatching {
+
+        // Check persistent local disk store FIRST (instant offline trip performance!)
+        val local = buildLocalPlan(context, fromTrackId, toTrackId, maxFadeSec)
+        if (local != null && local.smart) {
+            pairCache[key] = local
+            return@withContext local
+        }
+
+        // Otherwise try EC2 /automix/pair (gracefully falls back to partial local plan or null)
+        val remote = runCatching {
             val payload = JSONObject().apply {
                 put("from_track_id", fromTrackId)
                 put("to_track_id", toTrackId)
@@ -94,7 +273,7 @@ object AutoMixClient {
                 if (body.isBlank()) return@withContext null
                 val j = JSONObject(body)
                 if (!j.optBoolean("ok", false)) return@withContext null
-                val plan = AutoMixPlan(
+                AutoMixPlan(
                     smart = j.optBoolean("smart", false),
                     fadeDurationMs = j.optLong("fade_duration_ms", maxFadeSec * 1000L).coerceIn(2000L, 12000L),
                     nextStartMs = j.optLong("next_start_ms", 0L).coerceIn(0L, 6000L),
@@ -103,9 +282,11 @@ object AutoMixClient {
                     gainIn = j.optDouble("gain_in", 1.0).toFloat().coerceIn(0.68f, 1.32f),
                     mixStyle = j.optString("mix_style", "equal_power_fallback")
                 )
-                pairCache[key] = plan
-                plan
             }
         }.getOrNull()
+
+        val chosen = remote ?: local
+        if (chosen != null) pairCache[key] = chosen
+        chosen
     }
 }

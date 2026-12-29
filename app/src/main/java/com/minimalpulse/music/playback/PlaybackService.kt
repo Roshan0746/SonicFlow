@@ -630,6 +630,8 @@ class PlaybackService : MediaSessionService() {
                     }
                     val curId = player.currentMediaItem?.mediaId.orEmpty()
                     val nextId = nextItem.mediaId
+                    // Instant 0ms offline disk cache hit (works in flight mode on road trips!)
+                    activeMixPlan = AutoMixClient.buildLocalPlan(this@PlaybackService, curId, nextId, xfSec)
                     val curUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
                     val nextUri = nextItem.localConfiguration?.uri?.toString()
                     serviceScope.launch {
