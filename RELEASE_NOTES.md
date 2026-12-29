@@ -1,3 +1,9 @@
+## V82
+- Redesigned all 3 home-screen widgets (4x2 Card, 4x1 Pill, full-art 2x2 Square) in minimal Material 3 Expressive style
+- Removed cluttered blur backdrops, fake waveforms, and STREAM badges
+- Added persistent widget state & instant Play/Pause live sync
+- Cold-start safe widget buttons and lower battery usage (5s throttled progress)
+
 ## V81
 - Cleaner Library header with a single + menu for New Playlist, Spotify & YouTube Music import
 - Fixed singular "1 song" label in playlist cards

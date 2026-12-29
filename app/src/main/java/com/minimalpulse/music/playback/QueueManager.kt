@@ -113,6 +113,7 @@ class QueueManager @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying) }
+            pushWidgetState(force = true)
             if (isPlaying) {
                 lastAutoRetriedTrackId = null
                 startProgressTicker()
@@ -673,7 +674,8 @@ class QueueManager @Inject constructor(
         val pct = (snapshot.progress * 100f).toInt().coerceIn(0, 100)
         val now = System.currentTimeMillis()
         val changed = track.id != lastWidgetTrackId || snapshot.isPlaying != lastWidgetPlaying
-        if (!force && !changed && (now - lastWidgetPushMs < 1500L || pct == lastWidgetPct)) {
+        val pctDelta = kotlin.math.abs(pct - lastWidgetPct)
+        if (!force && !changed && (now - lastWidgetPushMs < 5000L || pctDelta < 3)) {
             return
         }
         lastWidgetPushMs = now
@@ -689,9 +691,7 @@ class QueueManager @Inject constructor(
             progressPercent = pct,
             positionMs = snapshot.positionMs,
             durationMs = snapshot.durationMs.takeIf { it > 0L } ?: track.durationMs,
-            isOffline = track.isLocal || track.isDownloaded ||
-                (track.playableUri.startsWith("/") && File(track.playableUri).exists()) ||
-                com.minimalpulse.music.core.prefs.SavedOfflineStore.load(context).any { it.id == track.id }
+            isOffline = track.isLocal || track.isDownloaded
         )
     }
 

@@ -4,10 +4,12 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import com.minimalpulse.music.MainActivity
+import com.minimalpulse.music.playback.PlaybackService
 
 /**
- * 2x2 Frosted Split Poster widget (Style C) + central broadcast dispatcher
- * for all Pixel Player M3 Expressive widgets.
+ * 2x2 Full-Art Square widget + central broadcast dispatcher
+ * for all Pixel Player minimal M3 Expressive widgets.
  */
 class PixelMiniWidgetProvider : AppWidgetProvider() {
 
@@ -25,7 +27,15 @@ class PixelMiniWidgetProvider : AppWidgetProvider() {
             PixelWidgetHub.ACTION_SAVE -> PixelWidgetHub.SERVICE_SAVE
             else -> return
         }
-        context.sendBroadcast(Intent(serviceAction).setPackage(context.packageName))
+        if (PlaybackService.isRunning) {
+            context.sendBroadcast(Intent(serviceAction).setPackage(context.packageName))
+        } else {
+            // Cold-start safe: bring up MainActivity instead of silently dropping broadcast
+            val launch = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            runCatching { context.startActivity(launch) }
+        }
     }
 
     companion object {

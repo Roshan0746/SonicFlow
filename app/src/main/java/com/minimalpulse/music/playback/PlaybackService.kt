@@ -121,12 +121,17 @@ class PlaybackService : MediaSessionService() {
             val player = exoPlayer ?: return
             when (intent?.action) {
                 PixelMiniWidgetProvider.SERVICE_PLAY_PAUSE -> {
+                    if (player.mediaItemCount == 0) return
                     val willPlay = !player.playWhenReady
                     if (willPlay) player.play() else player.pause()
                     com.minimalpulse.music.widget.PixelWidgetHub.setPlayingState(this@PlaybackService, willPlay)
                 }
-                PixelMiniWidgetProvider.SERVICE_NEXT -> player.seekToNextMediaItem()
-                PixelMiniWidgetProvider.SERVICE_PREV -> player.seekToPreviousMediaItem()
+                PixelMiniWidgetProvider.SERVICE_NEXT -> {
+                    if (player.mediaItemCount > 0) player.seekToNextMediaItem()
+                }
+                PixelMiniWidgetProvider.SERVICE_PREV -> {
+                    if (player.mediaItemCount > 0) player.seekToPreviousMediaItem()
+                }
                 com.minimalpulse.music.widget.PixelWidgetHub.SERVICE_SHUFFLE -> {
                     player.shuffleModeEnabled = !player.shuffleModeEnabled
                 }
@@ -773,6 +778,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         isRunning = false
         sleepEndOfTrackArmed = false
+        runCatching { com.minimalpulse.music.widget.PixelWidgetHub.setPlayingState(this, false) }
         serviceScope.cancel()
         runCatching { unregisterReceiver(externalEqReceiver) }
         runCatching { unregisterReceiver(widgetControlReceiver) }
