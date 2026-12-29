@@ -141,7 +141,7 @@ class QueueManager @Inject constructor(
                 val curTrack = _state.value.currentTrack
                 val curIdx = _state.value.currentIndex
                 val qSize = _state.value.queue.size
-                val isLastItem = qSize > 0 && curIdx >= qSize - 1
+                val isLastItem = qSize > 0 && !(controller?.hasNextMediaItem() ?: (curIdx < qSize - 1))
                 if (curTrack != null && isLastItem && onRequestAutoplayNext != null &&
                     autoplayRequestedForTrackIds.add(curTrack.id)
                 ) {
@@ -159,6 +159,7 @@ class QueueManager @Inject constructor(
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (_state.value.sleepEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                 controller?.pause()
+                PlaybackService.sleepEndOfTrackArmed = false
                 _state.update { it.copy(sleepEndOfTrack = false, sleepRemainingSec = 0) }
                 emitQueueNotice("Sleep timer stopped playback")
             }
@@ -203,6 +204,7 @@ class QueueManager @Inject constructor(
     fun setSleepTimerEndOfTrack() {
         sleepTimerJob?.cancel()
         controller?.volume = 1f
+        PlaybackService.sleepEndOfTrackArmed = true
         _state.update { it.copy(sleepRemainingSec = 0, sleepEndOfTrack = true) }
         emitQueueNotice("Sleep timer: End of track")
     }
@@ -211,10 +213,12 @@ class QueueManager @Inject constructor(
         sleepTimerJob?.cancel()
         controller?.volume = 1f
         if (minutes <= 0) {
+            PlaybackService.sleepEndOfTrackArmed = false
             _state.update { it.copy(sleepRemainingSec = 0, sleepEndOfTrack = false) }
             return
         }
         var remaining = minutes * 60
+        PlaybackService.sleepEndOfTrackArmed = false
         _state.update { it.copy(sleepRemainingSec = remaining, sleepEndOfTrack = false) }
         sleepTimerJob = scope.launch {
             while (remaining > 0) {
@@ -431,6 +435,11 @@ class QueueManager @Inject constructor(
         val player = controller ?: return
         fadeJob?.cancel()
         if (player.isPlaying) {
+            if (player.volume < 0.98f) {
+                player.pause()
+                player.volume = 1f
+                return
+            }
             fadeJob = scope.launch {
                 for (step in 4 downTo 1) {
                     player.volume = (step / 5f).coerceIn(0.1f, 1f)
@@ -507,6 +516,34 @@ class QueueManager @Inject constructor(
         }
         if (player.mediaItemCount == 0) {
             restoreQueueIfEmpty()
+        } else if (_state.value.queue.isEmpty()) {
+            val rebuilt = (0 until player.mediaItemCount).map { i ->
+                val item = player.getMediaItemAt(i)
+                val rawId = item.mediaId.substringBefore("::")
+                val qId = item.mediaId.substringAfter("::", java.util.UUID.randomUUID().toString())
+                val meta = item.mediaMetadata
+                QueueItem(
+                    queueId = qId,
+                    track = Track(
+                        id = rawId,
+                        title = meta.title?.toString().orEmpty().ifBlank { "Track" },
+                        artist = meta.artist?.toString().orEmpty(),
+                        album = meta.albumTitle?.toString().orEmpty(),
+                        artworkUrl = meta.artworkUri?.toString(),
+                        streamUrl = item.localConfiguration?.uri?.toString().orEmpty()
+                    )
+                )
+            }
+            if (rebuilt.isNotEmpty()) {
+                val curIdx = player.currentMediaItemIndex.coerceIn(0, rebuilt.lastIndex)
+                _state.update {
+                    it.copy(
+                        queue = rebuilt,
+                        currentIndex = curIdx,
+                        currentTrack = rebuilt[curIdx].track
+                    )
+                }
+            }
         }
         if (player.isPlaying) startProgressTicker()
         pushWidgetState(force = true)

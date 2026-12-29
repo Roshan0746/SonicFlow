@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.os.Build
 import android.os.StatFs
 import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
@@ -196,6 +197,7 @@ fun LibraryScreen(
         (allTracks + downloadedTracks + localTracks).associateBy { it.id }
     }
     val openedPlaylist = playlists.firstOrNull { it.id == openedPlaylistId }
+    BackHandler(enabled = openedPlaylistId != null) { openedPlaylistId = null }
 
     // Off-main-thread storage stats & per-row file sizes cached in a Map<String, String>
     val storageStats by produceState(

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
@@ -54,11 +55,11 @@ class SearchViewModel @Inject constructor(
             _query
                 .debounce(220L)
                 .distinctUntilChanged()
-                .collect { rawQuery ->
+                .collectLatest { rawQuery ->
                     val clean = rawQuery.trim()
                     if (clean.isEmpty()) {
-                        _uiState.value = SearchUiState(results = emptyList(), isSearching = false)
-                        return@collect
+                        _uiState.update { it.copy(results = emptyList(), isSearching = false) }
+                        return@collectLatest
                     }
 
                     val offlineOnly = PlayerSettingsPreferences.isOfflineOnlyEnabled(appContext)
@@ -71,7 +72,7 @@ class SearchViewModel @Inject constructor(
                     }
 
                     // Ignore stale response if user kept typing while request was in flight
-                    if (_query.value.trim() != clean) return@collect
+                    if (_query.value.trim() != clean) return@collectLatest
 
                     // Preserve FuzzySearchEngine relevance order!
                     // Only prefer Local/Saavn over YT/Audius when exact (title, artist) duplicates collide.
@@ -110,7 +111,7 @@ class SearchViewModel @Inject constructor(
     fun onQueryChange(newQuery: String) {
         _query.value = newQuery
         if (newQuery.isBlank()) {
-            _uiState.value = SearchUiState(results = emptyList(), isSearching = false)
+            _uiState.update { it.copy(results = emptyList(), isSearching = false) }
         }
     }
 

@@ -26,9 +26,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import com.minimalpulse.music.ui.theme.bouncyPress
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.minimalpulse.music.ui.components.bouncyPress
 
 /**
  * Shared top-right Account / Settings circle button shown on Home, Search, and Library.

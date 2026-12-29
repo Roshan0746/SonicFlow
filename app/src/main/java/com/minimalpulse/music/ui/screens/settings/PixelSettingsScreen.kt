@@ -111,6 +111,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimalpulse.music.BuildConfig
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.haze
 import android.app.Activity
 import com.minimalpulse.music.core.auth.GoogleSignInHelper
 import com.minimalpulse.music.core.backup.BackupHelper
@@ -172,11 +174,11 @@ fun PixelSettingsScreen(
     onResetTasteProfile: () -> Unit = {},
     onClearAllOffline: () -> Unit = {},
     onBackupRestored: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    hazeState: HazeState? = null
 ) {
     val context = LocalContext.current
     var settingsPage by remember { mutableStateOf("hub") }
-    BackHandler(enabled = settingsPage != "hub") { settingsPage = "hub" }
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
@@ -260,7 +262,10 @@ fun PixelSettingsScreen(
         }
     }
 
-    BackHandler(enabled = true, onBack = onBack)
+    LaunchedEffect(settingsPage) { scrollState.scrollTo(0) }
+    BackHandler(enabled = true) {
+        if (settingsPage != "hub") settingsPage = "hub" else onBack()
+    }
 
     val syncDotColor by animateColorAsState(
         targetValue = if (syncSession != null) MaterialTheme.colorScheme.primary
@@ -277,6 +282,7 @@ fun PixelSettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(if (hazeState != null) Modifier.haze(state = hazeState) else Modifier)
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -1537,7 +1543,7 @@ fun PixelSettingsScreen(
 
             }
         }
-        Spacer(modifier = Modifier.height(92.dp))
+        Spacer(modifier = Modifier.height(108.dp))
     }
 
     if (showChangelogDialog) {

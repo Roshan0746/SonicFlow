@@ -73,6 +73,10 @@ import kotlinx.coroutines.launch
 class PlaybackService : MediaSessionService() {
 
     companion object {
+        @Volatile
+        var isRunning: Boolean = false
+        @Volatile
+        var sleepEndOfTrackArmed: Boolean = false
         const val ACTION_DOWNLOAD_OFFLINE = "com.minimalpulse.music.action.DOWNLOAD_OFFLINE"
     }
 
@@ -175,6 +179,7 @@ class PlaybackService : MediaSessionService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
 
         // Custom MediaNotification.Provider that swaps the status-bar small icon
         // live between Play (ic_stat_playing) and Pause (ic_stat_paused).
@@ -320,7 +325,8 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                cancelCrossfade(restoreVolume = true)
+                resetCrossfadeState(restoreVolume = true)
+                if (player.isPlaying) startCrossfadeMonitor()
                 mediaSession?.let { session ->
                     session.setCustomLayout(buildCustomLayout(player))
                     onUpdateNotification(session, player.isPlaying)
@@ -536,9 +542,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private fun cancelCrossfade(restoreVolume: Boolean) {
-        crossfadeJob?.cancel()
-        crossfadeJob = null
+    private fun resetCrossfadeState(restoreVolume: Boolean) {
         isCrossfading = false
         preparedNextMediaId = null
         crossfadePlayer?.let { xf ->
@@ -552,6 +556,12 @@ class PlaybackService : MediaSessionService() {
         if (restoreVolume) {
             exoPlayer?.volume = 1f
         }
+    }
+
+    private fun cancelCrossfade(restoreVolume: Boolean) {
+        crossfadeJob?.cancel()
+        crossfadeJob = null
+        resetCrossfadeState(restoreVolume)
     }
 
     private fun startCrossfadeMonitor() {
@@ -572,12 +582,13 @@ class PlaybackService : MediaSessionService() {
                 val remaining = if (duration > 0L) (duration - pos).coerceAtLeast(0L) else Long.MAX_VALUE
                 val canCrossfade = gaplessOn &&
                     xfSec > 0 &&
+                    !sleepEndOfTrackArmed &&
                     player.repeatMode != Player.REPEAT_MODE_ONE &&
                     player.hasNextMediaItem() &&
                     duration > xfMs * 2L + 3_000L
 
                 if (!canCrossfade) {
-                    if (isCrossfading) cancelCrossfade(restoreVolume = true)
+                    if (isCrossfading || preparedNextMediaId != null) resetCrossfadeState(restoreVolume = true)
                     delay(200L)
                     continue
                 }
@@ -591,6 +602,7 @@ class PlaybackService : MediaSessionService() {
 
                 // Phase 1: Pre-buffer next item 10s before crossfade window so handoff has zero gap
                 if (remaining <= xfMs + 10_000L && preparedNextMediaId != nextItem.mediaId) {
+                    resetCrossfadeState(restoreVolume = true)
                     runCatching {
                         xf.volume = 0f
                         xf.setMediaItem(nextItem)
@@ -600,8 +612,15 @@ class PlaybackService : MediaSessionService() {
                     }
                 }
 
+                if (xf.playerError != null) {
+                    resetCrossfadeState(restoreVolume = true)
+                    delay(200L)
+                    continue
+                }
+
                 // Phase 2: Equal-power cosine/sine crossfade (constant perceived loudness, zero -3dB dip)
-                if (remaining <= xfMs && preparedNextMediaId == nextItem.mediaId) {
+                val xfReady = xf.playbackState == Player.STATE_READY && xf.playerError == null
+                if (remaining <= xfMs && preparedNextMediaId == nextItem.mediaId && xfReady) {
                     if (!isCrossfading) {
                         isCrossfading = true
                         runCatching { xf.play() }
@@ -629,8 +648,8 @@ class PlaybackService : MediaSessionService() {
                     delay(50L)
                 } else {
                     if (isCrossfading) {
-                        // User scrubbed back out of crossfade zone
-                        cancelCrossfade(restoreVolume = true)
+                        // User scrubbed back out of crossfade zone — keep monitor alive!
+                        resetCrossfadeState(restoreVolume = true)
                     }
                     delay(150L)
                 }
@@ -640,6 +659,8 @@ class PlaybackService : MediaSessionService() {
 
     @OptIn(UnstableApi::class)
     override fun onDestroy() {
+        isRunning = false
+        sleepEndOfTrackArmed = false
         serviceScope.cancel()
         runCatching { unregisterReceiver(externalEqReceiver) }
         runCatching { unregisterReceiver(widgetControlReceiver) }

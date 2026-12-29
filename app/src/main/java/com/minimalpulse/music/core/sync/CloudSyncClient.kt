@@ -168,9 +168,13 @@ object CloudSyncClient {
                 val err = runCatching { JSONObject(raw).optString("detail") }.getOrNull().orEmpty()
                 SyncResult(ok = false, message = err.ifBlank { "Google sign-in failed (${resp.code})" })
             }
-        } catch (e: Exception) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: org.json.JSONException) {
+            SyncResult(ok = false, message = "Invalid server response")
+        } catch (e: java.io.IOException) {
             saveSession(context, cleanEmail, cleanName, "", "google_offline_session", System.currentTimeMillis(), cleanEmail, photoUrl)
-            SyncResult(ok = true, message = "Signed in as $cleanName")
+            SyncResult(ok = true, message = "Signed in offline as $cleanName (sync pending)")
         }
     }
 
@@ -252,6 +256,9 @@ object CloudSyncClient {
         okHttpClient: OkHttpClient
     ): SyncResult = withContext(Dispatchers.IO) {
         val session = getSession(context) ?: return@withContext SyncResult(false, "Not signed in")
+        if (session.token == "google_pending_backend" || session.token == "google_offline_session") {
+            return@withContext SyncResult(false, "Waiting for cloud sync backend")
+        }
         runCatching {
             val payload = PixelBackupPayload(
                 playlists = PlaylistStore.load(context).map { pl ->

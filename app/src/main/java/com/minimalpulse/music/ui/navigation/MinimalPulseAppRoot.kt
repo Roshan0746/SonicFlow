@@ -330,6 +330,7 @@ fun MinimalPulseAppRoot(
             .background(MaterialTheme.colorScheme.background)
     ) {
         val rootHazeState = remember { HazeState() }
+        val settingsHazeState = remember { HazeState() }
         val userDisplayLabel = syncSession?.displayName?.takeIf { it.isNotBlank() } ?: syncSession?.username
         Column(
             modifier = Modifier
@@ -648,7 +649,8 @@ fun MinimalPulseAppRoot(
                 onResetTasteProfile = viewModel::resetTasteProfile,
                 onClearAllOffline = viewModel::clearAllOfflineDownloads,
                 onBackupRestored = viewModel::reloadAfterRestore,
-                onBack = { showSettingsScreen = false }
+                onBack = { showSettingsScreen = false },
+                hazeState = settingsHazeState
             )
         }
 
@@ -661,7 +663,7 @@ fun MinimalPulseAppRoot(
         MiniPlayerBar(
             state = playerState,
             visible = playerState.currentTrack != null && !isPlayerExpanded && !showQueueSheet && !showSuggestionsSheet && albumSheet == null,
-            hazeState = rootHazeState,
+            hazeState = if (showSettingsScreen) settingsHazeState else rootHazeState,
             onExpand = { isPlayerExpanded = true },
             onTogglePlayPause = viewModel.queueManager::togglePlayPause,
             onOpenQueue = { showQueueSheet = true },
@@ -711,9 +713,7 @@ fun MinimalPulseAppRoot(
                 label = "sheetParallaxScale"
             )
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
+                modifier = Modifier.fillMaxSize()
             ) {
             Box(
                 modifier = Modifier

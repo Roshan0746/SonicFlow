@@ -59,6 +59,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -296,6 +297,8 @@ fun WavySeekbar(
             }
         }
 
+        val currentOnSeek by rememberUpdatedState(onSeek)
+        val currentOnScrubbingChange by rememberUpdatedState(onScrubbingChange)
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -305,7 +308,7 @@ fun WavySeekbar(
                         if (size.width > 0) {
                             val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSeek(frac)
+                            currentOnSeek(frac)
                         }
                     }
                 }
@@ -319,29 +322,29 @@ fun WavySeekbar(
                             dragFraction = frac
                             lastSeekEmitMs = SystemClock.uptimeMillis()
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onScrubbingChange?.invoke(true, frac)
+                            currentOnScrubbingChange?.invoke(true, frac)
                         },
                         onDragEnd = {
                             val finalFrac = dragFraction
                             isDragging = false
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onScrubbingChange?.invoke(false, finalFrac)
-                            onSeek(finalFrac)
+                            currentOnScrubbingChange?.invoke(false, finalFrac)
+                            currentOnSeek(finalFrac)
                         },
                         onDragCancel = {
                             isDragging = false
-                            onScrubbingChange?.invoke(false, dragFraction)
+                            currentOnScrubbingChange?.invoke(false, dragFraction)
                         },
                         onHorizontalDrag = { change, _ ->
                             change.consume()
                             if (size.width > 0) {
                                 val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                                 dragFraction = frac
-                                onScrubbingChange?.invoke(true, frac)
+                                currentOnScrubbingChange?.invoke(true, frac)
                                 val now = SystemClock.uptimeMillis()
                                 if (now - lastSeekEmitMs >= 120L) {
                                     lastSeekEmitMs = now
-                                    onSeek(frac)
+                                    currentOnSeek(frac)
                                 }
                             }
                         }

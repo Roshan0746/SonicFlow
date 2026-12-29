@@ -318,6 +318,7 @@ class DownloadWorker @AssistedInject constructor(
                 progress = 1f,
                 localPath = targetFile.absolutePath
             )
+            runCatching { OfflineStorageCleaner.enforceCapIfNeeded(applicationContext, musicDao) }
 
             runCatching { NotificationManagerCompat.from(applicationContext).cancel(notificationId) }
             postCompletionNotification(

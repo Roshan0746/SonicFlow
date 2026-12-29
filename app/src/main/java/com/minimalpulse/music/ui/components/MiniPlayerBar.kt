@@ -54,6 +54,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,8 +124,9 @@ fun MiniPlayerBar(
         val haptics = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
         val dragOffsetX = remember { Animatable(0f) }
-        val swipeThresholdPx = 155f
-        val expandThresholdPx = 95f
+        val density = LocalDensity.current
+        val swipeThresholdPx = with(density) { 64.dp.toPx() }
+        val expandThresholdPx = with(density) { 40.dp.toPx() }
         var triggeredHaptic by remember { mutableStateOf(false) }
 
         Column(

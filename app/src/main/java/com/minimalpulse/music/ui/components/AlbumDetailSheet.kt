@@ -1,5 +1,6 @@
 package com.minimalpulse.music.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -73,6 +74,8 @@ fun AlbumDetailSheet(
     onMoreClick: (Track) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    BackHandler(enabled = true, onBack = onBack)
+
     val context = LocalContext.current
     val offlineCount = remember(tracks) { tracks.count { it.isLocal || it.isDownloaded } }
     val pendingDownloadCount = remember(tracks) { tracks.count { !it.isLocal && !it.isDownloaded } }

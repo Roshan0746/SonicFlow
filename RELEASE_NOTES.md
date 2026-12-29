@@ -1,3 +1,11 @@
+## Pixel Player V64 (Antigravity Audit Fix Pass)
+- **Fixed V63 Compile Break (F-01)**: Switched `AccountSettingsAvatar` to Coil 3 (`coil3.*`) and `ui.components.bouncyPress`.
+- **Fixed Crossfade & Sleep Timer Engine (F-02, F-03, F-07, F-23)**: Monitor stays alive across track transitions and scrub-backs, respects Sleep Timer `End`, gates fade on `STATE_READY` with error safety, and avoids volume fade race on pause.
+- **Fixed `WavySeekbar` Stale Duration (F-04)**: Uses `rememberUpdatedState` inside `pointerInput(Unit)`.
+- **Fixed Back Navigation Stack (F-05, F-10)**: Unified LIFO-safe `BackHandler` in Settings Hub (sub-pages return to Hub first) + added `BackHandler` to `AlbumDetailSheet` and `LibraryScreen` playlists.
+- **Fixed Process Death & Quick Settings Tile (F-06, F-08)**: Rebuilds queue from live service in `syncFromPlayer()`, API 34+ safe `startActivityAndCollapse(PendingIntent)` for QS Tile.
+- **Fixed Settings Blur, Drag Scrim, Sync & Polish (F-09, F-12, F-13, F-14, F-16, F-17, F-18, F-19, F-22)**: Dedicated `settingsHazeState`, per-page scroll reset + `108dp` bottom clearance, removed opaque black scrim behind `NowPlayingSheet`, deduped Home `Suggestions for you`, safe Google offline/404 sync guards, shuffle-aware Autoplay, automatic storage cap cleanup in `DownloadWorker`, `collectLatest` + preserved filter in Search, and `dp.toPx()` MiniPlayerBar drag thresholds.
+
 ## Pixel Player V63
 - **Google Profile Picture Avatar**: Top-right Account / Settings circle on **Home, Search, and Library** now displays the user's real **Google profile photo** (cached via Coil for offline viewing) straight from `GoogleIdTokenCredential.profilePictureUri` — zero backend or OAuth scope changes.
 - **Clean Fallback Chain**: Logged in + photo → **Google DP**, photo missing/offline → **first uppercase letter**, logged out → **Person icon**.

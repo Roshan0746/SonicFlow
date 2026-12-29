@@ -130,11 +130,12 @@ fun HomeScreen(
     var heroScrubFraction by remember { mutableFloatStateOf(progress) }
 
     val quickPicks = remember(suggestions, tracks) {
+        val mfyIds = suggestions.take(12).map { it.id }.toSet()
+        val overflow = suggestions.drop(12).take(6)
         when {
-            suggestions.size > 3 -> suggestions.drop(3).take(6)
-            suggestions.isNotEmpty() -> suggestions.take(6)
-            else -> tracks.take(6)
-        }
+            overflow.isNotEmpty() -> overflow
+            else -> tracks.filter { it.id !in mfyIds }.take(6)
+        }.distinctBy { it.id }
     }
 
     LazyColumn(
