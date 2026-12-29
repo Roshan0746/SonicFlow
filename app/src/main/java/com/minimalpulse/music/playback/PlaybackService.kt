@@ -77,6 +77,12 @@ class PlaybackService : MediaSessionService() {
         var isRunning: Boolean = false
         @Volatile
         var sleepEndOfTrackArmed: Boolean = false
+        @Volatile
+        var crossfadeProgress: Float = 0f
+        @Volatile
+        var crossfadeNextTitle: String? = null
+        @Volatile
+        var crossfadeNextArtworkUrl: String? = null
         const val ACTION_DOWNLOAD_OFFLINE = "com.minimalpulse.music.action.DOWNLOAD_OFFLINE"
     }
 
@@ -286,13 +292,16 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
+        // Dedicated non-blocking factory so xfPlayer never contends with exoPlayer on SimpleCache locks
+        val xfMediaSourceFactory = DefaultMediaSourceFactory(resolvingFactory)
         val xfPlayer = ExoPlayer.Builder(this)
             .setAudioAttributes(xfAttrs, false)
             .setWakeMode(C.WAKE_MODE_NETWORK)
-            .setMediaSourceFactory(sharedMediaSourceFactory)
+            .setMediaSourceFactory(xfMediaSourceFactory)
             .build()
         xfPlayer.volume = 0f
         crossfadePlayer = xfPlayer
+        startCrossfadeMonitor()
 
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -545,6 +554,9 @@ class PlaybackService : MediaSessionService() {
     private fun resetCrossfadeState(restoreVolume: Boolean) {
         isCrossfading = false
         preparedNextMediaId = null
+        crossfadeProgress = 0f
+        crossfadeNextTitle = null
+        crossfadeNextArtworkUrl = null
         crossfadePlayer?.let { xf ->
             runCatching {
                 xf.pause()
@@ -629,6 +641,9 @@ class PlaybackService : MediaSessionService() {
                     val angle = t * (Math.PI / 2.0)
                     player.volume = cos(angle).toFloat().coerceIn(0f, 1f)
                     xf.volume = sin(angle).toFloat().coerceIn(0f, 1f)
+                    crossfadeProgress = t
+                    crossfadeNextTitle = nextItem.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
+                    crossfadeNextArtworkUrl = nextItem.mediaMetadata.artworkUri?.toString()
 
                     if (t >= 0.98f || remaining <= 120L) {
                         val handoffPos = xf.currentPosition.coerceAtLeast(0L)

@@ -103,6 +103,7 @@ import com.minimalpulse.music.core.update.OtaUpdateInfo
 import com.minimalpulse.music.data.remote.YouTubeNewPipeExtractor
 import com.minimalpulse.music.domain.model.DownloadStatus
 import com.minimalpulse.music.domain.model.Track
+import com.minimalpulse.music.ui.components.AppTourOverlay
 import com.minimalpulse.music.ui.components.MiniPlayerBar
 import com.minimalpulse.music.ui.components.bouncyPress
 import com.minimalpulse.music.core.util.AlbumResolver
@@ -219,6 +220,7 @@ fun MinimalPulseAppRoot(
     var showQueueSheet by remember { mutableStateOf(false) }
     var showSuggestionsSheet by remember { mutableStateOf(false) }
     var showSettingsScreen by remember { mutableStateOf(false) }
+    var showAppTour by remember { mutableStateOf(!PlayerSettingsPreferences.isAppTourCompleted(context)) }
     var selectedTrackForMenu by remember { mutableStateOf<Pair<Track, String?>?>(null) }
     var trackForPlaylistDialog by remember { mutableStateOf<Track?>(null) }
     var trackForEditDialog by remember { mutableStateOf<Track?>(null) }
@@ -917,6 +919,25 @@ fun MinimalPulseAppRoot(
                             ).show()
                         }
                     }
+                }
+            )
+        }
+
+        // V66: First-launch 7-step Spotlight App Tour (includes Check App Updates!)
+        AnimatedVisibility(
+            visible = showAppTour && !showSettingsScreen && !isPlayerExpanded,
+            enter = fadeIn(tween(240)),
+            exit = fadeOut(tween(180))
+        ) {
+            AppTourOverlay(
+                onDismiss = {
+                    showAppTour = false
+                    PlayerSettingsPreferences.setAppTourCompleted(context, true)
+                },
+                onOpenSettingsForUpdates = {
+                    showAppTour = false
+                    PlayerSettingsPreferences.setAppTourCompleted(context, true)
+                    showSettingsScreen = true
                 }
             )
         }

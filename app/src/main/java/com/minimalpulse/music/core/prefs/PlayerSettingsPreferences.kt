@@ -21,6 +21,7 @@ object PlayerSettingsPreferences {
     private const val KEY_AUTO_MATCH_ART = "auto_match_album_art"
     private const val KEY_GAPLESS = "gapless_enabled"
     private const val KEY_CROSSFADE_SEC = "crossfade_sec"
+    private const val KEY_APP_TOUR_DONE = "app_tour_done"
     private const val KEY_BACKEND_URL = "backend_url"
     private const val KEY_HIDE_SHORT_CLIPS = "hide_short_clips"
     private const val KEY_BT_AUTO_RESUME = "bt_auto_resume"
@@ -104,6 +105,13 @@ object PlayerSettingsPreferences {
 
     fun setCrossfadeSec(context: Context, sec: Int) {
         prefs(context).edit().putInt(KEY_CROSSFADE_SEC, sec.coerceIn(0, 12)).apply()
+    }
+
+    fun isAppTourCompleted(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_APP_TOUR_DONE, false)
+
+    fun setAppTourCompleted(context: Context, done: Boolean) {
+        prefs(context).edit().putBoolean(KEY_APP_TOUR_DONE, done).apply()
     }
 
     fun getBackendUrl(context: Context): String {

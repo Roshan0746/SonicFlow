@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -63,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -261,12 +263,11 @@ fun NowPlayingSheet(
                 .fillMaxSize()
                 .haze(state = npHazeState)
         ) {
+        // Full-bleed deeply blurred ambient backdrop (color-morphs smoothly during crossfade!)
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.64f)
-                .align(Alignment.TopCenter)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .fillMaxSize()
+                .background(bgColor),
             contentAlignment = Alignment.Center
         ) {
             if (!track.artworkUrl.isNullOrBlank()) {
@@ -274,64 +275,54 @@ fun NowPlayingSheet(
                     model = remember(track.artworkUrl) {
                         ImageRequest.Builder(context)
                             .data(track.artworkUrl)
-                            .crossfade(300)
+                            .crossfade(350)
                             .build()
                     },
-                    contentDescription = track.title,
+                    contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val ox = swipeOffsetX.value
-                            val dragFactor = (abs(ox) / 700f).coerceIn(0f, 1f)
-                            val zoom = artScaleState.value * (1f - dragFactor * 0.04f)
-                            translationX = ox * 0.28f
-                            scaleX = zoom
-                            scaleY = zoom
-                            alpha = 1f - dragFactor * 0.20f
+                            scaleX = 1.24f
+                            scaleY = 1.24f
+                            alpha = (1f - state.crossfadeProgress * 0.92f).coerceIn(0f, 1f)
                         }
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.MusicNote,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                    modifier = Modifier.size(96.dp)
+                        .blur(62.dp)
                 )
             }
-
-            // Top legibility scrim for status bar, drag pill & top actions
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.24f)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to bgColor.copy(alpha = 0.90f),
-                                0.38f to bgColor.copy(alpha = 0.62f),
-                                0.72f to bgColor.copy(alpha = 0.16f),
-                                1.0f to Color.Transparent
-                            )
-                        )
-                    )
-            )
+            if (!state.crossfadeNextArtworkUrl.isNullOrBlank() && state.crossfadeProgress > 0.01f) {
+                AsyncImage(
+                    model = remember(state.crossfadeNextArtworkUrl) {
+                        ImageRequest.Builder(context)
+                            .data(state.crossfadeNextArtworkUrl)
+                            .crossfade(250)
+                            .build()
+                    },
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.24f
+                            scaleY = 1.24f
+                            alpha = state.crossfadeProgress.coerceIn(0f, 1f)
+                        }
+                        .blur(62.dp)
+                )
+            }
         }
 
-        // Seamless Full-Screen Cinematic Scrim blending artwork into Material You surface
+        // Smooth edge-to-edge ambient vignette ensuring crystal-clear status bar & controls
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.28f to Color.Transparent,
-                            0.42f to bgColor.copy(alpha = 0.24f),
-                            0.52f to bgColor.copy(alpha = 0.72f),
-                            0.60f to bgColor.copy(alpha = 0.96f),
-                            0.66f to bgColor,
+                            0.0f to bgColor.copy(alpha = 0.62f),
+                            0.28f to bgColor.copy(alpha = 0.18f),
+                            0.62f to bgColor.copy(alpha = 0.66f),
+                            0.84f to bgColor.copy(alpha = 0.94f),
                             1.0f to bgColor
                         )
                     )
@@ -392,7 +383,9 @@ fun NowPlayingSheet(
                         modifier = Modifier.size(22.dp)
                     )
                 }
-                val npStatus = if (state.sleepEndOfTrack) {
+                val npStatus = if (state.crossfadeProgress > 0.02f && !state.crossfadeNextTitle.isNullOrBlank()) {
+                    "Crossfading → ${state.crossfadeNextTitle}"
+                } else if (state.sleepEndOfTrack) {
                     "Sleep • End of track"
                 } else if (state.sleepRemainingSec > 0) {
                     "Sleep in ${formatTime(state.sleepRemainingSec * 1000L)}"
@@ -593,6 +586,107 @@ fun NowPlayingSheet(
                         )
                     }
             ) {
+                // V66 Centered 1:1 Square Rounded Artwork Card + Live Dual-Art Crossfade Morph
+                val xfP = state.crossfadeProgress.coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(bottom = 52.dp)
+                        .fillMaxWidth(0.84f)
+                        .aspectRatio(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Outgoing / Active Artwork Card
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val ox = swipeOffsetX.value
+                                val dragFactor = (abs(ox) / 700f).coerceIn(0f, 1f)
+                                val breathe = artScaleState.value * (1f - dragFactor * 0.05f)
+                                translationX = ox * 0.36f - xfP * 120.dp.toPx()
+                                val s = breathe * (1f - xfP * 0.14f)
+                                scaleX = s
+                                scaleY = s
+                                alpha = (1f - dragFactor * 0.18f) * (1f - xfP)
+                            }
+                            .shadow(
+                                elevation = 24.dp,
+                                shape = RoundedCornerShape(26.dp),
+                                clip = false
+                            )
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(26.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!track.artworkUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = remember(track.artworkUrl) {
+                                    ImageRequest.Builder(context)
+                                        .data(track.artworkUrl)
+                                        .crossfade(280)
+                                        .build()
+                                },
+                                contentDescription = track.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                modifier = Modifier.size(84.dp)
+                            )
+                        }
+                    }
+
+                    // Incoming Crossfade Artwork Card (glides in from right during crossfade!)
+                    if (!state.crossfadeNextArtworkUrl.isNullOrBlank() && xfP > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    translationX = (1f - xfP) * 120.dp.toPx()
+                                    val s = 0.88f + xfP * 0.12f
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = xfP
+                                }
+                                .shadow(
+                                    elevation = 24.dp,
+                                    shape = RoundedCornerShape(26.dp),
+                                    clip = false
+                                )
+                                .clip(RoundedCornerShape(26.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(
+                                    width = 1.dp,
+                                    color = Color.White.copy(alpha = 0.22f),
+                                    shape = RoundedCornerShape(26.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsyncImage(
+                                model = remember(state.crossfadeNextArtworkUrl) {
+                                    ImageRequest.Builder(context)
+                                        .data(state.crossfadeNextArtworkUrl)
+                                        .crossfade(220)
+                                        .build()
+                                },
+                                contentDescription = state.crossfadeNextTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+
                 // Compact Glassy Pill Buttons for Suggestions & Queue (swipe down anywhere minimizes player)
                 Row(
                     modifier = Modifier

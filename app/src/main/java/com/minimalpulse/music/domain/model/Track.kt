@@ -66,7 +66,10 @@ data class PlayerUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val sleepRemainingSec: Int = 0,
-    val sleepEndOfTrack: Boolean = false
+    val sleepEndOfTrack: Boolean = false,
+    val crossfadeProgress: Float = 0f,
+    val crossfadeNextTitle: String? = null,
+    val crossfadeNextArtworkUrl: String? = null
 ) {
     val progress: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f

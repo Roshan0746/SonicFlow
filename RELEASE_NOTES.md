@@ -1,3 +1,8 @@
+## Pixel Player V66
+- **Square Rounded Art + Ambient Blurred Blend**: Now Playing displays a crisp `1:1` (`26dp` rounded) floating album art card over a full-bleed `62dp` blurred ambient backdrop — zero cropped movie poster text, razor-sharp status bar icons in Light & Dark mode, and smooth breathing play/pause animation.
+- **100% Fixed Autoplay-Crossfade Engine**: Dedicated non-blocking `xfPlayer` media factory (eliminates `SimpleCache` lock contention), monitor starts on `onCreate()`, live `"Crossfading → <Song>"` status pill, dual-art morph & ambient backdrop color glide, and **automatic suggestion pre-queue ~20s early** when Queue is empty so crossfade fires even at `0 queued`.
+- **First-Launch 7-Step Spotlight App Tour**: Interactive dimmed cutout walkthrough pointing to Account/DP, Made for you, Search, Suggestions Quick Picks, Floating Mini Player, Dock, and **Step 7 (`Check App Updates`)**.
+
 ## Pixel Player V65
 - **Now Playing Status Bar Fix**: Theme-aware top protective fade scrim (`bgColor` `90% → 62% → 16% → 0%`) keeps status bar icons razor-sharp over busy movie posters in both Light and Dark modes.
 - **Sharper Top Glass Pills**: Stronger frosted pill backdrop (`62%` black + `22dp` blur) behind collapse, `Saving offline…`, and Queue buttons so text never bleeds through.

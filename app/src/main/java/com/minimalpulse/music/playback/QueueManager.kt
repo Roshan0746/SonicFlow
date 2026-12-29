@@ -17,6 +17,7 @@ import com.minimalpulse.music.domain.model.QueueItem
 import com.minimalpulse.music.domain.model.RepeatMode
 import com.minimalpulse.music.core.prefs.PlayHistoryEntry
 import com.minimalpulse.music.core.prefs.PlayHistoryStore
+import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.QueueStateStore
 import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.widget.PixelMiniWidgetProvider
@@ -578,7 +579,10 @@ class QueueManager @Inject constructor(
                     _state.update {
                         it.copy(
                             positionMs = player.currentPosition.coerceAtLeast(0L),
-                            durationMs = player.duration.coerceAtLeast(0L)
+                            durationMs = player.duration.coerceAtLeast(0L),
+                            crossfadeProgress = PlaybackService.crossfadeProgress,
+                            crossfadeNextTitle = PlaybackService.crossfadeNextTitle,
+                            crossfadeNextArtworkUrl = PlaybackService.crossfadeNextArtworkUrl
                         )
                     }
                     pushWidgetState(force = false)
@@ -597,7 +601,28 @@ class QueueManager @Inject constructor(
                     ) {
                         onTrackCompleted?.invoke(curTrack)
                     }
-                    // Autoplay never forcefully injects songs into the user's Queue (only runs on STATE_ENDED if enabled).
+                    // V66 Autoplay-Crossfade: if queue has no next track, pre-queue top suggestion ~20s early so crossfade ALWAYS fires
+                    val remainingMs = if (curDur > 0L) (curDur - curPos).coerceAtLeast(0L) else Long.MAX_VALUE
+                    if (curTrack != null &&
+                        !player.hasNextMediaItem() &&
+                        !_state.value.sleepEndOfTrack &&
+                        PlayerSettingsPreferences.isGaplessEnabled(context) &&
+                        PlayerSettingsPreferences.getCrossfadeSec(context) > 0 &&
+                        curDur >= 25_000L &&
+                        remainingMs in 1_000L..22_000L &&
+                        onRequestAutoplayNext != null &&
+                        autoplayRequestedForTrackIds.add("xf_${curTrack.id}")
+                    ) {
+                        val existingIds = _state.value.queue.map { it.track.id }.toSet()
+                        scope.launch {
+                            val nextAuto = onRequestAutoplayNext?.invoke(curTrack, existingIds)
+                            if (nextAuto != null && !player.hasNextMediaItem()) {
+                                val qItem = QueueItem(track = nextAuto)
+                                _state.update { st -> st.copy(queue = st.queue + qItem) }
+                                player.addMediaItem(nextAuto.toMediaItem(qItem.queueId))
+                            }
+                        }
+                    }
                     // Persist queue & exact position every ~5s
                     val nowMs = System.currentTimeMillis()
                     if (nowMs - lastQueueSaveMs >= 5_000L) {
