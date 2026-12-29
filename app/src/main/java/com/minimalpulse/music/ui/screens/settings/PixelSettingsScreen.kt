@@ -1,6 +1,8 @@
 package com.minimalpulse.music.ui.screens.settings
 
 import android.widget.Toast
+import android.net.Uri
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +30,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +52,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -157,6 +172,8 @@ fun PixelSettingsScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    var settingsPage by remember { mutableStateOf("hub") }
+    BackHandler(enabled = settingsPage != "hub") { settingsPage = "hub" }
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
@@ -282,7 +299,9 @@ fun PixelSettingsScreen(
                         .bouncyPress(
                             scale = 0.90f,
                             haptic = HapticFeedbackType.TextHandleMove,
-                            onClick = onBack
+                            onClick = {
+                                if (settingsPage != "hub") settingsPage = "hub" else onBack()
+                            }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -293,16 +312,34 @@ fun PixelSettingsScreen(
                         modifier = Modifier.size(20.dp)
                     )
                 }
+                val headerTitle = when (settingsPage) {
+                    "appearance" -> "Appearance"
+                    "playback" -> "Playback"
+                    "storage" -> "Downloads & Storage"
+                    "server" -> "Server & Backup"
+                    "replay" -> "Your Replay"
+                    "about" -> "About"
+                    else -> "Settings"
+                }
+                val headerSub = when (settingsPage) {
+                    "appearance" -> "Theme, adaptive color & OLED"
+                    "playback" -> "Crossfade, quality & EQ"
+                    "storage" -> "Auto-save, offline & alerts"
+                    "server" -> "Live backend & JSON backup"
+                    "replay" -> "Most played songs & artists"
+                    "about" -> "Creator, links & open-source stack"
+                    else -> "Sync, updates & preferences"
+                }
                 Column {
                     Text(
-                        text = "Settings",
+                        text = headerTitle,
                         fontSize = 23.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.4).sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Sync, theme, brain & audio",
+                        text = headerSub,
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -335,6 +372,7 @@ fun PixelSettingsScreen(
         }
 
         // 1. HERO ACCOUNT & CLOUD SYNC CARD (TOP)
+        if (settingsPage == "hub") {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -566,7 +604,71 @@ fun PixelSettingsScreen(
             }
         }
 
+        }
+
+        // HUB MENU (Clean drill-down categories + App Updates directly visible on Hub)
+        if (settingsPage == "hub") {
+            val hubReplay = remember { PlayHistoryStore.load(context) }
+            val hubTotalPlays = remember(hubReplay) { hubReplay.sumOf { it.playCount } }
+            val hubEstMin = remember(hubReplay) {
+                hubReplay.sumOf { entry ->
+                    val dMin = if (entry.track.durationMs > 0L) (entry.track.durationMs / 60_000.0) else 3.5
+                    (dMin * entry.playCount).toInt()
+                }.coerceAtLeast(if (hubReplay.isNotEmpty()) 1 else 0)
+            }
+            val hubTopArtist = remember(hubReplay) {
+                hubReplay
+                    .groupBy { it.track.artist.substringBefore(",").substringBefore("&").trim().ifBlank { "Unknown" } }
+                    .maxByOrNull { (_, list) -> list.sumOf { it.playCount } }
+                    ?.key ?: "Start listening"
+            }
+
+            SettingsNavRowCard(
+                icon = Icons.Rounded.GraphicEq,
+                title = "Your Replay",
+                subtitle = if (hubReplay.isNotEmpty()) "$hubTotalPlays plays • ~${hubEstMin}m • Top: $hubTopArtist" else "Play songs to unlock stats",
+                onClick = { settingsPage = "replay" }
+            )
+
+            Text(
+                text = "PREFERENCES",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(PixelShapes.Card)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                SettingsNavItem(
+                    icon = Icons.Rounded.Palette,
+                    title = "Appearance",
+                    subtitle = "${themeMode.name.lowercase().replaceFirstChar { it.uppercase() }} • Adaptive album colors",
+                    onClick = { settingsPage = "appearance" }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsNavItem(
+                    icon = Icons.Rounded.Equalizer,
+                    title = "Playback & Crossfade",
+                    subtitle = if (gaplessEnabled && crossfadeSec > 0) "Gapless • ${crossfadeSec}s crossfade" else "Gapless • Audio quality & EQ",
+                    onClick = { settingsPage = "playback" }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsNavItem(
+                    icon = Icons.Rounded.Download,
+                    title = "Downloads & Storage",
+                    subtitle = if (offlineOnly) "Offline-Only active" else "Auto-save 30s • Limits & alerts",
+                    onClick = { settingsPage = "storage" }
+                )
+            }
+        }
+
         // 2. APPEARANCE (Clean 3-control card — zero manual swatches)
+        if (settingsPage == "appearance") {
         SettingsCard(
             title = "APPEARANCE",
             trailing = if (autoMatchArt) "ADAPTIVE" else if (isDark) "GRAPHITE" else "LIGHT"
@@ -607,7 +709,10 @@ fun PixelSettingsScreen(
             )
         }
 
+        }
+
         // 3. SMART BRAIN & AUDIO
+        if (settingsPage == "playback") {
         SettingsCard(
             title = "SMART BRAIN & AUDIO",
             trailing = "Reset taste",
@@ -651,7 +756,10 @@ fun PixelSettingsScreen(
             )
         }
 
+        }
+
         // 4. AUTO-OFFLINE & LIBRARY
+        if (settingsPage == "storage") {
         SettingsCard(title = "AUTO-OFFLINE & LIBRARY") {
             SettingsSwitchRow(
                 title = "Offline-Only Mode",
@@ -778,7 +886,10 @@ fun PixelSettingsScreen(
             }
         }
 
+        }
+
         // 5. YOUR REPLAY (Audio Stats)
+        if (settingsPage == "replay") {
         val replayEntries = remember {
             com.minimalpulse.music.core.prefs.PlayHistoryStore.load(context)
         }
@@ -875,7 +986,10 @@ fun PixelSettingsScreen(
             }
         }
 
+        }
+
         // 6. PLAYBACK & CROSSFADE (Sleep Timer moved to Now Playing 3-dot menu)
+        if (settingsPage == "playback") {
         SettingsCard(
             title = "PLAYBACK & CROSSFADE",
             trailing = if (gaplessEnabled && crossfadeSec > 0) "Gapless • ${crossfadeSec}s" else if (gaplessEnabled) "Gapless" else "Off"
@@ -981,7 +1095,10 @@ fun PixelSettingsScreen(
             }
         }
 
+        }
+
         // 5a. OFFLINE ALERTS (Silent by default — no shade spam)
+        if (settingsPage == "storage") {
         SettingsCard(
             title = "OFFLINE ALERTS",
             trailing = when (downloadNotifMode) {
@@ -1019,7 +1136,10 @@ fun PixelSettingsScreen(
             )
         }
 
-        // 5b. APP UPDATES (GitHub Releases OTA)
+        }
+
+        // 5b. APP UPDATES (GitHub Releases OTA — directly visible on Settings Hub!)
+        if (settingsPage == "hub") {
         SettingsCard(
             title = "APP UPDATES",
             trailing = "v${BuildConfig.VERSION_NAME}"
@@ -1145,7 +1265,41 @@ fun PixelSettingsScreen(
             }
         }
 
+        }
+
+        if (settingsPage == "hub") {
+            Text(
+                text = "SYSTEM",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp)
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(PixelShapes.Card)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                SettingsNavItem(
+                    icon = Icons.Rounded.Cloud,
+                    title = "Server & Backup",
+                    subtitle = "Backend health ping & JSON backup",
+                    onClick = { settingsPage = "server" }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsNavItem(
+                    icon = Icons.Rounded.Info,
+                    title = "About Pixel Player",
+                    subtitle = "v${com.minimalpulse.music.BuildConfig.VERSION_NAME} • Creator • Open-source stack",
+                    onClick = { settingsPage = "about" }
+                )
+            }
+        }
+
         // 6. COLLAPSIBLE ADVANCED (Backend Server + JSON Backup)
+        if (settingsPage == "server") {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1294,6 +1448,13 @@ fun PixelSettingsScreen(
                     }
                 }
             }
+        }
+
+        }
+
+        // 7. ABOUT SUB-PAGE
+        if (settingsPage == "about") {
+            PixelAboutSection(context = context)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -1654,4 +1815,248 @@ private fun formatCountdown(seconds: Int): String {
     val m = seconds / 60
     val s = seconds % 60
     return String.format(Locale.getDefault(), "%02d:%02d", m, s)
+}
+
+
+@Composable
+private fun SettingsNavRowCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(PixelShapes.Card)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        SettingsNavItem(icon = icon, title = title, subtitle = subtitle, onClick = onClick)
+    }
+}
+
+@Composable
+private fun SettingsNavItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bouncyPress(scale = 0.98f, haptic = HapticFeedbackType.TextHandleMove, onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(PixelShapes.RowArt)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PixelAboutSection(context: android.content.Context) {
+    val openUrl: (String) -> Unit = { url ->
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(PixelShapes.HeroCard)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 18.dp, vertical = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(PixelShapes.CardArt)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = "Pixel Player",
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+        Text(
+            text = "Pixel Player",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
+                .padding(horizontal = 11.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = "v${com.minimalpulse.music.BuildConfig.VERSION_NAME}",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+        Text(
+            text = "Clean, ad-free Material 3 Expressive music player built for smooth 120Hz listening.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+    }
+
+    Text(
+        text = "CREATOR & LINKS",
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 6.dp, top = 2.dp)
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(PixelShapes.Card)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        SettingsNavItem(
+            icon = Icons.Rounded.Code,
+            title = "Made by Roshan Sagvekar",
+            subtitle = "github.com/Roshan0746/SonicFlow",
+            onClick = { openUrl("https://github.com/Roshan0746/SonicFlow") }
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
+        SettingsNavItem(
+            icon = Icons.Rounded.BugReport,
+            title = "Report a Bug / Feedback",
+            subtitle = "Open GitHub Issues",
+            onClick = { openUrl("https://github.com/Roshan0746/SonicFlow/issues") }
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(PixelShapes.RowArt)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "Privacy",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Privacy",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Zero ads • Zero trackers • Google Sync only",
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    Text(
+        text = "OPEN-SOURCE STACK",
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 6.dp, top = 2.dp)
+    )
+    val stack = listOf("Jetpack Compose", "Material 3", "Media3 ExoPlayer", "Haze Blur", "Coil 3", "Room", "Hilt")
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(PixelShapes.Card)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        stack.forEach { lib ->
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 11.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = lib,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+
+    Text(
+        text = "com.minimalpulse.music • Android 8.0+ (120Hz)",
+        fontSize = 11.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+    )
 }

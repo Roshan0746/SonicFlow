@@ -1,7 +1,5 @@
-## Pixel Player V59 (Built on V57)
-- **Apple-Music-Grade Equal-Power Crossfade & Gapless**: Dual-ExoPlayer engine pre-buffers the next track 10s early and mixes using `cos(t·π/2)` / `sin(t·π/2)` constant-loudness curves (zero -3dB dip in the middle), with seamless handoff back to `exoPlayer`.
-- **Smart Sleep Timer moved to 3-Dot Menu**: Removed from Settings; now inside Now Playing / track 3-dot sheet with `Off`, `End` (stop after current track), `15m`, `30m`, `45m`, `60m` pills.
-- **Resume Exact Timestamp**: Immediately persists `positionMs` on every pause/stop so reopening restores the exact second.
-- **Your Replay Audio Stats Card**: Shows total plays, estimated minutes listened, top 5 most played songs, and top 3 artists in Settings.
-- **Quick Mood / Vibe Chips on Home**: `Chill`, `Late Night`, `Workout`, `90s Hindi`, `Lo-Fi` pills below `Made for you`.
-- **Android Quick Settings Tile**: 1-tap `Pixel Player` tile in the notification shade to toggle/resume playback instantly.
+## Pixel Player V60
+- **Redesigned Settings Hub (M3 Expressive Drill-Down)**: Clean Hub with Google Sync Hero Card, compact Your Replay banner, Preferences (`Appearance`, `Playback & Crossfade`, `Downloads & Storage`), **App Updates directly on the Hub**, and System (`Server & Backup`, `About Pixel Player`).
+- **New About Page**: App icon, live version badge, creator credit (`Roshan Sagvekar`), GitHub repo & bug-report links, 1-line Privacy note, and Open-Source Stack chips.
+- **Removed Home Mood Chips**: Cleaner Home screen matching user preference.
+- **All V59 upgrades retained**: Apple-Music-grade equal-power crossfade, 3-dot Sleep Timer (`Off`/`End`/`15m–60m`), exact resume timestamp, Your Replay stats, and Android Quick Settings Tile.

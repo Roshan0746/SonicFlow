@@ -370,7 +370,6 @@ fun MinimalPulseAppRoot(
                             onOpenSettings = { AudioPermissionManager.openAppSettings(context) },
                             onOpenThemeSettings = { showSettingsScreen = true },
                             onOpenSearch = { currentTab = AppTab.SEARCH },
-                            onSelectMood = { currentTab = AppTab.SEARCH },
                             onOpenOfflineTab = { currentTab = AppTab.LIBRARY },
                             onOpenQueue = { showQueueSheet = true },
                             onExpandPlayer = { isPlayerExpanded = true },
