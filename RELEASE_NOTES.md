@@ -1,3 +1,9 @@
+## Pixel Player V65
+- **Now Playing Status Bar Fix**: Theme-aware top protective fade scrim (`bgColor` `90% → 62% → 16% → 0%`) keeps status bar icons razor-sharp over busy movie posters in both Light and Dark modes.
+- **Sharper Top Glass Pills**: Stronger frosted pill backdrop (`62%` black + `22dp` blur) behind collapse, `Saving offline…`, and Queue buttons so text never bleeds through.
+- **Settings Hero Card Google DP**: Displays the real Google profile picture (`AccountSettingsAvatar`, `46dp`) inside Settings Hero Card too, matching Home, Search & Library.
+- **JWT `id_token` Picture Fallback**: Extracts `"picture"` directly from Google's `id_token` payload if `profilePictureUri` is ever null on any Android ROM.
+
 ## Pixel Player V64 (Antigravity Audit Fix Pass)
 - **Fixed V63 Compile Break (F-01)**: Switched `AccountSettingsAvatar` to Coil 3 (`coil3.*`) and `ui.components.bouncyPress`.
 - **Fixed Crossfade & Sleep Timer Engine (F-02, F-03, F-07, F-23)**: Monitor stays alive across track transitions and scrub-backs, respects Sleep Timer `End`, gates fade on `STATE_READY` with error safety, and avoids volume fade race on pause.

@@ -66,9 +66,21 @@ object GoogleSignInHelper {
                 email = email,
                 displayName = name,
                 photoUrl = tokenCred.profilePictureUri?.toString()?.takeIf { it.isNotBlank() }
+                    ?: extractPictureFromIdToken(tokenCred.idToken)
             )
         } else {
             throw IllegalStateException("Unexpected credential type.")
         }
     }
+
+    private fun extractPictureFromIdToken(idToken: String): String? = runCatching {
+        val parts = idToken.split('.')
+        if (parts.size < 2) return null
+        val payloadBytes = android.util.Base64.decode(
+            parts[1],
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+        )
+        val obj = org.json.JSONObject(String(payloadBytes, Charsets.UTF_8))
+        obj.optString("picture").takeIf { it.isNotBlank() }
+    }.getOrNull()
 }

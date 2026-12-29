@@ -111,6 +111,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minimalpulse.music.BuildConfig
+import com.minimalpulse.music.ui.components.AccountSettingsAvatar
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import android.app.Activity
@@ -531,20 +532,12 @@ fun PixelSettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(PixelShapes.CardArt)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = shownName.firstOrNull()?.uppercase() ?: "R",
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
+                            AccountSettingsAvatar(
+                                userDisplayName = shownName,
+                                photoUrl = session.photoUrl,
+                                onClick = {},
+                                size = 46.dp
+                            )
                             Column {
                                 Text(
                                     text = shownName,

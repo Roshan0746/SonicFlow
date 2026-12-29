@@ -304,13 +304,14 @@ fun NowPlayingSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.36f)
+                    .fillMaxHeight(0.24f)
                     .align(Alignment.TopCenter)
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to Color.Black.copy(alpha = 0.58f),
-                                0.55f to Color.Black.copy(alpha = 0.22f),
+                                0.0f to bgColor.copy(alpha = 0.90f),
+                                0.38f to bgColor.copy(alpha = 0.62f),
+                                0.72f to bgColor.copy(alpha = 0.16f),
                                 1.0f to Color.Transparent
                             )
                         )
@@ -366,11 +367,11 @@ fun NowPlayingSheet(
                         .size(42.dp)
                         .clip(CircleShape)
                         .hazeChild(state = npHazeState) {
-                            backgroundColor = Color.Black.copy(alpha = 0.25f)
-                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.26f)))
-                            blurRadius = 18.dp
-                            noiseFactor = 0.03f
-                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.48f))
+                            backgroundColor = Color.Black.copy(alpha = 0.56f)
+                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.62f)))
+                            blurRadius = 22.dp
+                            noiseFactor = 0.04f
+                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.78f))
                         }
                         .border(
                             width = 1.dp,
@@ -419,11 +420,11 @@ fun NowPlayingSheet(
                         .height(34.dp)
                         .clip(CircleShape)
                         .hazeChild(state = npHazeState) {
-                            backgroundColor = Color.Black.copy(alpha = 0.25f)
-                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.26f)))
-                            blurRadius = 18.dp
-                            noiseFactor = 0.03f
-                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.48f))
+                            backgroundColor = Color.Black.copy(alpha = 0.56f)
+                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.62f)))
+                            blurRadius = 22.dp
+                            noiseFactor = 0.04f
+                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.78f))
                         }
                         .border(
                             width = 1.dp,
@@ -474,11 +475,11 @@ fun NowPlayingSheet(
                         .size(42.dp)
                         .clip(CircleShape)
                         .hazeChild(state = npHazeState) {
-                            backgroundColor = Color.Black.copy(alpha = 0.25f)
-                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.26f)))
-                            blurRadius = 18.dp
-                            noiseFactor = 0.03f
-                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.48f))
+                            backgroundColor = Color.Black.copy(alpha = 0.56f)
+                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.62f)))
+                            blurRadius = 22.dp
+                            noiseFactor = 0.04f
+                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.78f))
                         }
                         .border(
                             width = 1.dp,
