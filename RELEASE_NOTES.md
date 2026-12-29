@@ -1,6 +1,5 @@
-## Pixel Player V52
+## Pixel Player V53
 
-### Account Backup Stats, Edge-Bleed Fix & Widget Polish
-- **Live Cloud Backup Bar**: Replaced redundant sync text in Settings with live counts (`X playlists • Y offline • Z history`) plus green/amber sync dot.
-- **Suggestions & Queue Edge Fix**: Added solid black backing behind the scaled Now Playing sheet so the Home screen never peeks on the left/right edges.
-- **Widget Offline & Duration Fix**: Fixed `OFFLINE` badge / checkmark detection using `SavedOfflineStore` + local file check, and prevented `0:00 / 0:00` duration flash while switching tracks.
+### Full-Bleed Sheets & Frosted Glass Widgets
+- **Suggestions & Queue Edge Fix**: Removed background shrink (`0.955f` → `1.0f`) so Now Playing stays 100% edge-to-edge with zero black side strips when Suggestions or Queue open.
+- **Frosted Glassy Blur Widgets (`2×2`, `4×1`, `4×2`)**: Upgraded all 3 widgets (including `4×1` capsule, previously solid dark) with two-pass creamy blurred album art, diagonal glass specular sheen, crisp frosted inner border, and lighter translucent deck overlay.

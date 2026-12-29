@@ -102,7 +102,7 @@ object PixelWidgetArt {
         val roundedTile = roundedBitmap(raw, 144, 34f)
         val blurred2x2 = blurredRoundedCard(raw, 360, 360, 62f, dark)
         val blurred4x2 = blurredRoundedCard(raw, 640, 320, 56f, dark)
-        val capsuleBg = roundedSolidCard(640, 150, 75f, dark)
+        val capsuleBg = blurredRoundedCard(raw, 640, 150, 75f, dark)
         return RenderedBundle(
             seedAccent = accent,
             seedDark = dark,
@@ -220,8 +220,10 @@ object PixelWidgetArt {
 
     private fun blurredRoundedCard(raw: Bitmap, w: Int, h: Int, radius: Float, tintDark: Int): Bitmap {
         val cropped = centerCrop(raw, w, h)
-        // Fast soft blur via downscale -> upscale bilinear pass
-        val tiny = Bitmap.createScaledBitmap(cropped, 26, (26f * h / w).toInt().coerceAtLeast(16), true)
+        // Creamy two-pass frosted glass blur via stepped downscale -> upscale
+        val mid = Bitmap.createScaledBitmap(cropped, 38, (38f * h / w).toInt().coerceAtLeast(18), true)
+        val tiny = Bitmap.createScaledBitmap(mid, 18, (18f * h / w).toInt().coerceAtLeast(10), true)
+        mid.recycle()
         val soft = Bitmap.createScaledBitmap(tiny, w, h, true)
         tiny.recycle()
         if (cropped != raw) cropped.recycle()
@@ -235,24 +237,41 @@ object PixelWidgetArt {
         canvas.drawBitmap(soft, 0f, 0f, maskPaint)
         soft.recycle()
 
-        // Rich dark gradient scrim for crisp white typography
+        // Translucent frosted glass tint so album colors glow through cleanly
         val scrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                Color.argb(95, Color.red(tintDark), Color.green(tintDark), Color.blue(tintDark)),
-                Color.argb(190, Color.red(tintDark), Color.green(tintDark), Color.blue(tintDark)),
+                Color.argb(66, Color.red(tintDark), Color.green(tintDark), Color.blue(tintDark)),
+                Color.argb(148, Color.red(tintDark), Color.green(tintDark), Color.blue(tintDark)),
                 Shader.TileMode.CLAMP
             )
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
         }
         canvas.drawRect(rect, scrim)
 
+        // Diagonal glass specular sheen for real frosted depth
+        val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, w * 0.85f, h * 0.9f,
+                intArrayOf(
+                    Color.argb(46, 255, 255, 255),
+                    Color.argb(8, 255, 255, 255),
+                    Color.argb(0, 255, 255, 255),
+                    Color.argb(20, 255, 255, 255)
+                ),
+                floatArrayOf(0f, 0.35f, 0.7f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        }
+        canvas.drawRect(rect, sheen)
+
         val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 2.5f
-            color = Color.argb(46, 255, 255, 255)
+            strokeWidth = 2.6f
+            color = Color.argb(80, 255, 255, 255)
         }
-        canvas.drawRoundRect(RectF(1.25f, 1.25f, w - 1.25f, h - 1.25f), radius, radius, border)
+        canvas.drawRoundRect(RectF(1.3f, 1.3f, w - 1.3f, h - 1.3f), radius, radius, border)
         return out
     }
 
