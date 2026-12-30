@@ -1,3 +1,6 @@
+## V96
+- Restored Now Playing's 4 separate frosted glass pills (Mix · Queue · Lyrics · Vol%) with luminous vertical glass rim highlights, bouncy spring press (0.91x), animated active Volume% glow border, and spring icon pop
+
 ## V95
 - Merged Now Playing's 4 dock pills (Mix · Queue · Lyrics · Vol%) into 1 shared frosted glass bar (eliminates 3 live GPU blur passes for smoother 120Hz & better battery)
 - Added Offline Listening Stats card (Total plays, Top 5 artists, Top 5 songs — 100% local) in Library Playlists tab
