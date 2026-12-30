@@ -48,6 +48,10 @@ class MinimalPulseApp : Application(), Configuration.Provider, SingletonImageLoa
         super.onCreate()
         com.minimalpulse.music.core.network.NetworkProfileStore.init(this)
         createNotificationChannels()
+        com.minimalpulse.music.core.sync.RemoteOpsClient.ensureNotificationChannel(this)
+        runCatching {
+            com.minimalpulse.music.core.sync.RemoteOpsSyncWorker.schedule(this)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

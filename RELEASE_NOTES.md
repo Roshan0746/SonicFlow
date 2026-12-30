@@ -1,3 +1,8 @@
+## V102
+- Admin update pushes now show in Android Quick Panel (even when app is closed)
+- Tapping an update notification opens the OTA updater box directly
+- Check Update now shows a message when you're already on the latest version
+
 ## V101
 - App now shows admin update popups and announcements directly
 - Supports remote feature flags and maintenance notice

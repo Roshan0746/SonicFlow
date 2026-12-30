@@ -1,9 +1,22 @@
 package com.minimalpulse.music.core.sync
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.minimalpulse.music.BuildConfig
+import com.minimalpulse.music.MainActivity
+import com.minimalpulse.music.R
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
+import com.minimalpulse.music.core.update.OtaUpdateHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -33,8 +46,11 @@ data class RemoteConfigResult(
 )
 
 object RemoteOpsClient {
+    const val CHANNEL_REMOTE_PUSH = "pixel_remote_push"
+    private const val NOTIF_ID = 9902
     private const val PREFS = "pixel_remote_ops"
     private const val KEY_DISMISSED_ID = "dismissed_broadcast_id"
+    private const val KEY_LAST_NOTIFIED_ID = "last_notified_broadcast_id"
     private const val KEY_AUTOMIX = "flag_automix"
     private const val KEY_BETA_OTA = "flag_beta_ota"
     private const val KEY_ALLOW_DL = "flag_allow_dl"
@@ -70,6 +86,67 @@ object RemoteOpsClient {
 
     private fun isDismissed(context: Context, id: String): Boolean {
         return id.isNotBlank() && prefs(context).getString(KEY_DISMISSED_ID, null) == id
+    }
+
+    fun ensureNotificationChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val channel = NotificationChannel(
+                CHANNEL_REMOTE_PUSH,
+                "Updates & Announcements",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Shows update alerts and announcements in your notification panel"
+            }
+            mgr.createNotificationChannel(channel)
+        }
+    }
+
+    fun postBroadcastNotificationIfNew(context: Context, msg: RemoteBroadcast) {
+        if (msg.id.isBlank() || msg.title.isBlank()) return
+        val p = prefs(context)
+        if (p.getString(KEY_LAST_NOTIFIED_ID, null) == msg.id) return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        ensureNotificationChannel(context)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (msg.kind == "update") {
+                putExtra(OtaUpdateHelper.EXTRA_OPEN_OTA_UPDATER, true)
+            }
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            NOTIF_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val body = msg.message.ifBlank {
+            if (msg.kind == "update") "Tap to check and install the latest Pixel Player update."
+            else "Tap to open Pixel Player."
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMOTE_PUSH)
+            .setSmallIcon(R.drawable.ic_stat_playing)
+            .setContentTitle(msg.title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIF_ID, notification)
+            p.edit().putString(KEY_LAST_NOTIFIED_ID, msg.id).apply()
+        }
     }
 
     suspend fun fetchConfig(context: Context): RemoteConfigResult? = withContext(Dispatchers.IO) {
@@ -118,6 +195,10 @@ object RemoteOpsClient {
                         )
                     } else null
                 } else null
+
+                if (broadcast != null) {
+                    postBroadcastNotificationIfNew(appCtx, broadcast)
+                }
 
                 RemoteConfigResult(flags = flags, broadcast = broadcast)
             }
