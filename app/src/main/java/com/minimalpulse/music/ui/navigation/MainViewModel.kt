@@ -1050,7 +1050,7 @@ class MainViewModel @Inject constructor(
 
     init {
         refreshFollowedArtistPhotos()
-        queueManager.onResolveStreamUrl = { track -> repository.resolveStreamUrl(track) }
+        queueManager.onResolveStreamUrl = { track, forceRefresh -> repository.resolveStreamUrl(track, forceRefresh = forceRefresh) }
         queueManager.onTrackCompleted = { track ->
             TasteProfileStore.recordCompletion(appContext, track)
             recordSessionTrack(track)
@@ -1273,10 +1273,15 @@ class MainViewModel @Inject constructor(
                 emptyList()
             }
             val currentAlbum = AlbumResolver.resolveAlbumName(track)
-            val bestAlbum = candidates.asSequence()
+            val titleNorm = track.title.trim().lowercase()
+            val matched = candidates.filter { cand ->
+                val ct = cand.title.trim().lowercase()
+                ct.contains(titleNorm) || titleNorm.contains(ct)
+            }.ifEmpty { candidates }
+            val bestAlbum = matched.asSequence()
                 .mapNotNull { AlbumResolver.resolveAlbumName(it) }
                 .firstOrNull { it.isNotBlank() }
-            val bestArt = candidates.asSequence()
+            val bestArt = matched.asSequence()
                 .mapNotNull { it.artworkUrl?.takeIf { u -> u.isNotBlank() && u != track.artworkUrl } }
                 .firstOrNull()
 
@@ -1289,18 +1294,13 @@ class MainViewModel @Inject constructor(
             }
             runCatching {
                 repository.updateTrackMetadata(track, updateAlbum, updateArt)
-                val updatedTrack = track.copy(
-                    album = updateAlbum ?: track.album,
-                    artworkUrl = updateArt ?: track.artworkUrl
-                )
+                val newAlb = updateAlbum ?: track.album
+                val newArt = updateArt ?: track.artworkUrl
                 _suggestions.value = _suggestions.value.map { item ->
-                    if (item.id == track.id) item.copy(
-                        album = updatedTrack.album,
-                        artworkUrl = updatedTrack.artworkUrl
-                    ) else item
+                    if (item.id == track.id) item.copy(album = newAlb, artworkUrl = newArt) else item
                 }
-                SavedOfflineStore.syncFromTracks(appContext, listOf(updatedTrack))
-                autoPushSyncIfSignedIn()
+                val savedChanged = SavedOfflineStore.updateTrackMetadata(appContext, track.id, updateAlbum, updateArt)
+                if (savedChanged) autoPushSyncIfSignedIn()
             }.onSuccess {
                 val msg = when {
                     updateAlbum != null && updateArt != null -> "Updated artwork & album: $updateAlbum"

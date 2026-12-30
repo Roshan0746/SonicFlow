@@ -21,6 +21,7 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private var sharedTextState = mutableStateOf<String?>(null)
+    private var openOtaState = mutableStateOf(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -34,6 +35,10 @@ class MainActivity : ComponentActivity() {
             if (!shared.isNullOrBlank()) {
                 sharedTextState.value = shared
             }
+        }
+        if (intent?.getBooleanExtra(com.minimalpulse.music.core.update.OtaUpdateHelper.EXTRA_OPEN_OTA_UPDATER, false) == true) {
+            openOtaState.value = true
+            intent.removeExtra(com.minimalpulse.music.core.update.OtaUpdateHelper.EXTRA_OPEN_OTA_UPDATER)
         }
     }
 
@@ -70,6 +75,8 @@ class MainActivity : ComponentActivity() {
                     themeMode = themeMode,
                     incomingShareText = pendingShare,
                     onConsumeIncomingShare = { sharedTextState.value = null },
+                    openOtaRequested = openOtaState.value,
+                    onOtaRequestConsumed = { openOtaState.value = false },
                     palette = palette,
                     oledPureBlack = oledPureBlack,
                     onThemeModeChange = {

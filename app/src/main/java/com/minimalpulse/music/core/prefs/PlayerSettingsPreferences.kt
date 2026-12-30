@@ -141,7 +141,7 @@ object PlayerSettingsPreferences {
     fun getBackendUrl(context: Context): String {
         val raw = prefs(context).getString(KEY_BACKEND_URL, null)
         val isLegacyBackend = raw != null && (
-            raw.contains("dishes-toolbar-lance-beauty.trycloudflare.com") ||
+            raw.contains(".trycloudflare.com") ||
                 raw.contains("56.228.67.242")
             )
         if (isLegacyBackend) {

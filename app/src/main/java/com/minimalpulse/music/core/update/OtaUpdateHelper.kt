@@ -48,6 +48,7 @@ object OtaUpdateHelper {
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/Roshan0746/PixelPlayer-Releases/releases/latest"
     private const val CHANNEL_ID = "pixel_ota_updates"
+    const val EXTRA_OPEN_OTA_UPDATER = "extra_open_ota_updater"
     private const val NOTIF_ID = 9901
     private const val PREFS_NAME = "pixel_ota_prefs"
     private const val KEY_NOTIFIED_BUILD = "last_notified_build"
@@ -205,7 +206,8 @@ object OtaUpdateHelper {
         }
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_OTA_UPDATER, true)
         }
         val pi = PendingIntent.getActivity(
             context,

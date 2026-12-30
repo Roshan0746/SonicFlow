@@ -1,3 +1,9 @@
+## V100
+- Fixed mid-song stream stops with OkHttp + auto-retry & fresh URLs
+- Tapping update notification now opens the OTA updater popup directly
+- Fixed critical artwork fix bug that could wipe saved offline tracks
+- Improved Play Next handoff, Light/Dark lyrics contrast, and security
+
 ## V99
 - Fix artwork & album now replaces old cover art too
 - Suggestions and saved offline list update instantly

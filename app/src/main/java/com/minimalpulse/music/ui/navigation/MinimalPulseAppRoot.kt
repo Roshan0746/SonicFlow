@@ -150,6 +150,8 @@ fun MinimalPulseAppRoot(
     oledPureBlack: Boolean,
     incomingShareText: String? = null,
     onConsumeIncomingShare: () -> Unit = {},
+    openOtaRequested: Boolean = false,
+    onOtaRequestConsumed: () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit,
     onPaletteChange: (PixelPalette) -> Unit,
     onAutoPaletteChange: (PixelPalette) -> Unit = onPaletteChange,
@@ -335,6 +337,17 @@ fun MinimalPulseAppRoot(
             if (info != null) {
                 OtaUpdateHelper.postUpdateNotificationIfNew(context, info)
                 autoOtaInfo = info
+            }
+        }
+    }
+
+    LaunchedEffect(openOtaRequested) {
+        if (openOtaRequested) {
+            onOtaRequestConsumed()
+            OtaUpdateHelper.checkForUpdate(context).onSuccess { info ->
+                if (info != null) {
+                    autoOtaInfo = info
+                }
             }
         }
     }

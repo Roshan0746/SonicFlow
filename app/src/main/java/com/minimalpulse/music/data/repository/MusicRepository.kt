@@ -148,10 +148,10 @@ class MusicRepository @Inject constructor(
 
     suspend fun clearRecentSearches() = musicDao.clearRecentSearches()
 
-    suspend fun resolveStreamUrl(track: Track): String? {
+    suspend fun resolveStreamUrl(track: Track, forceRefresh: Boolean = false): String? {
         if (track.isDownloaded && !track.localPath.isNullOrBlank()) return track.localPath
         return if (track.streamUrl.startsWith("yt://")) {
-            YouTubeInnerTubeClient.resolveStreamUrl(okHttpClient, track.streamUrl)
+            YouTubeInnerTubeClient.resolveStreamUrl(okHttpClient, track.streamUrl, forceRefresh = forceRefresh)
         } else {
             track.streamUrl
         }
@@ -183,11 +183,12 @@ class MusicRepository @Inject constructor(
         newAlbum: String?,
         newArtworkUrl: String?
     ) = withContext(Dispatchers.IO) {
-        val updated = track.copy(
-            album = newAlbum?.takeIf { it.isNotBlank() } ?: track.album,
-            artworkUrl = newArtworkUrl?.takeIf { it.isNotBlank() } ?: track.artworkUrl
+        musicDao.updateTrackMetadataById(
+            trackId = track.id,
+            newAlbum = newAlbum?.takeIf { it.isNotBlank() },
+            newArtworkUrl = newArtworkUrl?.takeIf { it.isNotBlank() },
+            updatedAtMs = System.currentTimeMillis()
         )
-        musicDao.upsertTrack(TrackEntity.fromDomain(updated))
     }
 
     suspend fun updateTrackTags(track: Track, newTitle: String, newArtist: String) = withContext(Dispatchers.IO) {

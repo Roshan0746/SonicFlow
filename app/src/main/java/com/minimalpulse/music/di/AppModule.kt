@@ -48,7 +48,7 @@ object AppModule {
                     .port(targetBase.port)
                     .build()
                 original.newBuilder().url(rebuiltUrl).build()
-            } else if (targetBase != null && original.url.encodedPath.startsWith("/api/")) {
+            } else if (targetBase != null && original.url.encodedPath.startsWith("/api/") && (original.url.host == BuildConfig.API_BASE_URL.toHttpUrlOrNull()?.host || original.url.host == "56.228.67.242")) {
                 val rebuiltUrl = original.url.newBuilder()
                     .scheme(targetBase.scheme)
                     .host(targetBase.host)

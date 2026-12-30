@@ -370,8 +370,7 @@ object CloudSyncClient {
         }
     }
 
-    @Volatile
-    private var lastHeartbeatMs: Long = 0L
+    private val lastHeartbeatElapsed = java.util.concurrent.atomic.AtomicLong(0L)
 
     private val heartbeatExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "pp-heartbeat").apply { isDaemon = true }
@@ -381,17 +380,22 @@ object CloudSyncClient {
         OkHttpClient.Builder()
             .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
             .build()
     }
 
     /** Lightweight background ping so Admin Console sees live activity without spamming. */
     fun sendHeartbeatAsync(context: Context) {
-        val session = getSession(context) ?: return
-        val now = System.currentTimeMillis()
-        if (now - lastHeartbeatMs < 45_000L) return
-        lastHeartbeatMs = now
+        val now = android.os.SystemClock.elapsedRealtime()
+        val prev = lastHeartbeatElapsed.get()
+        if (prev != 0L && now - prev < 45_000L) return
+        if (!lastHeartbeatElapsed.compareAndSet(prev, now)) return
         val appCtx = context.applicationContext
         heartbeatExecutor.execute {
+            val session = getSession(appCtx) ?: return@execute
+            if (session.token == "google_pending_backend" || session.token == "google_offline_session") {
+                return@execute
+            }
             runCatching {
                 val body = JSONObject()
                     .put("username", session.username)

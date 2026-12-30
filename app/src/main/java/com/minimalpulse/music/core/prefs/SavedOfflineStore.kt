@@ -82,6 +82,33 @@ object SavedOfflineStore {
         return true
     }
 
+    /** Updates album/artwork on a single saved track without touching any other entry. */
+    fun updateTrackMetadata(
+        context: Context,
+        trackId: String,
+        newAlbum: String?,
+        newArtworkUrl: String?
+    ): Boolean {
+        val current = load(context)
+        var changed = false
+        val updated = current.map { item ->
+            if (item.id != trackId) {
+                item
+            } else {
+                val alb = newAlbum?.takeIf { it.isNotBlank() } ?: item.album
+                val art = newArtworkUrl?.takeIf { it.isNotBlank() } ?: item.artworkUrl
+                if (alb != item.album || art != item.artworkUrl) {
+                    changed = true
+                    item.copy(album = alb, artworkUrl = art)
+                } else {
+                    item
+                }
+            }
+        }
+        if (changed) save(context, updated)
+        return changed
+    }
+
     /** Safely merges remote saved offline tracks without losing local entries. */
     fun mergeRemote(context: Context, remote: List<SavedOfflineTrack>): List<SavedOfflineTrack> {
         if (remote.isEmpty()) return load(context)

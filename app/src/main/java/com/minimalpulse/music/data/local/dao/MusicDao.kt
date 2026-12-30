@@ -32,6 +32,22 @@ interface MusicDao {
     @Query(
         """
         UPDATE tracks
+        SET album = COALESCE(:newAlbum, album),
+            artworkUrl = COALESCE(:newArtworkUrl, artworkUrl),
+            updatedAtMs = :updatedAtMs
+        WHERE id = :trackId
+        """
+    )
+    suspend fun updateTrackMetadataById(
+        trackId: String,
+        newAlbum: String?,
+        newArtworkUrl: String?,
+        updatedAtMs: Long
+    )
+
+    @Query(
+        """
+        UPDATE tracks
         SET downloadStatus = :status,
             downloadProgress = :progress,
             localPath = COALESCE(:localPath, localPath),

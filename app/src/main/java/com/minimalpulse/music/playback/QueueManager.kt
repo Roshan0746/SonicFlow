@@ -84,7 +84,7 @@ class QueueManager @Inject constructor(
     private var lastQueueSaveMs: Long = 0L
     private val autoSavedIds = mutableSetOf<String>()
     var onAutoOfflineTrigger: ((Track) -> Unit)? = null
-    var onResolveStreamUrl: (suspend (Track) -> String?)? = null
+    var onResolveStreamUrl: (suspend (Track, Boolean) -> String?)? = null
     var onTrackCompleted: ((Track) -> Unit)? = null
     var onTrackEarlySkipped: ((Track) -> Unit)? = null
     var onRequestAutoplayNext: (suspend (Track, Set<String>) -> Track?)? = null
@@ -180,14 +180,25 @@ class QueueManager @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val httpCode = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+            val causeChain = generateSequence<Throwable?>(error) { it.cause }.toList()
+            val httpCode = causeChain
+                .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+                .firstOrNull()?.responseCode
             val currentTrack = _state.value.currentTrack
             val player = controller
-            // Auto-refresh & silently retry once on cold YouTube HTTP 403/410/503
+            val isRetryableHttp = httpCode in setOf(403, 408, 410, 416, 429, 500, 502, 503, 504)
+            val isRetryableIo = error.errorCode in setOf(
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+                PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+            )
+            // Auto-refresh stream URL & resume same position on mid-song 5G+ drops / 403 / range errors
             if (
                 currentTrack != null &&
                 player != null &&
-                httpCode in listOf(403, 410, 503) &&
+                (isRetryableHttp || isRetryableIo) &&
                 lastAutoRetriedTrackId != currentTrack.id
             ) {
                 lastAutoRetriedTrackId = currentTrack.id
@@ -199,7 +210,7 @@ class QueueManager @Inject constructor(
             val detail = when (httpCode) {
                 451 -> "Blocked in region (451)"
                 403 -> "Stream rejected (403)"
-                null -> "Playback error"
+                null -> "Playback error — tap retry"
                 else -> "Stream error (HTTP $httpCode)"
             }
             emitQueueNotice(detail)
@@ -256,7 +267,7 @@ class QueueManager @Inject constructor(
         if (needsResolve && onResolveStreamUrl != null) {
             _state.update { it.copy(isBuffering = true) }
             resolvePlayJob = scope.launch {
-                val resolvedUrl = onResolveStreamUrl?.invoke(track)
+                val resolvedUrl = onResolveStreamUrl?.invoke(track, false)
                 if (reqId != playRequestSeq) return@launch
                 if (resolvedUrl.isNullOrBlank()) {
                     _state.update { it.copy(isBuffering = false) }
@@ -322,7 +333,7 @@ class QueueManager @Inject constructor(
 
         if (needsResolve && onResolveStreamUrl != null) {
             resolvePlayJob = scope.launch {
-                val freshUrl = onResolveStreamUrl?.invoke(curTrack)
+                val freshUrl = onResolveStreamUrl?.invoke(curTrack, true)
                 if (reqId != playRequestSeq) return@launch
                 if (freshUrl.isNullOrBlank()) {
                     _state.update { it.copy(isBuffering = false) }

@@ -103,9 +103,9 @@ fun LyricsOverlaySheet(
     val pillBg = if (isLightTheme) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
     val pillBorder = if (isLightTheme) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.18f)
     val artAlpha = if (isLightTheme) 0.28f else 0.48f
-    val overlayTopAlpha = if (isLightTheme) 0.58f else 0.38f
-    val overlayMidAlpha = if (isLightTheme) 0.46f else 0.28f
-    val overlayBotAlpha = if (isLightTheme) 0.68f else 0.52f
+    val overlayTopAlpha = if (isLightTheme) 0.76f else 0.58f
+    val overlayMidAlpha = if (isLightTheme) 0.72f else 0.56f
+    val overlayBotAlpha = if (isLightTheme) 0.80f else 0.66f
     val accent = MaterialTheme.colorScheme.primary
 
     InWindowBottomSheet(

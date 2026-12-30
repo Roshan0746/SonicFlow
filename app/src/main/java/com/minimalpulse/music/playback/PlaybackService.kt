@@ -255,7 +255,7 @@ class PlaybackService : MediaSessionService() {
                     .setSmallIcon(
                         if (isPlaying) R.drawable.ic_stat_playing else R.drawable.ic_stat_paused
                     )
-                    .setOngoing(true)
+                    .setOngoing(isPlaying)
                     .setOnlyAlertOnce(true)
                     .build()
                 return MediaNotification(base.notificationId, updated)
@@ -289,11 +289,13 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true) // Auto-pause when headphones disconnect
             .setWakeMode(C.WAKE_MODE_NETWORK) // Keep CPU + network awake during screen-off / Clear All
 
-        val httpFactory = DefaultHttpDataSource.Factory()
+        val streamOkHttp = okhttp3.OkHttpClient.Builder()
+            .retryOnConnectionFailure(true)
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        val httpFactory = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(streamOkHttp)
             .setUserAgent(YouTubeInnerTubeClient.DEFAULT_STREAM_USER_AGENT)
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(15_000)
         val defaultSourceFactory = DefaultDataSource.Factory(this, httpFactory)
         val resolvingFactory = ResolvingDataSource.Factory(defaultSourceFactory) { dataSpec ->
             val rawUri = dataSpec.uri.toString()
@@ -302,15 +304,15 @@ class PlaybackService : MediaSessionService() {
                 if (resolved != null) {
                     dataSpec.buildUpon()
                         .setUri(Uri.parse(resolved.url))
-                        .setHttpRequestHeaders(mapOf("User-Agent" to resolved.userAgent))
+                        .setHttpRequestHeaders(dataSpec.httpRequestHeaders + ("User-Agent" to resolved.userAgent))
                         .build()
                 } else {
-                    dataSpec
+                    throw java.io.IOException("Failed to resolve stream for $rawUri")
                 }
             } else if (dataSpec.uri.host?.contains("googlevideo.com") == true) {
                 val matchedUa = YouTubeInnerTubeClient.getUserAgentForUrl(rawUri)
                     ?: YouTubeInnerTubeClient.lastResolvedUserAgent
-                dataSpec.withRequestHeaders(mapOf("User-Agent" to matchedUa))
+                dataSpec.withRequestHeaders(dataSpec.httpRequestHeaders + ("User-Agent" to matchedUa))
             } else {
                 dataSpec
             }
@@ -381,7 +383,7 @@ class PlaybackService : MediaSessionService() {
                 if (pendingId != null && mediaItem != null) {
                     if (mediaItem.mediaId.endsWith("::$pendingId")) {
                         pendingPlayNextQueueId = null
-                    } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !sleepEndOfTrackArmed) {
                         val targetIdx = findPendingPlayNextIndex(active)
                         pendingPlayNextQueueId = null
                         if (targetIdx in 0 until active.mediaItemCount && targetIdx != active.currentMediaItemIndex) {
@@ -418,7 +420,14 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                if (error.errorCode != androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) return
+                val isIoErr = error.errorCode in setOf(
+                    androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+                    androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                    androidx.media3.common.PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+                    androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+                )
+                if (!isIoErr) return
                 val active = exoPlayer ?: return
                 val trackId = currentTrackId(active) ?: return
                 if (trackId.startsWith("yt:")) {
@@ -654,7 +663,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
         if (restoreVolume) {
-            exoPlayer?.volume = softVolumeGain.coerceIn(0f, 1f)
+            exoPlayer?.volume = (activeTrackGain * softVolumeGain).coerceIn(0f, 1f)
         }
     }
 
@@ -793,6 +802,10 @@ class PlaybackService : MediaSessionService() {
                             preparedNextMediaId = null
                             activeMixPlan = null
                             mixPlanAppliedStart = false
+                            val pendingId = pendingPlayNextQueueId
+                            if (pendingId != null && nextItem.mediaId.endsWith("::$pendingId")) {
+                                pendingPlayNextQueueId = null
+                            }
                             crossfadeProgress = 0f
                             crossfadeNextTitle = null
                             crossfadeNextArtworkUrl = null
