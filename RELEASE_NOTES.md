@@ -1,3 +1,6 @@
+## V94
+- Restored classic split floating glass navigation dock: Home + Library grouped in one pill with a detached circular Search button
+
 ## V93
 - Permanently clears failed download statuses in Room DB when tapping "Clear" (never reappears after refresh or restart)
 - Compacted Library search bar to a sleek 42dp pill matching the rest of Pixel Player's M3 Expressive UI
