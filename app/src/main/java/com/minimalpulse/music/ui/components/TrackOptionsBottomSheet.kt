@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -105,6 +106,7 @@ fun TrackOptionsBottomSheet(
     onGoToAlbum: (() -> Unit)? = null,
     onGoToQueue: () -> Unit,
     onEditTags: () -> Unit,
+    onFixMetadata: (() -> Unit)? = null,
     onShowInfo: () -> Unit,
     onDeleteFromDevice: () -> Unit,
     onShare: () -> Unit,
@@ -480,6 +482,15 @@ fun TrackOptionsBottomSheet(
                     label = "Edit title & artist",
                     onClick = { dismissAndRun(true, onEditTags) }
                 )
+                if (onFixMetadata != null && (albumLabel.isNullOrBlank() || track.artworkUrl.isNullOrBlank())) {
+                    CardRowDivider()
+                    GroupedOptionRow(
+                        icon = Icons.Rounded.AutoFixHigh,
+                        label = "Fix artwork & album",
+                        subtitle = "Auto-lookup missing metadata online",
+                        onClick = { dismissAndRun(true, onFixMetadata) }
+                    )
+                }
                 CardRowDivider()
                 GroupedOptionRow(
                     icon = Icons.Rounded.Info,

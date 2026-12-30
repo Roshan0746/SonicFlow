@@ -125,6 +125,8 @@ import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.UserPlaylist
 import com.minimalpulse.music.domain.model.DownloadStatus
 import com.minimalpulse.music.domain.model.Track
+import com.minimalpulse.music.ui.components.OfflineListeningStatsCard
+import com.minimalpulse.music.ui.components.SmartPlaylistsRow
 import com.minimalpulse.music.ui.components.TrackRowItem
 import com.minimalpulse.music.ui.components.bouncyPress
 import com.minimalpulse.music.ui.theme.ExpressiveEase
@@ -1497,6 +1499,20 @@ fun LibraryScreen(
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 140.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                item(key = "listening_stats_card") {
+                                    OfflineListeningStatsCard(
+                                        allTracks = allTracks,
+                                        onPlayTrack = { track -> onPlayTrack(track, allTracks) }
+                                    )
+                                }
+                                item(key = "smart_playlists_row") {
+                                    SmartPlaylistsRow(
+                                        allTracks = allTracks,
+                                        onPlayList = { list ->
+                                            list.firstOrNull()?.let { first -> onPlayTrack(first, list) }
+                                        }
+                                    )
+                                }
                                 item(key = "add_new_playlist_row") {
                                     Box {
                                         Row(

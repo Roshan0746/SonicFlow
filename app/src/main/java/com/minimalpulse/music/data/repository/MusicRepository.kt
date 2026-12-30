@@ -178,6 +178,18 @@ class MusicRepository @Inject constructor(
         musicDao.deleteTrackById(trackId)
     }
 
+    suspend fun updateTrackMetadata(
+        track: Track,
+        newAlbum: String?,
+        newArtworkUrl: String?
+    ) = withContext(Dispatchers.IO) {
+        val updated = track.copy(
+            album = newAlbum?.takeIf { it.isNotBlank() } ?: track.album,
+            artworkUrl = newArtworkUrl?.takeIf { it.isNotBlank() } ?: track.artworkUrl
+        )
+        musicDao.upsertTrack(TrackEntity.fromDomain(updated))
+    }
+
     suspend fun updateTrackTags(track: Track, newTitle: String, newArtist: String) = withContext(Dispatchers.IO) {
         val updated = track.copy(
             title = newTitle.trim().ifEmpty { track.title },

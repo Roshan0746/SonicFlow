@@ -1254,6 +1254,54 @@ class MainViewModel @Inject constructor(
         Toast.makeText(appContext, "Deleted ${saved.size} downloads", Toast.LENGTH_SHORT).show()
     }
 
+    fun fixTrackMetadata(track: Track) {
+        if (_offlineOnly.value) {
+            Toast.makeText(appContext, "Turn off Offline Only to fix metadata", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val primaryArtist = track.artist
+            .split(",", "&", " feat.", " ft.", " x ")
+            .firstOrNull()?.trim().orEmpty()
+        val query = listOf(track.title.trim(), primaryArtist).filter { it.isNotBlank() }.joinToString(" ")
+        Toast.makeText(appContext, "Searching artwork & album…", Toast.LENGTH_SHORT).show()
+        viewModelScope.launch {
+            val candidates = try {
+                repository.fuzzySearch(query, includeOnline = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val currentAlbum = AlbumResolver.resolveAlbumName(track)
+            val bestAlbum = candidates.asSequence()
+                .mapNotNull { AlbumResolver.resolveAlbumName(it) }
+                .firstOrNull { it.isNotBlank() }
+            val bestArt = candidates.asSequence()
+                .mapNotNull { it.artworkUrl?.takeIf { u -> u.isNotBlank() } }
+                .firstOrNull()
+
+            val updateAlbum = if (currentAlbum.isNullOrBlank()) bestAlbum else null
+            val updateArt = if (track.artworkUrl.isNullOrBlank()) bestArt else null
+
+            if (updateAlbum == null && updateArt == null) {
+                val msg = if (!currentAlbum.isNullOrBlank() && !track.artworkUrl.isNullOrBlank()) {
+                    "Artwork & album already complete"
+                } else {
+                    "No better metadata found"
+                }
+                Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            runCatching {
+                repository.updateTrackMetadata(track, updateAlbum, updateArt)
+            }.onSuccess {
+                Toast.makeText(appContext, "Updated song metadata", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(appContext, "Could not save metadata", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     fun updateTrackTags(track: Track, newTitle: String, newArtist: String) {
         viewModelScope.launch {
             repository.updateTrackTags(track, newTitle, newArtist)

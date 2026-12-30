@@ -1066,6 +1066,7 @@ fun MinimalPulseAppRoot(
                     editArtistText = menuTrack.artist
                     trackForEditDialog = menuTrack
                 },
+                onFixMetadata = { viewModel.fixTrackMetadata(menuTrack) },
                 onShowInfo = { trackForInfoDialog = menuTrack },
                 onDeleteFromDevice = { trackPendingDelete = menuTrack },
                 onShare = {

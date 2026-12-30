@@ -1,3 +1,9 @@
+## V95
+- Merged Now Playing's 4 dock pills (Mix · Queue · Lyrics · Vol%) into 1 shared frosted glass bar (eliminates 3 live GPU blur passes for smoother 120Hz & better battery)
+- Added Offline Listening Stats card (Total plays, Top 5 artists, Top 5 songs — 100% local) in Library Playlists tab
+- Added Auto Smart Mixes (Most Played, Recently Added, Forgotten Gems) computed locally with zero DB migrations
+- Added 1-tap "Fix artwork & album" action in Track Options when metadata or cover art is missing
+
 ## V94
 - Restored classic split floating glass navigation dock: Home + Library grouped in one pill with a detached circular Search button
 

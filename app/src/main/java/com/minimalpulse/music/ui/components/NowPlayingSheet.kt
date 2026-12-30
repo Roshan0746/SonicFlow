@@ -755,12 +755,23 @@ fun NowPlayingSheet(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(bottom = 12.dp)
+                        .clip(CircleShape)
+                        .hazeChild(state = npHazeState) {
+                            backgroundColor = bgColor
+                            tints = listOf(HazeTint(Color.White.copy(alpha = 0.07f)), HazeTint(bgColor.copy(alpha = 0.48f)))
+                            blurRadius = 20.dp
+                            noiseFactor = 0.04f
+                            fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
+                        }
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val pillHeight = 36.dp
-                    val pillBorder = Color.White.copy(alpha = 0.16f)
+                    val pillHeight = 34.dp
+                    val volActive = softVolPct < 99f || showFineVol
+                    val primaryTint = MaterialTheme.colorScheme.primary
 
                     // 1. Mix / Suggestions
                     Row(
@@ -768,20 +779,12 @@ fun NowPlayingSheet(
                             .weight(1f)
                             .height(pillHeight)
                             .clip(CircleShape)
-                            .hazeChild(state = npHazeState) {
-                                backgroundColor = bgColor
-                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.07f)), HazeTint(bgColor.copy(alpha = 0.48f)))
-                                blurRadius = 20.dp
-                                noiseFactor = 0.04f
-                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
-                            }
-                            .border(1.dp, pillBorder, CircleShape)
                             .bouncyPress(
                                 scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = onOpenSuggestions
                             )
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -808,20 +811,12 @@ fun NowPlayingSheet(
                             .weight(1f)
                             .height(pillHeight)
                             .clip(CircleShape)
-                            .hazeChild(state = npHazeState) {
-                                backgroundColor = bgColor
-                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.07f)), HazeTint(bgColor.copy(alpha = 0.48f)))
-                                blurRadius = 20.dp
-                                noiseFactor = 0.04f
-                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
-                            }
-                            .border(1.dp, pillBorder, CircleShape)
                             .bouncyPress(
                                 scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = onOpenQueue
                             )
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -848,20 +843,12 @@ fun NowPlayingSheet(
                             .weight(1f)
                             .height(pillHeight)
                             .clip(CircleShape)
-                            .hazeChild(state = npHazeState) {
-                                backgroundColor = bgColor
-                                tints = listOf(HazeTint(Color.White.copy(alpha = 0.07f)), HazeTint(bgColor.copy(alpha = 0.48f)))
-                                blurRadius = 20.dp
-                                noiseFactor = 0.04f
-                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
-                            }
-                            .border(1.dp, pillBorder, CircleShape)
                             .bouncyPress(
                                 scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = onOpenLyrics
                             )
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -883,41 +870,25 @@ fun NowPlayingSheet(
                     }
 
                     // 4. Fine Soft Volume%
-                    val volActive = softVolPct < 99f || showFineVol
-                    val primaryTint = MaterialTheme.colorScheme.primary
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .height(pillHeight)
                             .clip(CircleShape)
-                            .hazeChild(state = npHazeState) {
-                                backgroundColor = bgColor
-                                tints = listOf(
-                                    HazeTint(if (volActive) primaryTint.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.07f)),
-                                    HazeTint(bgColor.copy(alpha = 0.48f))
-                                )
-                                blurRadius = 20.dp
-                                noiseFactor = 0.04f
-                                fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
-                            }
-                            .border(
-                                width = 1.dp,
-                                color = if (volActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else pillBorder,
-                                shape = CircleShape
-                            )
+                            .background(if (volActive) primaryTint.copy(alpha = 0.22f) else Color.Transparent)
                             .bouncyPress(
                                 scale = 0.94f,
                                 haptic = HapticFeedbackType.TextHandleMove,
                                 onClick = { showFineVol = !showFineVol }
                             )
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
                             imageVector = if (softVolPct < 55f) Icons.AutoMirrored.Rounded.VolumeDown else Icons.AutoMirrored.Rounded.VolumeUp,
                             contentDescription = "Volume",
-                            tint = if (volActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            tint = if (volActive) primaryTint else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(Modifier.width(4.dp))
@@ -926,7 +897,7 @@ fun NowPlayingSheet(
                             fontSize = 11.5.sp,
                             lineHeight = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (volActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            color = if (volActive) primaryTint else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1
                         )
                     }
