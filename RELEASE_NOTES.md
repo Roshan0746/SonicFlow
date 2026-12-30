@@ -1,3 +1,7 @@
+## V101
+- App now shows admin update popups and announcements directly
+- Supports remote feature flags and maintenance notice
+
 ## V100
 - Fixed mid-song stream stops with OkHttp + auto-retry & fresh URLs
 - Tapping update notification now opens the OTA updater popup directly

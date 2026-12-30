@@ -256,6 +256,7 @@ fun MinimalPulseAppRoot(
     var isPlayerExpanded by remember { mutableStateOf(false) }
     val npDragDismissProgress = remember { mutableFloatStateOf(0f) }
     var autoOtaInfo by remember { mutableStateOf<OtaUpdateInfo?>(null) }
+    var remoteBroadcast by remember { mutableStateOf<com.minimalpulse.music.core.sync.RemoteBroadcast?>(null) }
     var autoOtaDownloading by remember { mutableStateOf(false) }
     var autoOtaProgress by remember { mutableFloatStateOf(0f) }
     var autoOtaDownloaded by remember { mutableLongStateOf(0L) }
@@ -333,6 +334,19 @@ fun MinimalPulseAppRoot(
 
     LaunchedEffect(Unit) {
         YouTubeNewPipeExtractor.preferredQuality = PlayerSettingsPreferences.getAudioQuality(context)
+        com.minimalpulse.music.core.sync.RemoteOpsClient.fetchConfig(context)?.let { cfg ->
+            if (cfg.broadcast != null) {
+                remoteBroadcast = cfg.broadcast
+            } else if (cfg.flags.maintenanceMode) {
+                remoteBroadcast = com.minimalpulse.music.core.sync.RemoteBroadcast(
+                    id = "maint_active",
+                    kind = "warning",
+                    title = "Server Maintenance",
+                    message = cfg.flags.maintenanceMessage,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            }
+        }
         OtaUpdateHelper.checkForUpdate(context).onSuccess { info ->
             if (info != null) {
                 OtaUpdateHelper.postUpdateNotificationIfNew(context, info)
@@ -1097,6 +1111,51 @@ fun MinimalPulseAppRoot(
                         context.startActivity(Intent.createChooser(intent, "Share song"))
                     }
                 }
+            )
+        }
+
+        remoteBroadcast?.let { msg ->
+            AlertDialog(
+                onDismissRequest = {
+                    if (msg.id != "maint_active") {
+                        com.minimalpulse.music.core.sync.RemoteOpsClient.dismissBroadcast(context, msg.id)
+                    }
+                    remoteBroadcast = null
+                },
+                title = { Text(msg.title) },
+                text = { if (msg.message.isNotBlank()) Text(msg.message) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (msg.id != "maint_active") {
+                                com.minimalpulse.music.core.sync.RemoteOpsClient.dismissBroadcast(context, msg.id)
+                            }
+                            val isUpdate = msg.kind == "update"
+                            remoteBroadcast = null
+                            if (isUpdate) {
+                                scope.launch {
+                                    OtaUpdateHelper.checkForUpdate(context).onSuccess { info ->
+                                        if (info != null) autoOtaInfo = info
+                                    }
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (msg.kind == "update") "Check Update" else "Got it")
+                    }
+                },
+                dismissButton = if (msg.kind == "update") {
+                    {
+                        TextButton(
+                            onClick = {
+                                com.minimalpulse.music.core.sync.RemoteOpsClient.dismissBroadcast(context, msg.id)
+                                remoteBroadcast = null
+                            }
+                        ) {
+                            Text("Later")
+                        }
+                    }
+                } else null
             )
         }
 
