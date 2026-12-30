@@ -1133,7 +1133,7 @@ fun MinimalPulseAppRoot(
                             val isUpdate = msg.kind == "update"
                             remoteBroadcast = null
                             if (isUpdate) {
-                                scope.launch {
+                                coroutineScope.launch {
                                     OtaUpdateHelper.checkForUpdate(context).onSuccess { info ->
                                         if (info != null) autoOtaInfo = info
                                     }
