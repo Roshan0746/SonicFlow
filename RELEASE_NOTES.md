@@ -1,3 +1,7 @@
+## V103
+- Cleaner Mini Player look (reduced muddy blur, crisper surface & smoother fade behind dock)
+- Added smooth animated Pixel Player opening splash screen (Light & Dark adaptive)
+
 ## V102
 - Admin update pushes now show in Android Quick Panel (even when app is closed)
 - Tapping an update notification opens the OTA updater box directly

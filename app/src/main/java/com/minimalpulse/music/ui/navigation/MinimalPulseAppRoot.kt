@@ -257,6 +257,7 @@ fun MinimalPulseAppRoot(
     val npDragDismissProgress = remember { mutableFloatStateOf(0f) }
     var autoOtaInfo by remember { mutableStateOf<OtaUpdateInfo?>(null) }
     var remoteBroadcast by remember { mutableStateOf<com.minimalpulse.music.core.sync.RemoteBroadcast?>(null) }
+    var showColdSplash by remember { mutableStateOf(!com.minimalpulse.music.ui.components.PixelSplashSession.hasPlayed) }
     var autoOtaDownloading by remember { mutableStateOf(false) }
     var autoOtaProgress by remember { mutableFloatStateOf(0f) }
     var autoOtaDownloaded by remember { mutableLongStateOf(0L) }
@@ -532,17 +533,21 @@ fun MinimalPulseAppRoot(
                     )
                 }
 
-                // Soft bottom scrim behind blurred MiniPlayerBar & floating M4 dock
+                // Soft bottom scrim behind MiniPlayerBar & floating M4 dock
                 if (true) {
                     val fadeBg = MaterialTheme.colorScheme.background
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (playerState.currentTrack != null) 136.dp else 72.dp)
+                            .height(if (playerState.currentTrack != null) 156.dp else 84.dp)
                             .align(Alignment.BottomCenter)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.Transparent, fadeBg.copy(alpha = 0.42f))
+                                    listOf(
+                                        Color.Transparent,
+                                        fadeBg.copy(alpha = 0.50f),
+                                        fadeBg.copy(alpha = 0.86f)
+                                    )
                                 )
                             )
                     )
@@ -1719,6 +1724,12 @@ fun MinimalPulseAppRoot(
                         Text("Close")
                     }
                 }
+            )
+        }
+
+        if (showColdSplash) {
+            com.minimalpulse.music.ui.components.PixelSplashOverlay(
+                onFinished = { showColdSplash = false }
             )
         }
     }
