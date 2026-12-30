@@ -81,6 +81,17 @@ class PlaybackService : MediaSessionService() {
         @Volatile
         var sleepEndOfTrackArmed: Boolean = false
         @Volatile
+        var pendingPlayNextQueueId: String? = null
+
+        fun findPendingPlayNextIndex(player: Player): Int {
+            val targetId = pendingPlayNextQueueId ?: return -1
+            val suffix = "::$targetId"
+            for (i in 0 until player.mediaItemCount) {
+                if (player.getMediaItemAt(i).mediaId.endsWith(suffix)) return i
+            }
+            return -1
+        }
+        @Volatile
         var crossfadeProgress: Float = 0f
         @Volatile
         var crossfadeNextTitle: String? = null
@@ -366,6 +377,24 @@ class PlaybackService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val active = exoPlayer ?: return
+                val pendingId = pendingPlayNextQueueId
+                if (pendingId != null && mediaItem != null) {
+                    if (mediaItem.mediaId.endsWith("::$pendingId")) {
+                        pendingPlayNextQueueId = null
+                    } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                        val targetIdx = findPendingPlayNextIndex(active)
+                        pendingPlayNextQueueId = null
+                        if (targetIdx in 0 until active.mediaItemCount && targetIdx != active.currentMediaItemIndex) {
+                            active.seekToDefaultPosition(targetIdx)
+                            active.prepare()
+                            active.play()
+                            return
+                        }
+                    }
+                }
+                if (mediaItem != null) {
+                    com.minimalpulse.music.core.sync.CloudSyncClient.sendHeartbeatAsync(applicationContext)
+                }
                 if (!isHandingOffCrossfade) {
                     resetCrossfadeState(restoreVolume = true)
                 }
@@ -666,7 +695,8 @@ class PlaybackService : MediaSessionService() {
                     continue
                 }
 
-                val nextIdx = player.nextMediaItemIndex
+                val forcedNextIdx = findPendingPlayNextIndex(player)
+                val nextIdx = if (forcedNextIdx >= 0) forcedNextIdx else player.nextMediaItemIndex
                 val nextItem = if (nextIdx in 0 until player.mediaItemCount) player.getMediaItemAt(nextIdx) else null
                 if (nextItem == null) {
                     delay(200L)

@@ -9,7 +9,6 @@
 
     <!-- Allow HTTP strictly for Pixel Player's own EC2 AutoMix / local dev endpoints -->
     <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">56.228.67.242</domain>
         <domain includeSubdomains="false">localhost</domain>
         <domain includeSubdomains="false">127.0.0.1</domain>
     </domain-config>

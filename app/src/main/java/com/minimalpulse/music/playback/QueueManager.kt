@@ -74,7 +74,9 @@ class QueueManager @Inject constructor(
     }
 
     private var lastRecordedTrackId: String? = null
-    private var pendingPlayNextQueueId: String? = null
+    private var pendingPlayNextQueueId: String?
+        get() = PlaybackService.pendingPlayNextQueueId
+        set(value) { PlaybackService.pendingPlayNextQueueId = value }
     private var lastWidgetPushMs: Long = 0L
     private var lastWidgetPct: Int = -1
     private var lastWidgetPlaying: Boolean? = null

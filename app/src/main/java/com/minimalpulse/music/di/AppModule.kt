@@ -41,7 +41,7 @@ object AppModule {
         val dynamicHostInterceptor = Interceptor { chain ->
             val original = chain.request()
             val targetBase = PlayerSettingsPreferences.getBackendUrl(context).toHttpUrlOrNull()
-            val newRequest = if (targetBase != null && original.url.host.endsWith("trycloudflare.com")) {
+            val newRequest = if (targetBase != null && (original.url.host.endsWith("trycloudflare.com") || original.url.host == "roshantravel.duckdns.org")) {
                 val rebuiltUrl = original.url.newBuilder()
                     .scheme(targetBase.scheme)
                     .host(targetBase.host)

@@ -20,7 +20,7 @@ android {
         versionName = "1.0.$buildNum"
 
         // Replace with your legal music backend / self-hosted Navidrome / Subsonic / REST API base URL
-        buildConfigField("String", "API_BASE_URL", "\"https://dishes-toolbar-lance-beauty.trycloudflare.com/\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://roshantravel.duckdns.org/\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"59370456722-gs1df1a6kavabsv98jqit6qe45f66o6t.apps.googleusercontent.com\"")
         buildConfigField("String", "BETA_OWNER_EMAIL", "\"rsagvekar46@gmail.com\"")
     }

@@ -369,4 +369,46 @@ object CloudSyncClient {
             SyncResult(false, "Restore failed: ${e.message ?: "network error"}")
         }
     }
+
+    @Volatile
+    private var lastHeartbeatMs: Long = 0L
+
+    private val heartbeatExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "pp-heartbeat").apply { isDaemon = true }
+    }
+
+    private val heartbeatHttp: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** Lightweight background ping so Admin Console sees live activity without spamming. */
+    fun sendHeartbeatAsync(context: Context) {
+        val session = getSession(context) ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastHeartbeatMs < 45_000L) return
+        lastHeartbeatMs = now
+        val appCtx = context.applicationContext
+        heartbeatExecutor.execute {
+            runCatching {
+                val body = JSONObject()
+                    .put("username", session.username)
+                    .put("token", session.token)
+                    .put("appVersion", BuildConfig.VERSION_NAME)
+                    .put("deviceModel", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim())
+                    .put("androidVersion", android.os.Build.VERSION.RELEASE ?: "")
+                    .put("softVolumePct", PlayerSettingsPreferences.getSoftVolumePercent(appCtx))
+                    .put("offlineCount", SavedOfflineStore.load(appCtx).size)
+                    .put("playlistsCount", PlaylistStore.load(appCtx).size)
+                    .toString()
+                val req = Request.Builder()
+                    .url("${baseUrl(appCtx)}/admin/api/heartbeat")
+                    .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+                heartbeatHttp.newCall(req).execute().use { _ -> }
+            }
+        }
+    }
 }

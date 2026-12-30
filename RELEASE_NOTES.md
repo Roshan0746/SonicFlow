@@ -1,3 +1,8 @@
+## V97
+- Switched backend to permanent HTTPS domain (auto-migrates old URL)
+- Fixed Play Next to work even when Shuffle is ON (auto-next & AutoMix)
+- Added lightweight background sync ping for live active status
+
 ## V96
 - Restored Now Playing's 4 separate frosted glass pills (Mix · Queue · Lyrics · Vol%) with luminous vertical glass rim highlights, bouncy spring press (0.91x), animated active Volume% glow border, and spring icon pop
 

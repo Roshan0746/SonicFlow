@@ -140,6 +140,15 @@ object PlayerSettingsPreferences {
 
     fun getBackendUrl(context: Context): String {
         val raw = prefs(context).getString(KEY_BACKEND_URL, null)
+        val isLegacyBackend = raw != null && (
+            raw.contains("dishes-toolbar-lance-beauty.trycloudflare.com") ||
+                raw.contains("56.228.67.242")
+            )
+        if (isLegacyBackend) {
+            val migrated = normalizeBaseUrl(BuildConfig.API_BASE_URL)
+            prefs(context).edit().putString(KEY_BACKEND_URL, migrated).apply()
+            return migrated
+        }
         return normalizeBaseUrl(raw ?: BuildConfig.API_BASE_URL)
     }
 
