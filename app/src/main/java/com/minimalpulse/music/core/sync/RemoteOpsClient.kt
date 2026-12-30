@@ -151,12 +151,7 @@ object RemoteOpsClient {
 
     suspend fun fetchConfig(context: Context): RemoteConfigResult? = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
-        val base = PlayerSettingsPreferences.getBackendUrl(appCtx).trimEnd('/')
-        if (base.isBlank()) return@withContext null
-        val email = CloudSyncClient.getSession(appCtx)?.email.orEmpty()
-        val url = "$base/admin/api/client-config" +
-            "?version=${Uri.encode(BuildConfig.VERSION_NAME)}" +
-            "&email=${Uri.encode(email)}"
+        val url = "https://raw.githubusercontent.com/Roshan0746/PixelPlayer-Releases/main/ops.json"
 
         runCatching {
             val req = Request.Builder().url(url).get().build()
@@ -185,7 +180,8 @@ object RemoteOpsClient {
                 val broadcast = if (bObj != null) {
                     val id = bObj.optString("id", "").trim()
                     val title = bObj.optString("title", "").trim()
-                    if (id.isNotBlank() && title.isNotBlank() && !isDismissed(appCtx, id)) {
+                    val isActive = bObj.optBoolean("active", true)
+                    if (isActive && id.isNotBlank() && title.isNotBlank() && !isDismissed(appCtx, id)) {
                         RemoteBroadcast(
                             id = id,
                             kind = bObj.optString("kind", "info"),

@@ -384,35 +384,8 @@ object CloudSyncClient {
             .build()
     }
 
-    /** Lightweight background ping so Admin Console sees live activity without spamming. */
-    fun sendHeartbeatAsync(context: Context) {
-        val now = android.os.SystemClock.elapsedRealtime()
-        val prev = lastHeartbeatElapsed.get()
-        if (prev != 0L && now - prev < 45_000L) return
-        if (!lastHeartbeatElapsed.compareAndSet(prev, now)) return
-        val appCtx = context.applicationContext
-        heartbeatExecutor.execute {
-            val session = getSession(appCtx) ?: return@execute
-            if (session.token == "google_pending_backend" || session.token == "google_offline_session") {
-                return@execute
-            }
-            runCatching {
-                val body = JSONObject()
-                    .put("username", session.username)
-                    .put("token", session.token)
-                    .put("appVersion", BuildConfig.VERSION_NAME)
-                    .put("deviceModel", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim())
-                    .put("androidVersion", android.os.Build.VERSION.RELEASE ?: "")
-                    .put("softVolumePct", PlayerSettingsPreferences.getSoftVolumePercent(appCtx))
-                    .put("offlineCount", SavedOfflineStore.load(appCtx).size)
-                    .put("playlistsCount", PlaylistStore.load(appCtx).size)
-                    .toString()
-                val req = Request.Builder()
-                    .url("${baseUrl(appCtx)}/admin/api/heartbeat")
-                    .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                    .build()
-                heartbeatHttp.newCall(req).execute().use { _ -> }
-            }
-        }
+    /** No-op in V107+: backend VM retired in favor of serverless GitHub Releases OTA. */
+    fun sendHeartbeatAsync(@Suppress("UNUSED_PARAMETER") context: Context) {
+        // Intentionally disabled — zero network/battery waste against retired backend VM.
     }
 }

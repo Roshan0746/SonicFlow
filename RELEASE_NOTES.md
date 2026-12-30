@@ -1,3 +1,8 @@
+## V107
+- OTA update alerts now run automatically from GitHub Releases in the background (no server needed)
+- Removed dead backend pings to save battery and speed up app startup
+- Optional announcements now read cleanly from GitHub ops.json
+
 ## V106
 - Fixed OTA notification tap cancelling its own update check before opening the popup
 - Splash screen now skips on update-notification taps, blocks accidental taps, and never replays on rotation

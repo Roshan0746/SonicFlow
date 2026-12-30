@@ -8,6 +8,8 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.minimalpulse.music.core.update.OtaUpdateHelper
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 class RemoteOpsSyncWorker(
@@ -16,7 +18,24 @@ class RemoteOpsSyncWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
-        RemoteOpsClient.fetchConfig(applicationContext)
+        // 1. Automatic GitHub Releases OTA check -> posts Android Quick Panel notification on new build
+        runCatching {
+            OtaUpdateHelper.checkForUpdate(applicationContext).onSuccess { info ->
+                if (info != null) {
+                    OtaUpdateHelper.postUpdateNotificationIfNew(applicationContext, info)
+                }
+            }
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+        }
+
+        // 2. Optional static GitHub ops.json announcement check (silent skip if file absent)
+        runCatching {
+            RemoteOpsClient.fetchConfig(applicationContext)
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+        }
+
         return Result.success()
     }
 
