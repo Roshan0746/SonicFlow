@@ -1,3 +1,9 @@
+## V105
+- Added App Icon Switcher in Appearance Settings (Dark, Light, Warm Terracotta, M3 You)
+- M3 You icon adapts to phone wallpaper colors on Android 12+ and falls back to Light/Dark automatically
+- Clean launcher aliases keep zero duplicate icons
+- Upgraded splash screen to GPU graphicsLayer rendering for silky 120Hz smoothness
+
 ## V104
 - New Seamless Icon Wave splash screen matching the real app icon
 - Automatically adapts to System or manual Light/Dark theme with smooth 1.45s pacing

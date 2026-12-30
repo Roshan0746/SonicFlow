@@ -770,6 +770,130 @@ fun PixelSettingsScreen(
                 enabled = isDark,
                 onCheckedChange = onOledChange
             )
+
+            // V105: In-app Launcher Icon Picker (Dark / Light / Warm / M3 Adaptive)
+            var selectedIcon by remember {
+                mutableStateOf(com.minimalpulse.music.core.prefs.AppIconManager.getSelectedIcon(context))
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(PixelShapes.Card)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 15.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "App Icon",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Matches your splash screen. M3 You uses wallpaper colors on Android 12+.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.minimalpulse.music.core.prefs.PixelAppIcon.entries.forEach { iconOpt ->
+                        val isSelected = selectedIcon == iconOpt
+                        val previewBg = when (iconOpt) {
+                            com.minimalpulse.music.core.prefs.PixelAppIcon.DARK -> androidx.compose.ui.graphics.Color(0xFF1B1412)
+                            com.minimalpulse.music.core.prefs.PixelAppIcon.LIGHT -> androidx.compose.ui.graphics.Color(0xFFFBF6F3)
+                            com.minimalpulse.music.core.prefs.PixelAppIcon.WARM -> androidx.compose.ui.graphics.Color(0xFFC9734B)
+                            com.minimalpulse.music.core.prefs.PixelAppIcon.ADAPTIVE -> MaterialTheme.colorScheme.primaryContainer
+                        }
+                        val barCols = when (iconOpt) {
+                            com.minimalpulse.music.core.prefs.PixelAppIcon.DARK -> listOf(
+                                androidx.compose.ui.graphics.Color(0xFFF4BFA3),
+                                androidx.compose.ui.graphics.Color(0xFFFFDBCA),
+                                androidx.compose.ui.graphics.Color(0xFFE6946B),
+                                androidx.compose.ui.graphics.Color(0xFFB5613A)
+                            )
+                            com.minimalpulse.music.core.prefs.PixelAppIcon.LIGHT -> listOf(
+                                androidx.compose.ui.graphics.Color(0xFFD98A65),
+                                androidx.compose.ui.graphics.Color(0xFFB5613A),
+                                androidx.compose.ui.graphics.Color(0xFFC9734B),
+                                androidx.compose.ui.graphics.Color(0xFF8F4A2A)
+                            )
+                            com.minimalpulse.music.core.prefs.PixelAppIcon.WARM -> listOf(
+                                androidx.compose.ui.graphics.Color(0xFFFFEADF),
+                                androidx.compose.ui.graphics.Color(0xFFFFFFFF),
+                                androidx.compose.ui.graphics.Color(0xFFFFF2EA),
+                                androidx.compose.ui.graphics.Color(0xFFF4C7AE)
+                            )
+                            com.minimalpulse.music.core.prefs.PixelAppIcon.ADAPTIVE -> listOf(
+                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                                MaterialTheme.colorScheme.onPrimaryContainer,
+                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.56f)
+                            )
+                        }
+                        val borderColor = if (isSelected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(PixelShapes.RowArt)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = borderColor,
+                                    shape = PixelShapes.RowArt
+                                )
+                                .bouncyPress(
+                                    scale = 0.94f,
+                                    haptic = HapticFeedbackType.TextHandleMove,
+                                    onClick = {
+                                        if (selectedIcon != iconOpt) {
+                                            selectedIcon = iconOpt
+                                            com.minimalpulse.music.core.prefs.AppIconManager.applyIcon(context, iconOpt)
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "App icon set to ${iconOpt.label}",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                )
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(previewBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf(10.dp, 22.dp, 16.dp, 7.dp).forEachIndexed { idx, h ->
+                                        Box(
+                                            modifier = Modifier
+                                                .width(4.dp)
+                                                .height(h)
+                                                .clip(CircleShape)
+                                                .background(barCols[idx])
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = iconOpt.label,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         }

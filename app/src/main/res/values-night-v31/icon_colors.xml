@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pp_icon_adaptive_bg">@android:color/system_accent1_900</color>
+    <color name="pp_icon_adaptive_bar_1">@android:color/system_accent1_200</color>
+    <color name="pp_icon_adaptive_bar_2">@android:color/system_accent1_100</color>
+    <color name="pp_icon_adaptive_bar_3">@android:color/system_accent1_300</color>
+    <color name="pp_icon_adaptive_bar_4">@android:color/system_accent1_400</color>
+</resources>

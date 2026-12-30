@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pp_icon_adaptive_bg">#FFFBF6F3</color>
+    <color name="pp_icon_adaptive_bar_1">#FFD98A65</color>
+    <color name="pp_icon_adaptive_bar_2">#FFB5613A</color>
+    <color name="pp_icon_adaptive_bar_3">#FFC9734B</color>
+    <color name="pp_icon_adaptive_bar_4">#FF8F4A2A</color>
+</resources>
