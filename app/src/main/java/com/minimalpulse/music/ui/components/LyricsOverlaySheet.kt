@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
@@ -95,7 +96,16 @@ fun LyricsOverlaySheet(
         }
     }
 
-    val sheetBg = Color(0xFF121014)
+    val isLightTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val sheetBg = if (isLightTheme) MaterialTheme.colorScheme.surface else Color(0xFF121014)
+    val contentColor = if (isLightTheme) MaterialTheme.colorScheme.onSurface else Color.White
+    val mutedColor = if (isLightTheme) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.68f)
+    val pillBg = if (isLightTheme) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+    val pillBorder = if (isLightTheme) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.18f)
+    val artAlpha = if (isLightTheme) 0.28f else 0.48f
+    val overlayTopAlpha = if (isLightTheme) 0.58f else 0.38f
+    val overlayMidAlpha = if (isLightTheme) 0.46f else 0.28f
+    val overlayBotAlpha = if (isLightTheme) 0.68f else 0.52f
     val accent = MaterialTheme.colorScheme.primary
 
     InWindowBottomSheet(
@@ -121,7 +131,7 @@ fun LyricsOverlaySheet(
                         .graphicsLayer {
                             scaleX = 1.25f
                             scaleY = 1.25f
-                            alpha = 0.48f
+                            alpha = artAlpha
                         }
                 )
             }
@@ -131,9 +141,9 @@ fun LyricsOverlaySheet(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                sheetBg.copy(alpha = 0.38f),
-                                sheetBg.copy(alpha = 0.28f),
-                                sheetBg.copy(alpha = 0.52f)
+                                sheetBg.copy(alpha = overlayTopAlpha),
+                                sheetBg.copy(alpha = overlayMidAlpha),
+                                sheetBg.copy(alpha = overlayBotAlpha)
                             )
                         )
                     )
@@ -163,7 +173,7 @@ fun LyricsOverlaySheet(
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp))
+                                .border(1.dp, pillBorder, RoundedCornerShape(10.dp))
                         )
                     } else {
                         Box(
@@ -185,14 +195,14 @@ fun LyricsOverlaySheet(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                            color = contentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = artist,
                             fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.68f),
+                            color = mutedColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -201,15 +211,15 @@ fun LyricsOverlaySheet(
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                .background(pillBg)
+                                .border(1.dp, pillBorder, CircleShape)
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
                             Text(
                                 text = if (lyrics.isSynced) "Synced" else "Plain",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (lyrics.isSynced) Color.White else Color.White.copy(alpha = 0.78f)
+                                color = if (lyrics.isSynced) contentColor else mutedColor
                             )
                         }
                     }
@@ -225,7 +235,7 @@ fun LyricsOverlaySheet(
                         CircularProgressIndicator(
                             modifier = Modifier.size(30.dp),
                             strokeWidth = 2.5.dp,
-                            color = Color.White
+                            color = contentColor
                         )
                     }
                     lyrics == null || lyrics.lines.isEmpty() -> Box(
@@ -237,7 +247,7 @@ fun LyricsOverlaySheet(
                         Text(
                             text = "Lyrics not found for this song yet",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.66f)
+                            color = mutedColor
                         )
                     }
                     else -> Box(
@@ -324,7 +334,7 @@ fun LyricsOverlaySheet(
                                     label = "lyricScale"
                                 )
                                 val textColor by animateColorAsState(
-                                    targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.9f),
+                                    targetValue = if (isActive) contentColor else contentColor.copy(alpha = 0.88f),
                                     animationSpec = tween(220),
                                     label = "lyricColor"
                                 )
@@ -336,7 +346,7 @@ fun LyricsOverlaySheet(
                                     color = textColor,
                                     shadow = if (isActive) {
                                         Shadow(
-                                            color = accent.copy(alpha = 0.55f),
+                                            color = accent.copy(alpha = if (isLightTheme) 0.24f else 0.55f),
                                             offset = Offset.Zero,
                                             blurRadius = 22f
                                         )

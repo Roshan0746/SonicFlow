@@ -1,3 +1,6 @@
+## V98
+- Lyrics screen now matches Light and Dark mode automatically
+
 ## V97
 - Switched backend to permanent HTTPS domain (auto-migrates old URL)
 - Fixed Play Next to work even when Shuffle is ON (auto-next & AutoMix)
