@@ -1,3 +1,7 @@
+## V104
+- New Seamless Icon Wave splash screen matching the real app icon
+- Automatically adapts to System or manual Light/Dark theme with smooth 1.45s pacing
+
 ## V103
 - Cleaner Mini Player look (reduced muddy blur, crisper surface & smoother fade behind dock)
 - Added smooth animated Pixel Player opening splash screen (Light & Dark adaptive)
