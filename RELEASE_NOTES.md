@@ -1,3 +1,8 @@
+## V99
+- Fix artwork & album now replaces old cover art too
+- Suggestions and saved offline list update instantly
+- Toast now shows exactly what changed
+
 ## V98
 - Lyrics screen now matches Light and Dark mode automatically
 

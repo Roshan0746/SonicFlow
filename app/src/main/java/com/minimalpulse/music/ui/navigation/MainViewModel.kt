@@ -1277,25 +1277,37 @@ class MainViewModel @Inject constructor(
                 .mapNotNull { AlbumResolver.resolveAlbumName(it) }
                 .firstOrNull { it.isNotBlank() }
             val bestArt = candidates.asSequence()
-                .mapNotNull { it.artworkUrl?.takeIf { u -> u.isNotBlank() } }
+                .mapNotNull { it.artworkUrl?.takeIf { u -> u.isNotBlank() && u != track.artworkUrl } }
                 .firstOrNull()
 
-            val updateAlbum = if (currentAlbum.isNullOrBlank()) bestAlbum else null
-            val updateArt = if (track.artworkUrl.isNullOrBlank()) bestArt else null
+            val updateAlbum = if (currentAlbum.isNullOrBlank() && !bestAlbum.isNullOrBlank()) bestAlbum else null
+            val updateArt = bestArt
 
             if (updateAlbum == null && updateArt == null) {
-                val msg = if (!currentAlbum.isNullOrBlank() && !track.artworkUrl.isNullOrBlank()) {
-                    "Artwork & album already complete"
-                } else {
-                    "No better metadata found"
-                }
-                Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
+                Toast.makeText(appContext, "No newer artwork or album found", Toast.LENGTH_SHORT).show()
                 return@launch
             }
             runCatching {
                 repository.updateTrackMetadata(track, updateAlbum, updateArt)
+                val updatedTrack = track.copy(
+                    album = updateAlbum ?: track.album,
+                    artworkUrl = updateArt ?: track.artworkUrl
+                )
+                _suggestions.value = _suggestions.value.map { item ->
+                    if (item.id == track.id) item.copy(
+                        album = updatedTrack.album,
+                        artworkUrl = updatedTrack.artworkUrl
+                    ) else item
+                }
+                SavedOfflineStore.syncFromTracks(appContext, listOf(updatedTrack))
+                autoPushSyncIfSignedIn()
             }.onSuccess {
-                Toast.makeText(appContext, "Updated song metadata", Toast.LENGTH_SHORT).show()
+                val msg = when {
+                    updateAlbum != null && updateArt != null -> "Updated artwork & album: $updateAlbum"
+                    updateArt != null -> "Updated artwork"
+                    else -> "Updated album: $updateAlbum"
+                }
+                Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
             }.onFailure {
                 Toast.makeText(appContext, "Could not save metadata", Toast.LENGTH_SHORT).show()
             }
