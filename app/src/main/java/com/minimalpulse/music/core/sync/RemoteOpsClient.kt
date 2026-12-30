@@ -202,6 +202,8 @@ object RemoteOpsClient {
 
                 RemoteConfigResult(flags = flags, broadcast = broadcast)
             }
+        }.onFailure { err ->
+            if (err is kotlinx.coroutines.CancellationException) throw err
         }.getOrNull()
     }
 }

@@ -117,7 +117,7 @@ fun MiniPlayerBar(
         if (track == null) return@AnimatedVisibility
 
         val primaryColor = MaterialTheme.colorScheme.primary
-        val trackBgColor = MaterialTheme.colorScheme.surface
+        val trackBgColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
         val miniGlassBg = MaterialTheme.colorScheme.surfaceContainerHigh
         val miniGlassBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
 

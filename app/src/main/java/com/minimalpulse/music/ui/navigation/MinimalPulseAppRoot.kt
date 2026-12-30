@@ -358,12 +358,26 @@ fun MinimalPulseAppRoot(
 
     LaunchedEffect(openOtaRequested) {
         if (openOtaRequested) {
-            onOtaRequestConsumed()
-            OtaUpdateHelper.checkForUpdate(context).onSuccess { info ->
-                if (info != null) {
-                    autoOtaInfo = info
+            OtaUpdateHelper.checkForUpdate(context)
+                .onSuccess { info ->
+                    if (info != null) {
+                        autoOtaInfo = info
+                    } else {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Already on latest version (v${com.minimalpulse.music.BuildConfig.VERSION_NAME})",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
-            }
+                .onFailure { err ->
+                    android.widget.Toast.makeText(
+                        context,
+                        err.message ?: "Update check failed",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            onOtaRequestConsumed()
         }
     }
 
@@ -1727,7 +1741,7 @@ fun MinimalPulseAppRoot(
             )
         }
 
-        if (showColdSplash) {
+        if (showColdSplash && !openOtaRequested) {
             com.minimalpulse.music.ui.components.PixelSplashOverlay(
                 onFinished = { showColdSplash = false }
             )

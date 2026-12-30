@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,8 @@ fun PixelSplashOverlay(
     val exitScale = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
+        // Mark played immediately so mid-splash rotation never replays it
+        PixelSplashSession.hasPlayed = true
         // Phase 1: Soft warm glow bloom
         launch { glowAlpha.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
         launch { glowScale.animateTo(1.06f, tween(800, easing = FastOutSlowInEasing)) }
@@ -141,7 +144,8 @@ fun PixelSplashOverlay(
                 scaleY = exitScale.value
                 alpha = exitAlpha.value
             }
-            .background(bg),
+            .background(bg)
+            .pointerInput(Unit) { /* Consume touches during splash */ },
         contentAlignment = Alignment.Center
     ) {
         // Warm ambient radial halo (GPU draw-only)

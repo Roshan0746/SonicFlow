@@ -1,3 +1,8 @@
+## V106
+- Fixed OTA notification tap cancelling its own update check before opening the popup
+- Splash screen now skips on update-notification taps, blocks accidental taps, and never replays on rotation
+- Added safety guards for App Icon switching, ProGuard worker keep rule, and clearer Mini Player progress track
+
 ## V105
 - Added App Icon Switcher in Appearance Settings (Dark, Light, Warm Terracotta, M3 You)
 - M3 You icon adapts to phone wallpaper colors on Android 12+ and falls back to Light/Dark automatically

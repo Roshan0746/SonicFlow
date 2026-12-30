@@ -60,3 +60,8 @@
     public static int d(...);
     public static int i(...);
 }
+
+# V106: Explicit keep for WorkManager background ops sync worker
+-keep class com.minimalpulse.music.core.sync.RemoteOpsSyncWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
