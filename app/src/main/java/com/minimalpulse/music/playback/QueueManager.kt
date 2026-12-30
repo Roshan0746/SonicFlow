@@ -180,7 +180,7 @@ class QueueManager @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            val causeChain = generateSequence<Throwable?>(error) { it.cause }.toList()
+            val causeChain = generateSequence<Throwable>(error) { it.cause }.toList()
             val httpCode = causeChain
                 .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
                 .firstOrNull()?.responseCode

@@ -234,8 +234,9 @@ object YouTubeInnerTubeClient {
      */
     suspend fun resolveStreamUrl(
         okHttpClient: OkHttpClient,
-        videoId: String
-    ): String? = resolveStream(okHttpClient, videoId)?.url
+        videoId: String,
+        forceRefresh: Boolean = false
+    ): String? = resolveStream(okHttpClient, videoId, forceRefresh = forceRefresh)?.url
 
     suspend fun resolveStream(
         okHttpClient: OkHttpClient,
