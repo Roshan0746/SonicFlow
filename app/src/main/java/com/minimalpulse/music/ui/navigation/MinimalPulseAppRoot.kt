@@ -558,20 +558,21 @@ fun MinimalPulseAppRoot(
                     )
                 }
 
-                // Soft bottom scrim behind MiniPlayerBar & floating M4 dock
+                // Deep 3-stop bottom scrim behind MiniPlayerBar & floating M4 dock (zero bleed-through)
                 if (true) {
                     val fadeBg = MaterialTheme.colorScheme.background
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (playerState.currentTrack != null) 156.dp else 84.dp)
+                            .height(if (playerState.currentTrack != null) 176.dp else 96.dp)
                             .align(Alignment.BottomCenter)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(
-                                        Color.Transparent,
-                                        fadeBg.copy(alpha = 0.50f),
-                                        fadeBg.copy(alpha = 0.86f)
+                                    colorStops = arrayOf(
+                                        0.00f to Color.Transparent,
+                                        0.36f to fadeBg.copy(alpha = 0.72f),
+                                        0.70f to fadeBg.copy(alpha = 0.94f),
+                                        1.00f to fadeBg
                                     )
                                 )
                             )

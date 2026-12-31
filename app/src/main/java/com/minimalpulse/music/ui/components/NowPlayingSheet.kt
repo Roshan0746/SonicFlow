@@ -56,6 +56,7 @@ import androidx.compose.material3.SliderDefaults
 import android.content.Intent
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.SkipNext
@@ -178,8 +179,8 @@ fun NowPlayingSheet(
     BackHandler(enabled = true, onBack = onCollapse)
 
     val artScaleState = animateFloatAsState(
-        targetValue = if (state.isPlaying) 1.04f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (state.isPlaying) 1.0f else 0.93f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow),
         label = "pixelArtScale"
     )
     val swipeOffsetX = remember { Animatable(0f) }
@@ -541,15 +542,21 @@ fun NowPlayingSheet(
                         .bouncyPress(
                             scale = 0.92f,
                             haptic = HapticFeedbackType.TextHandleMove,
-                            onClick = onOpenQueue
+                            onClick = {
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "Listening to ${track.title} by ${track.artist} on Pixel Player")
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, "Share song"))
+                            }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                        contentDescription = "Queue",
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "Share",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -1051,7 +1058,7 @@ fun NowPlayingSheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .horizontalFadeEdge(12.dp)
+                                .horizontalFadeEdge(16.dp)
                                 .basicMarquee(
                                     iterations = Int.MAX_VALUE,
                                     initialDelayMillis = 1200,

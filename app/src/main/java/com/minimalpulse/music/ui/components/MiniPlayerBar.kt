@@ -4,7 +4,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -119,7 +123,21 @@ fun MiniPlayerBar(
         val primaryColor = MaterialTheme.colorScheme.primary
         val trackBgColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
         val miniGlassBg = MaterialTheme.colorScheme.surfaceContainerHigh
-        val miniGlassBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+        val miniGlassBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
+        val vinylSpinAngle = if (state.isPlaying) {
+            val inf = rememberInfiniteTransition(label = "miniVinylSpin")
+            inf.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 12000, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "miniVinylAngle"
+            ).value
+        } else {
+            0f
+        }
 
         val haptics = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
@@ -193,13 +211,13 @@ fun MiniPlayerBar(
                     if (hazeState != null) {
                         Modifier.hazeChild(state = hazeState) {
                             backgroundColor = miniGlassBg
-                            tints = listOf(HazeTint(miniGlassBg.copy(alpha = 0.86f)))
-                            blurRadius = 10.dp
+                            tints = listOf(HazeTint(miniGlassBg.copy(alpha = 0.94f)))
+                            blurRadius = 14.dp
                             noiseFactor = 0.02f
-                            fallbackTint = HazeTint(miniGlassBg.copy(alpha = 0.94f))
+                            fallbackTint = HazeTint(miniGlassBg.copy(alpha = 0.97f))
                         }
                     } else {
-                        Modifier.background(miniGlassBg.copy(alpha = 0.94f))
+                        Modifier.background(miniGlassBg.copy(alpha = 0.97f))
                     }
                 )
                 .border(
@@ -219,8 +237,10 @@ fun MiniPlayerBar(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
+                        .graphicsLayer { rotationZ = vinylSpinAngle }
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.5.dp, Color.White.copy(alpha = 0.14f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!track.artworkUrl.isNullOrBlank()) {

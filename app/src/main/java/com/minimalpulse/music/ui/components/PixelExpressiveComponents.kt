@@ -152,6 +152,25 @@ fun Modifier.bouncyPress(
  * Soft horizontal edge alpha fade mask for marquee / scrolling labels.
  */
 fun Modifier.horizontalFadeEdge(edgeWidth: Dp = 14.dp): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        val w = size.width
+        if (w <= 0f) return@drawWithContent
+        val edgePx = edgeWidth.toPx().coerceAtMost(w * 0.22f)
+        val frac = (edgePx / w).coerceIn(0.01f, 0.22f)
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.Transparent,
+                    frac to Color.Black,
+                    (1f - frac) to Color.Black,
+                    1.0f to Color.Transparent
+                )
+            ),
+            blendMode = BlendMode.DstIn
+        )
+    }
 
 /**
  * Draw-phase-only animated 3-bar equalizer (zero layout passes per frame).
