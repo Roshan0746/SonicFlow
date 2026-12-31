@@ -523,6 +523,7 @@ fun MinimalPulseAppRoot(
                             onRenamePlaylist = viewModel::renamePlaylist,
                             onReorderPlaylist = viewModel::reorderPlaylistTracks,
                             onDeletePlaylist = viewModel::deletePlaylist,
+                            onDeleteDuplicateTrack = { trackPendingDelete = it },
                             onImportSpotifyClick = { showSpotifyDialog = true },
                             onImportYouTubeClick = { showYouTubeDialog = true },
                             onPlayNext = { track -> viewModel.queueManager.playNext(track) },
@@ -1004,7 +1005,10 @@ fun MinimalPulseAppRoot(
                         shuffled.firstOrNull()?.let { first -> playTrackWithOfflineGuard(first, shuffled) }
                     },
                     onDownloadAll = { list -> viewModel.downloadAlbumOffline(list) },
-                    onMoreClick = { selectedTrackForMenu = it to null }
+                    onMoreClick = { selectedTrackForMenu = it to null },
+                    isRawLocalTrack = (liveCurrentTrack ?: playerState.currentTrack)?.let {
+                        com.minimalpulse.music.core.vibe.VibeEngine.isRawLocalTrack(it)
+                    } == true
                 )
             }
         }
@@ -1071,7 +1075,8 @@ fun MinimalPulseAppRoot(
                     positionMs = playerState.positionMs,
                     onSeekTo = viewModel.queueManager::seekTo,
                     onDismiss = { showLyricsSheet = false },
-                    artworkUrl = lyrTrack.artworkUrl
+                    artworkUrl = lyrTrack.artworkUrl,
+                    trackId = (liveCurrentTrack ?: playerState.currentTrack)?.id.orEmpty()
                 )
             }
         }

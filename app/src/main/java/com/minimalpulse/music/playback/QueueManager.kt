@@ -19,6 +19,7 @@ import com.minimalpulse.music.core.prefs.PlayHistoryEntry
 import com.minimalpulse.music.core.prefs.PlayHistoryStore
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
 import com.minimalpulse.music.core.prefs.QueueStateStore
+import com.minimalpulse.music.core.vibe.VibeEngine
 import com.minimalpulse.music.domain.model.Track
 import com.minimalpulse.music.widget.PixelMiniWidgetProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -263,6 +264,14 @@ class QueueManager @Inject constructor(
         val player = controller ?: return
         pendingPlayNextQueueId = null
         priorityQueueIds.clear()
+        val vibeFp = VibeEngine.setAnchor(track)
+        if (contextList.isNullOrEmpty() || contextList.size <= 1) {
+            com.minimalpulse.music.ui.components.PixelToastManager.show(
+                message = vibeFp.pillLabel,
+                kind = com.minimalpulse.music.ui.components.PixelToastKind.INFO,
+                durationMs = 2000L
+            )
+        }
         val sourceList = newQueue?.takeIf { it.isNotEmpty() } ?: listOf(track)
         val reqId = ++playRequestSeq
         resolvePlayJob?.cancel()
@@ -527,7 +536,11 @@ class QueueManager @Inject constructor(
 
     fun clearQueue(keepCurrent: Boolean = true) {
         val player = controller ?: return
+        val snapshotQueue = _state.value.queue.toList()
+        val snapshotIdx = _state.value.currentIndex
+        val snapshotPosMs = player.currentPosition.coerceAtLeast(0L)
         pendingPlayNextQueueId = null
+        priorityQueueIds.clear()
         if (keepCurrent && _state.value.currentTrack != null) {
             val currentIdx = _state.value.currentIndex
             val currentItem = _state.value.queue.getOrNull(currentIdx) ?: return
@@ -535,9 +548,36 @@ class QueueManager @Inject constructor(
                 if (i != currentIdx) player.removeMediaItem(i)
             }
             _state.update { it.copy(queue = listOf(currentItem), currentIndex = 0) }
+            if (snapshotQueue.size > 1) {
+                com.minimalpulse.music.ui.components.PixelToastManager.show(
+                    message = "Cleared",
+                    kind = com.minimalpulse.music.ui.components.PixelToastKind.QUEUE,
+                    durationMs = 3400L,
+                    undoLabel = "Undo",
+                    onUndo = { restoreQueueSnapshot(snapshotQueue, snapshotIdx, snapshotPosMs) }
+                )
+            }
         } else {
             player.clearMediaItems()
             _state.update { PlayerUiState() }
+        }
+    }
+
+    private fun restoreQueueSnapshot(snapshot: List<QueueItem>, restoreIdx: Int, restorePosMs: Long) {
+        val player = controller ?: return
+        if (snapshot.isEmpty()) return
+        val safeIdx = restoreIdx.coerceIn(0, snapshot.lastIndex)
+        val wasPlaying = player.isPlaying
+        player.setMediaItems(snapshot.map { it.track.toMediaItem(it.queueId) }, safeIdx, restorePosMs)
+        player.prepare()
+        if (wasPlaying) player.play()
+        _state.update {
+            it.copy(
+                queue = snapshot,
+                currentIndex = safeIdx,
+                currentTrack = snapshot[safeIdx].track,
+                positionMs = restorePosMs
+            )
         }
     }
 
@@ -586,6 +626,7 @@ class QueueManager @Inject constructor(
         val player = controller
         val cur = _state.value.currentTrack
         if (player != null && cur != null && player.currentPosition in 1L..24_999L) {
+            VibeEngine.penalizeSkippedArtist(cur)
             onTrackEarlySkipped?.invoke(cur)
         }
         val nextId = pendingPlayNextQueueId

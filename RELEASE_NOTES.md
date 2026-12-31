@@ -1,4 +1,6 @@
-## v1.0.165
-- Fixed the micro-pill toast stretching too wide — now tightly hugs icon and short text
-- Shortened micro-pill labels to crisp 1–2 words (Liked, Removed + Undo, Up Next, Offline)
-- Moved the hairline timer bar to GPU drawBehind for smooth zero-overflow animation
+## v1.0.166
+- Added Adaptive Vibe Engine with folder hints (Marathi, EdM, Mood), artist/era matching, and live skip learning
+- Added subtle tip when playing raw local files suggesting in-app downloads for sharper matching
+- Added Duplicate Cleaner chip and sheet in Library Device tab to safely remove extra copies
+- Added Undo Clear Queue via the ultra-short elastic micro-pill toast
+- Added per-song Lyrics sync nudge (-0.5s / +0.5s) saved automatically

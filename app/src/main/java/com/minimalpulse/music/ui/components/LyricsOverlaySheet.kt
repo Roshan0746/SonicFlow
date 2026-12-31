@@ -56,7 +56,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.minimalpulse.music.core.prefs.LyricsOffsetStore
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.minimalpulse.music.core.util.TrackLyrics
@@ -72,17 +74,23 @@ fun LyricsOverlaySheet(
     positionMs: Long,
     onSeekTo: (Long) -> Unit,
     onDismiss: () -> Unit,
-    artworkUrl: String? = null
+    artworkUrl: String? = null,
+    trackId: String = ""
 ) {
+    val context = LocalContext.current
     val listState = rememberLazyListState()
+    var syncOffsetMs by remember(trackId) {
+        mutableStateOf(LyricsOffsetStore.getOffsetMs(context, trackId))
+    }
 
-    val activeIndex = remember(lyrics, positionMs) {
+    val activeIndex = remember(lyrics, positionMs, syncOffsetMs) {
         if (lyrics == null || !lyrics.isSynced) -1
         else {
             val lines = lyrics.lines
+            val adjustedPos = positionMs + syncOffsetMs
             var idx = -1
             for (i in lines.indices) {
-                if (lines[i].timeMs <= positionMs + 250L) idx = i else break
+                if (lines[i].timeMs <= adjustedPos + 250L) idx = i else break
             }
             idx
         }
@@ -377,6 +385,56 @@ fun LyricsOverlaySheet(
                         }
 
                         // Seamless edge fade handled via offscreen BlendMode.DstIn mask above
+                    }
+                }
+            }
+
+            if (lyrics?.isSynced == true && trackId.isNotBlank()) {
+                val secLabel = if (syncOffsetMs == 0L) "0.0s"
+                else {
+                    val sign = if (syncOffsetMs > 0L) "+" else ""
+                    val tenths = syncOffsetMs / 100L
+                    "$sign${tenths / 10}.${kotlin.math.abs(tenths % 10)}s"
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 14.dp)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .border(1.dp, pillBorder, CircleShape)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                syncOffsetMs = LyricsOffsetStore.nudgeOffsetMs(context, trackId, -500L)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text("-0.5s", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = contentColor)
+                    }
+                    Text(
+                        text = "$secLabel sync",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        modifier = Modifier.clickable {
+                            syncOffsetMs = LyricsOffsetStore.setOffsetMs(context, trackId, 0L)
+                        }
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                syncOffsetMs = LyricsOffsetStore.nudgeOffsetMs(context, trackId, 500L)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text("+0.5s", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = contentColor)
                     }
                 }
             }

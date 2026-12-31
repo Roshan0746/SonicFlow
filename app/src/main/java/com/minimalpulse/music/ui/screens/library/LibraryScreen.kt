@@ -182,6 +182,7 @@ fun LibraryScreen(
     onRenamePlaylist: (String, String) -> Unit,
     onReorderPlaylist: (String, List<String>) -> Unit,
     onDeletePlaylist: (String) -> Unit,
+    onDeleteDuplicateTrack: (Track) -> Unit = {},
     onImportSpotifyClick: () -> Unit,
     onImportYouTubeClick: () -> Unit = {},
     onPlayNext: (Track) -> Unit = {},
@@ -1064,6 +1065,43 @@ fun LibraryScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                item(key = "folder_dups") {
+                                    var showDupSheetLocal by remember { mutableStateOf(false) }
+                                    val dupCount = remember(visibleLocalTracks) {
+                                        com.minimalpulse.music.ui.components.findDuplicateGroups(visibleLocalTracks).sumOf { it.extras.size }
+                                    }
+                                    if (dupCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                                .bouncyPress(
+                                                    scale = 0.94f,
+                                                    haptic = HapticFeedbackType.TextHandleMove,
+                                                    onClick = { showDupSheetLocal = true }
+                                                )
+                                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = "Duplicates $dupCount",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                    if (showDupSheetLocal) {
+                                        com.minimalpulse.music.ui.components.DuplicateCleanerSheet(
+                                            tracks = visibleLocalTracks,
+                                            onDeleteTrack = { extra -> onDeleteDuplicateTrack(extra) },
+                                            onDeleteAllExtras = { extras ->
+                                                extras.firstOrNull()?.let { onDeleteDuplicateTrack(it) }
+                                                showDupSheetLocal = false
+                                            },
+                                            onDismiss = { showDupSheetLocal = false }
+                                        )
+                                    }
+                                }
                                 item(key = "folder_all") {
                                     val selected = selectedFolder == "All"
                                     val bg by animateColorAsState(
