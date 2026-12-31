@@ -218,19 +218,87 @@ fun AlbumDetailSheet(
 
                     Spacer(Modifier.height(18.dp))
 
-                    // Action row: Download All + Shuffle + Play
-                    Row(
+                    // Side-by-side Play + Shuffle pills with compact Download pill below
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .bouncyPress(
+                                        scale = 0.95f,
+                                        haptic = HapticFeedbackType.TextHandleMove,
+                                        onClick = {
+                                            tracks.firstOrNull()?.let { first ->
+                                                onPlayTrack(first, tracks)
+                                            }
+                                        }
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Play album",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Text(
+                                    text = "Play",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .bouncyPress(
+                                        scale = 0.95f,
+                                        haptic = HapticFeedbackType.TextHandleMove,
+                                        onClick = { if (tracks.isNotEmpty()) onShufflePlay(tracks) }
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shuffle,
+                                    contentDescription = "Shuffle album",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Text(
+                                    text = "Shuffle",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+
                         val allOffline = tracks.isNotEmpty() && pendingDownloadCount == 0
                         Row(
                             modifier = Modifier
-                                .height(44.dp)
+                                .height(38.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (allOffline) MaterialTheme.colorScheme.surfaceContainerHigh
+                                    if (allOffline) MaterialTheme.colorScheme.surfaceContainer
                                     else MaterialTheme.colorScheme.secondaryContainer
                                 )
                                 .bouncyPress(
@@ -246,58 +314,14 @@ fun AlbumDetailSheet(
                                 imageVector = if (allOffline) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
                                 contentDescription = null,
                                 tint = if (allOffline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = if (allOffline) "All Offline" else "Download ($pendingDownloadCount)",
-                                fontSize = 13.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (allOffline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
                                 style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .bouncyPress(
-                                    scale = 0.90f,
-                                    haptic = HapticFeedbackType.TextHandleMove,
-                                    onClick = { if (tracks.isNotEmpty()) onShufflePlay(tracks) }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shuffle,
-                                contentDescription = "Shuffle album",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                                .bouncyPress(
-                                    scale = 0.92f,
-                                    haptic = HapticFeedbackType.TextHandleMove,
-                                    onClick = {
-                                        tracks.firstOrNull()?.let { first ->
-                                            onPlayTrack(first, tracks)
-                                        }
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play album",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(28.dp)
                             )
                         }
                     }

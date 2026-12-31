@@ -117,6 +117,32 @@ object CloudSyncClient {
         editor.apply()
     }
 
+    /**
+     * Saves a local-first Google session immediately after Credential Manager sign-in,
+     * so login and profile display work cleanly even without a remote backend server.
+     */
+    fun saveLocalGoogleSession(
+        context: Context,
+        email: String,
+        displayName: String,
+        photoUrl: String? = null
+    ) {
+        val cleanEmail = email.trim().lowercase()
+        val safeName = displayName.trim().ifBlank {
+            cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+        }
+        saveSession(
+            context = context,
+            username = cleanEmail,
+            displayName = safeName,
+            phone = "",
+            token = "local_google_${System.currentTimeMillis()}",
+            lastSyncedMs = System.currentTimeMillis(),
+            email = cleanEmail,
+            photoUrl = photoUrl
+        )
+    }
+
     fun isBetaOwner(context: Context): Boolean {
         val email = getSession(context)?.email?.trim().orEmpty()
         return email.isNotBlank() && email.equals(BuildConfig.BETA_OWNER_EMAIL, ignoreCase = true)

@@ -691,6 +691,11 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    fun saveLocalGoogleSession(email: String, displayName: String, photoUrl: String? = null) {
+        CloudSyncClient.saveLocalGoogleSession(appContext, email, displayName, photoUrl)
+        _syncSession.value = CloudSyncClient.getSession(appContext)
+    }
+
     fun signInWithGoogle(idToken: String, email: String, displayName: String, photoUrl: String? = null) {
         if (_syncBusy.value) return
         viewModelScope.launch {

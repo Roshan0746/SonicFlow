@@ -258,6 +258,17 @@ fun MinimalPulseAppRoot(
     var autoOtaInfo by remember { mutableStateOf<OtaUpdateInfo?>(null) }
     var remoteBroadcast by remember { mutableStateOf<com.minimalpulse.music.core.sync.RemoteBroadcast?>(null) }
     var showColdSplash by remember { mutableStateOf(!com.minimalpulse.music.ui.components.PixelSplashSession.hasPlayed) }
+    var showLoginFlow by remember {
+        mutableStateOf(
+            com.minimalpulse.music.ui.components.PixelLoginPrefs.shouldShow(
+                context = context,
+                isLoggedIn = com.minimalpulse.music.core.sync.CloudSyncClient.getSession(context) != null
+            )
+        )
+    }
+    var showArtistOnboarding by remember {
+        mutableStateOf(com.minimalpulse.music.ui.components.ArtistOnboardingPrefs.shouldShow(context))
+    }
     var autoOtaDownloading by remember { mutableStateOf(false) }
     var autoOtaProgress by remember { mutableFloatStateOf(0f) }
     var autoOtaDownloaded by remember { mutableLongStateOf(0L) }
@@ -1737,6 +1748,36 @@ fun MinimalPulseAppRoot(
                     TextButton(onClick = { trackForPlaylistDialog = null }) {
                         Text("Close")
                     }
+                }
+            )
+        }
+
+        if (showLoginFlow && !showColdSplash && !openOtaRequested) {
+            com.minimalpulse.music.ui.components.PixelLoginFlowOverlay(
+                onGoogleSignInComplete = { auth ->
+                    viewModel.saveLocalGoogleSession(auth.email, auth.displayName, auth.photoUrl)
+                },
+                onSkip = {
+                    showLoginFlow = false
+                },
+                onFinished = {
+                    showLoginFlow = false
+                }
+            )
+        }
+
+        if (showArtistOnboarding && !showLoginFlow && !showColdSplash && !openOtaRequested) {
+            com.minimalpulse.music.ui.components.ArtistOnboardingOverlay(
+                onConfirm = { picked ->
+                    picked.forEach { name ->
+                        viewModel.toggleFollowArtist(name, null)
+                    }
+                    com.minimalpulse.music.ui.components.ArtistOnboardingPrefs.markDone(context)
+                    showArtistOnboarding = false
+                },
+                onSkip = {
+                    com.minimalpulse.music.ui.components.ArtistOnboardingPrefs.markDone(context)
+                    showArtistOnboarding = false
                 }
             )
         }

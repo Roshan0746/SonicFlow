@@ -27,7 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -42,40 +41,32 @@ object PixelSplashSession {
 }
 
 /**
- * 120Hz GPU-accelerated Seamless Icon Wave Grow splash screen built directly
- * from Pixel Player's launcher icon (4 rounded terracotta/peach bars).
- * Uses graphicsLayer lambdas exclusively so every frame runs on RenderThread
- * with zero Compose recompositions or layout passes.
+ * 120Hz GPU-accelerated Material 3 Adaptive splash screen built from
+ * Pixel Player's 4-bar launcher icon silhouette.
+ * Uses MaterialTheme.colorScheme directly (zero hardcoded brown colors),
+ * matching System Light/Dark/Dynamic Color or any manual app theme.
  */
 @Composable
 fun PixelSplashOverlay(
     onFinished: () -> Unit
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val slidePx = remember(density) { with(density) { 14.dp.toPx() } }
 
-    val bg = if (isDark) Color(0xFF1B1412) else Color(0xFFFBF6F3)
-    val textColor = if (isDark) Color(0xFFFFF1E9) else Color(0xFF241916)
-    val glowPrimary = Color(0xFFE6946B).copy(alpha = if (isDark) 0.22f else 0.20f)
-    val glowSecondary = if (isDark) Color(0xFFB5613A).copy(alpha = 0.07f) else Color(0xFFF4BFA3).copy(alpha = 0.14f)
+    val bg = scheme.background
+    val textColor = scheme.onBackground
+    val glowPrimary = scheme.primary.copy(alpha = 0.22f)
+    val glowSecondary = scheme.secondary.copy(alpha = 0.08f)
 
-    val barColors = remember(isDark) {
-        if (isDark) {
-            listOf(
-                Color(0xFFF4BFA3),
-                Color(0xFFFFDBCA),
-                Color(0xFFE6946B),
-                Color(0xFFB5613A)
-            )
-        } else {
-            listOf(
-                Color(0xFFD98A65),
-                Color(0xFFB5613A),
-                Color(0xFFC9734B),
-                Color(0xFF8F4A2A)
-            )
-        }
+    // True M3 dynamic palette across the 4 launcher bars
+    val barColors = remember(scheme.primary, scheme.secondary, scheme.tertiary, scheme.primaryContainer) {
+        listOf(
+            scheme.primary.copy(alpha = 0.78f),
+            scheme.primary,
+            scheme.tertiary,
+            scheme.secondary.copy(alpha = 0.85f)
+        )
     }
     val barHeights = remember { listOf(42.dp, 86.dp, 64.dp, 26.dp) }
     val glowBrush = remember(glowPrimary, glowSecondary) {
@@ -94,11 +85,12 @@ fun PixelSplashOverlay(
     LaunchedEffect(Unit) {
         // Mark played immediately so mid-splash rotation never replays it
         PixelSplashSession.hasPlayed = true
-        // Phase 1: Soft warm glow bloom
+
+        // Phase 1: Soft adaptive radial glow bloom
         launch { glowAlpha.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
         launch { glowScale.animateTo(1.06f, tween(800, easing = FastOutSlowInEasing)) }
 
-        // Phase 2: Staggered spring-grow wave across the 4 exact icon bars
+        // Phase 2: Staggered spring-grow wave across the 4 icon bars
         barScales.forEachIndexed { idx, scaleAnim ->
             launch {
                 delay(40L + idx * 75L)
@@ -132,7 +124,6 @@ fun PixelSplashOverlay(
         // Phase 5: Smooth GPU-accelerated exit reveal straight into Home
         launch { exitScale.animateTo(1.05f, tween(320, easing = FastOutSlowInEasing)) }
         exitAlpha.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
-        PixelSplashSession.hasPlayed = true
         onFinished()
     }
 
@@ -148,7 +139,6 @@ fun PixelSplashOverlay(
             .pointerInput(Unit) { /* Consume touches during splash */ },
         contentAlignment = Alignment.Center
     ) {
-        // Warm ambient radial halo (GPU draw-only)
         Box(
             modifier = Modifier
                 .size(260.dp)
