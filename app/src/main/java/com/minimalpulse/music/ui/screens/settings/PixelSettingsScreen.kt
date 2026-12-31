@@ -184,6 +184,7 @@ fun PixelSettingsScreen(
 ) {
     val context = LocalContext.current
     var settingsPage by remember { mutableStateOf("hub") }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
@@ -330,7 +331,7 @@ fun PixelSettingsScreen(
                     "appearance" -> "Appearance"
                     "playback" -> "Playback"
                     "storage" -> "Downloads & Storage"
-                    "server" -> "Server & Backup"
+                    "server" -> "Backup & Local Data"
                     "replay" -> "Your Replay"
                     "about" -> "About"
                     else -> "Settings"
@@ -1527,8 +1528,8 @@ fun PixelSettingsScreen(
             ) {
                 SettingsNavItem(
                     icon = Icons.Rounded.Cloud,
-                    title = "Server & Backup",
-                    subtitle = "Backend health ping & JSON backup",
+                    title = "Backup & Local Data",
+                    subtitle = "Save or restore your JSON backup",
                     onClick = { settingsPage = "server" }
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), modifier = Modifier.padding(horizontal = 16.dp))
@@ -1560,7 +1561,7 @@ fun PixelSettingsScreen(
                             color = MaterialTheme.colorScheme.error.copy(alpha = 0.24f),
                             shape = PixelShapes.Card
                         )
-                        .bouncyPress(scale = 0.96f, onClick = onCloudLogout)
+                        .bouncyPress(scale = 0.96f, onClick = { showLogoutConfirm = true })
                         .padding(vertical = 15.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -1579,6 +1580,14 @@ fun PixelSettingsScreen(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
+            }
+            if (showLogoutConfirm && syncSession != null) {
+                com.minimalpulse.music.ui.components.PixelLogoutConfirmSheet(
+                    displayName = syncSession.displayName.ifBlank { syncSession.username },
+                    accountSubtitle = syncSession.email.ifBlank { "Google account connected" },
+                    onDismiss = { showLogoutConfirm = false },
+                    onConfirmLogout = onCloudLogout
+                )
             }
         }
 

@@ -1,7 +1,5 @@
-## v1.0.154
-- Splash screen now matches your phone or app theme colors (no fixed brown background)
-- New Google sign-in page with clear feature list and a "What we can see" safety sheet
-- Smooth syncing and welcome animation after signing in
-- Added first-time "Choose artists you like" screen
-- Cleaner side-by-side Play and Shuffle buttons on album pages
-- Automatic background update alerts straight from GitHub Releases
+## v1.0.156
+- Added two-step Log Out confirmation with a Slide-to-Log-Out bar
+- Upgraded OTA update screen with a version bridge card and circular download ring
+- Cleaner "Backup & Local Data" wording in Settings
+- Smooth sign-out animation that keeps your offline songs safe
