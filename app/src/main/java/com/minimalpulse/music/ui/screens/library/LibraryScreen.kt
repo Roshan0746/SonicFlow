@@ -78,7 +78,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -594,48 +596,104 @@ fun LibraryScreen(
                         }
                     }
 
-                    LazyColumn(contentPadding = PaddingValues(bottom = 156.dp)) {
-                        // Offline Storage Manager Card (Cap-aware & Unlimited device-free aware)
+                    LazyColumn(contentPadding = PaddingValues(bottom = 178.dp)) {
+                        // Flagship M3 Expressive Circular Storage Ring Hero
                         item(key = "storage_card") {
-                            Column(
+                            val pctUsed = (dlRatioState.value * 100f).toInt().coerceIn(0, 100)
+                            val limitShort = if (capMb > 0) {
+                                "/ ${if (capMb >= 1024) "${capMb / 1024} GB" else "$capMb MB"}"
+                            } else if (deviceFreeBytes > 0L) {
+                                "• ${formatGb(deviceFreeBytes)} free"
+                            } else {
+                                "• Unlimited"
+                            }
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 5.dp)
-                                    .clip(PixelShapes.Card)
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .clip(RoundedCornerShape(24.dp))
                                     .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f))
-                                    .padding(horizontal = 15.dp, vertical = 12.dp)
+                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Bottom
+                                Box(
+                                    modifier = Modifier.size(66.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Column {
+                                    CircularProgressIndicator(
+                                        progress = { dlRatioState.value.coerceIn(0.02f, 1f) },
+                                        modifier = Modifier.size(66.dp),
+                                        color = barPrimary,
+                                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.11f),
+                                        strokeWidth = 6.5.dp,
+                                        strokeCap = StrokeCap.Round
+                                    )
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = "$pctUsed%",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+                                        )
+                                        Text(
+                                            text = "used",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.Bottom,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
                                         Text(
                                             text = formatMb(offlineAudioBytes),
-                                            fontSize = 22.sp,
+                                            fontSize = 19.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
                                         )
                                         Text(
-                                            text = "${downloadedTracks.size} downloaded songs",
+                                            text = limitShort,
                                             fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                                            modifier = Modifier.padding(bottom = 2.dp),
+                                            maxLines = 1
                                         )
                                     }
-                                    val limitLabel = if (capMb > 0) {
-                                        "Limit: ${if (capMb >= 1024) "${capMb / 1024} GB" else "$capMb MB"}"
-                                    } else if (deviceFreeBytes > 0L) {
-                                        "Unlimited • ${formatGb(deviceFreeBytes)} free"
-                                    } else {
-                                        "Unlimited"
-                                    }
-                                    Column(
-                                        horizontalAlignment = Alignment.End,
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    Text(
+                                        text = "${downloadedTracks.size} songs ready offline",
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.padding(top = 2.dp)
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "Art ${formatMb(artCacheBytes)}",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                                            )
+                                        }
                                         if (downloadedTracks.isNotEmpty()) {
                                             Row(
                                                 modifier = Modifier
@@ -651,69 +709,25 @@ fun LibraryScreen(
                                                             }
                                                         }
                                                     )
-                                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                    .padding(horizontal = 9.dp, vertical = 2.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Shuffle,
                                                     contentDescription = "Shuffle downloads",
                                                     tint = MaterialTheme.colorScheme.onPrimary,
-                                                    modifier = Modifier.size(13.dp)
+                                                    modifier = Modifier.size(11.dp)
                                                 )
                                                 Text(
                                                     text = "Shuffle",
-                                                    fontSize = 11.sp,
+                                                    fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.onPrimary
                                                 )
                                             }
                                         }
-                                        Text(
-                                            text = limitLabel,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-                                        )
                                     }
-                                }
-
-                                Spacer(Modifier.height(9.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(7.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                                        .drawBehind {
-                                            val fillW = size.width * dlRatioState.value.coerceIn(0f, 1f)
-                                            if (fillW > 0f) {
-                                                drawRoundRect(
-                                                    color = barPrimary,
-                                                    size = Size(fillW, size.height),
-                                                    cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
-                                                )
-                                            }
-                                        }
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Audio: ${formatMb(offlineAudioBytes)}",
-                                        fontSize = 10.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-                                    )
-                                    Text(
-                                        text = "Art cache: ${formatMb(artCacheBytes)}",
-                                        fontSize = 10.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-                                    )
                                 }
                             }
                         }
@@ -1128,7 +1142,7 @@ fun LibraryScreen(
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             LazyColumn(
                                 state = deviceListState,
-                                contentPadding = PaddingValues(end = if (letters.size >= 5) 22.dp else 0.dp, bottom = 140.dp)
+                                contentPadding = PaddingValues(end = if (letters.size >= 5) 22.dp else 0.dp, bottom = 178.dp)
                             ) {
                                 if (visibleLocalTracks.isEmpty()) {
                                     item(key = "local_empty") {
@@ -1165,7 +1179,7 @@ fun LibraryScreen(
                                 Column(
                                     modifier = Modifier
                                         .align(Alignment.CenterEnd)
-                                        .padding(end = 3.dp, bottom = 84.dp)
+                                        .padding(end = 3.dp, bottom = 172.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
                                         .padding(horizontal = 3.dp, vertical = 6.dp),
@@ -1360,7 +1374,7 @@ fun LibraryScreen(
                                     }
                                 }
 
-                                LazyColumn(contentPadding = PaddingValues(bottom = 140.dp)) {
+                                LazyColumn(contentPadding = PaddingValues(bottom = 178.dp)) {
                                     if (baseTracks.isEmpty()) {
                                         item(key = "pl_empty") {
                                             Text(
@@ -1496,7 +1510,7 @@ fun LibraryScreen(
                             }
                         } else {
                             LazyColumn(
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 140.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 178.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 item(key = "listening_stats_card") {

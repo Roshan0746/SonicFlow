@@ -114,24 +114,29 @@ fun SmartPlaylistsRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
         )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            items(smartLists, key = { it.kind.name }) { item ->
+            smartLists.take(3).forEach { item ->
                 val icon: ImageVector = when (item.kind) {
                     SmartPlaylistKind.MOST_PLAYED -> Icons.Rounded.Whatshot
                     SmartPlaylistKind.RECENTLY_ADDED -> Icons.Rounded.AutoAwesome
                     SmartPlaylistKind.FORGOTTEN_GEMS -> Icons.Rounded.History
                 }
+                val shortLabel = when (item.kind) {
+                    SmartPlaylistKind.MOST_PLAYED -> "Most Played"
+                    SmartPlaylistKind.RECENTLY_ADDED -> "Recent"
+                    SmartPlaylistKind.FORGOTTEN_GEMS -> "Forgotten"
+                }
                 Column(
                     modifier = Modifier
-                        .width(148.dp)
+                        .weight(1f)
                         .clip(PixelShapes.MediumCard)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .clickable { onPlayList(item.tracks) }
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 10.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -140,44 +145,44 @@ fun SmartPlaylistsRow(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(9.dp))
                                 .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = icon,
-                                contentDescription = item.kind.title,
+                                contentDescription = shortLabel,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play ${item.kind.title}",
+                                contentDescription = "Play $shortLabel",
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
-                            text = item.kind.title,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            text = shortLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${item.tracks.size} songs",
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
