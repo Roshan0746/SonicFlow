@@ -934,7 +934,7 @@ fun MinimalPulseAppRoot(
                         when (target.downloadStatus) {
                             DownloadStatus.DOWNLOADED -> {
                                 com.minimalpulse.music.ui.components.PixelToastManager.show(
-                                    message = "Saved offline",
+                                    message = "Offline",
                                     kind = com.minimalpulse.music.ui.components.PixelToastKind.OFFLINE
                                 )
                             }

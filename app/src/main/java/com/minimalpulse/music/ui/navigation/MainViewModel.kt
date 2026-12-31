@@ -326,7 +326,7 @@ class MainViewModel @Inject constructor(
         }
         if (added) {
             com.minimalpulse.music.ui.components.PixelToastManager.show(
-                message = "Added to Favorites",
+                message = "Liked",
                 kind = com.minimalpulse.music.ui.components.PixelToastKind.FAVORITE_ADD
             )
         } else {

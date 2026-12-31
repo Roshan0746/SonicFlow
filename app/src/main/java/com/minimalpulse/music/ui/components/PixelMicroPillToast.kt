@@ -40,6 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -204,10 +208,11 @@ fun PixelMicroPillHost(
             .padding(start = 20.dp, end = 20.dp, bottom = bottomOffset),
         contentAlignment = Alignment.BottomCenter
     ) {
+        val timerColor = scheme.primary.copy(alpha = 0.80f)
         Box(
             modifier = Modifier
-                .widthIn(max = 310.dp)
-                .height(36.dp)
+                .widthIn(max = 260.dp)
+                .height(34.dp)
                 .graphicsLayer {
                     scaleX = scaleXAnim.value
                     scaleY = scaleYAnim.value
@@ -218,14 +223,30 @@ fun PixelMicroPillHost(
                 .shadow(elevation = 10.dp, shape = CircleShape, clip = false)
                 .clip(CircleShape)
                 .background(scheme.surfaceContainerHigh.copy(alpha = 0.96f))
-                .border(1.dp, scheme.primary.copy(alpha = 0.34f), CircleShape)
+                .border(1.dp, scheme.primary.copy(alpha = 0.36f), CircleShape)
+                .drawBehind {
+                    // Zero-width-inflation hairline center-shrinking timer bar
+                    val insetPx = 13.dp.toPx()
+                    val availW = (size.width - insetPx * 2f).coerceAtLeast(0f)
+                    val barW = availW * timerScale.value.coerceIn(0f, 1f)
+                    val barH = 1.8.dp.toPx()
+                    val startX = (size.width - barW) / 2f
+                    if (barW > 1f) {
+                        drawRoundRect(
+                            color = timerColor,
+                            topLeft = Offset(startX, size.height - barH),
+                            size = Size(barW, barH),
+                            cornerRadius = CornerRadius(barH, barH)
+                        )
+                    }
+                }
         ) {
             Row(
                 modifier = Modifier
-                    .height(36.dp)
+                    .height(34.dp)
                     .padding(
-                        start = 7.dp,
-                        end = if (state.onUndo != null) 6.dp else 13.dp
+                        start = 6.dp,
+                        end = if (state.onUndo != null) 5.dp else 13.dp
                     )
                     .graphicsLayer { alpha = contentAlpha.value },
                 verticalAlignment = Alignment.CenterVertically,
@@ -246,7 +267,7 @@ fun PixelMicroPillHost(
                         imageVector = icon,
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(12.5.dp)
                     )
                 }
 
@@ -265,7 +286,7 @@ fun PixelMicroPillHost(
                 if (undoCallback != null && undoText != null) {
                     Box(
                         modifier = Modifier
-                            .height(24.dp)
+                            .height(23.dp)
                             .clip(CircleShape)
                             .background(scheme.primaryContainer)
                             .clickable {
@@ -286,21 +307,6 @@ fun PixelMicroPillHost(
                     }
                 }
             }
-
-            // Hairline center-shrinking auto-dismiss progress bar
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 13.dp)
-                    .height(1.8.dp)
-                    .graphicsLayer {
-                        scaleX = timerScale.value
-                        transformOrigin = TransformOrigin(0.5f, 0.5f)
-                    }
-                    .clip(CircleShape)
-                    .background(scheme.primary.copy(alpha = 0.78f))
-            )
         }
     }
 }
