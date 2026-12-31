@@ -1,4 +1,5 @@
-## v1.0.161
-- Unified Library Hub: Playlists now open first as the default tab (1 tap instead of 4)
-- Added 2-column Downloads and On Device quick-jump bento cards right at the top of Library
-- Added a quick + button beside your avatar to create a new playlist from anywhere in Library
+## v1.0.162
+- Added a slim elastic micro-pill notification above playback controls (with Undo when removing a favorite)
+- Upgraded the splash screen to a centered adaptive ripple and orbit animation with clean wordmark
+- Tapping a Smart Mix card now opens its full song list; the corner play button still plays right away
+- Added an Edit button on Home's Favorite Artists section to update your artists anytime

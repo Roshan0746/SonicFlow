@@ -324,11 +324,19 @@ class MainViewModel @Inject constructor(
                 refreshOfflineMeta()
             }
         }
-        Toast.makeText(
-            appContext,
-            if (added) "Added to Favorites" else "Removed from Favorites",
-            Toast.LENGTH_SHORT
-        ).show()
+        if (added) {
+            com.minimalpulse.music.ui.components.PixelToastManager.show(
+                message = "Added to Favorites",
+                kind = com.minimalpulse.music.ui.components.PixelToastKind.FAVORITE_ADD
+            )
+        } else {
+            com.minimalpulse.music.ui.components.PixelToastManager.show(
+                message = "Removed",
+                kind = com.minimalpulse.music.ui.components.PixelToastKind.FAVORITE_REMOVE,
+                undoLabel = "Undo",
+                onUndo = { toggleFavoriteTrack(track) }
+            )
+        }
     }
 
     private fun resolveArtistPhotoAsync(artistName: String) {

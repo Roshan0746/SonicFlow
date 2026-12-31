@@ -277,7 +277,10 @@ class QueueManager @Inject constructor(
                     _state.update { it.copy(isBuffering = false) }
                     val err = YouTubeInnerTubeClient.lastResolveError
                     val msg = if (!err.isNullOrBlank()) "YT error: $err" else "Unable to load YT Music stream"
-                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    com.minimalpulse.music.ui.components.PixelToastManager.show(
+                        message = if (msg == "Added to Up Next") "Up Next" else msg,
+                        kind = com.minimalpulse.music.ui.components.PixelToastKind.QUEUE
+                    )
                     return@launch
                 }
                 // Keep canonical yt:// inside QueueItem/Track so auto-offline & persistence never store expiring URLs

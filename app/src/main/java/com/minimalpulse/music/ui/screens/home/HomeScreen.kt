@@ -120,7 +120,8 @@ fun HomeScreen(
     favoriteOfflineCount: Int = 0,
     favoriteArtists: List<FavoriteArtistEntry> = emptyList(),
     onOpenFavorites: () -> Unit = {},
-    onOpenArtist: (String, String?) -> Unit = { _, _ -> }
+    onOpenArtist: (String, String?) -> Unit = { _, _ -> },
+    onEditFavoriteArtists: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activeTrack = playerState.currentTrack ?: tracks.firstOrNull()
@@ -319,11 +320,31 @@ fun HomeScreen(
 
                 if (favoriteArtists.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Favorite Artists",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Favorite Artists",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .clickable { onEditFavoriteArtists() }
+                                    .padding(horizontal = 11.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Edit",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(favoriteArtists, key = { "fav_artist_${it.name.lowercase()}" }) { artist ->
                                 Column(

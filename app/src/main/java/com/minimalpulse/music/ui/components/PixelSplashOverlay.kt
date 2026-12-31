@@ -2,10 +2,13 @@ package com.minimalpulse.music.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,8 +28,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -41,10 +50,10 @@ object PixelSplashSession {
 }
 
 /**
- * 120Hz GPU-accelerated Material 3 Adaptive splash screen built from
- * Pixel Player's 4-bar launcher icon silhouette.
- * Uses MaterialTheme.colorScheme directly (zero hardcoded brown colors),
- * matching System Light/Dark/Dynamic Color or any manual app theme.
+ * Minimal Adaptive Splash v2:
+ * Mathematically locked 200x200dp hero stage with 3 expanding concentric ripples,
+ * rotating dual-arc orbit, centered 88dp squircle EQ orb, and clean wordmark only.
+ * Uses MaterialTheme.colorScheme directly (zero hardcoded colors, zero tagline noise).
  */
 @Composable
 fun PixelSplashOverlay(
@@ -52,78 +61,105 @@ fun PixelSplashOverlay(
 ) {
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
-    val slidePx = remember(density) { with(density) { 14.dp.toPx() } }
+    val slidePx = remember(density) { with(density) { 12.dp.toPx() } }
 
     val bg = scheme.background
     val textColor = scheme.onBackground
-    val glowPrimary = scheme.primary.copy(alpha = 0.22f)
-    val glowSecondary = scheme.secondary.copy(alpha = 0.08f)
+    val primary = scheme.primary
+    val tertiary = scheme.tertiary
+    val secondary = scheme.secondary
 
-    // True M3 dynamic palette across the 4 launcher bars
-    val barColors = remember(scheme.primary, scheme.secondary, scheme.tertiary, scheme.primaryContainer) {
+    val barColors = remember(primary, secondary, tertiary) {
         listOf(
-            scheme.primary.copy(alpha = 0.78f),
-            scheme.primary,
-            scheme.tertiary,
-            scheme.secondary.copy(alpha = 0.85f)
+            primary.copy(alpha = 0.78f),
+            primary,
+            tertiary,
+            secondary.copy(alpha = 0.85f)
         )
     }
-    val barHeights = remember { listOf(42.dp, 86.dp, 64.dp, 26.dp) }
-    val glowBrush = remember(glowPrimary, glowSecondary) {
-        Brush.radialGradient(listOf(glowPrimary, glowSecondary, Color.Transparent))
+    val barHeights = remember { listOf(22.dp, 42.dp, 32.dp, 16.dp) }
+    val glowBrush = remember(primary, secondary) {
+        Brush.radialGradient(
+            listOf(
+                primary.copy(alpha = 0.22f),
+                secondary.copy(alpha = 0.08f),
+                Color.Transparent
+            )
+        )
     }
 
-    val barScales = remember { List(4) { Animatable(0.16f) } }
-    val barAlphas = remember { List(4) { Animatable(0.22f) } }
-    val glowScale = remember { Animatable(0.70f) }
-    val glowAlpha = remember { Animatable(0f) }
+    val rippleProgress = remember { List(3) { Animatable(0f) } }
+    val orbitRotation = remember { Animatable(0f) }
+    val orbitAlpha = remember { Animatable(0f) }
+    val orbScale = remember { Animatable(0.58f) }
+    val orbAlpha = remember { Animatable(0f) }
+    val barScales = remember { List(4) { Animatable(0.2f) } }
     val textAlpha = remember { Animatable(0f) }
     val textTranslationY = remember { Animatable(slidePx) }
     val exitAlpha = remember { Animatable(1f) }
     val exitScale = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
-        // Mark played immediately so mid-splash rotation never replays it
         PixelSplashSession.hasPlayed = true
 
-        // Phase 1: Soft adaptive radial glow bloom
-        launch { glowAlpha.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
-        launch { glowScale.animateTo(1.06f, tween(800, easing = FastOutSlowInEasing)) }
-
-        // Phase 2: Staggered spring-grow wave across the 4 icon bars
-        barScales.forEachIndexed { idx, scaleAnim ->
+        // 1. Expanding concentric ripples from locked stage center
+        rippleProgress.forEachIndexed { idx, anim ->
             launch {
-                delay(40L + idx * 75L)
-                launch { barAlphas[idx].animateTo(1f, tween(260, easing = FastOutSlowInEasing)) }
-                scaleAnim.animateTo(
+                delay(idx * 170L)
+                anim.animateTo(1f, tween(1150, easing = FastOutSlowInEasing))
+            }
+        }
+
+        // 2. Dual-arc rotating orbit ring
+        launch {
+            orbitAlpha.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+        }
+        launch {
+            orbitRotation.animateTo(360f, tween(1650, easing = LinearEasing))
+        }
+
+        // 3. Squircle EQ orb spring bloom
+        launch { orbAlpha.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
+        launch {
+            orbScale.animateTo(
+                1f,
+                spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+
+        // 4. Staggered wave across the 4 launcher EQ bars
+        barScales.forEachIndexed { idx, anim ->
+            launch {
+                delay(70L + idx * 65L)
+                anim.animateTo(
                     1f,
-                    spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow)
+                    spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMedium)
                 )
             }
         }
 
-        // Phase 3: Clean wordmark slide-up + fade-in
+        // 5. Minimal wordmark reveal
         launch {
-            delay(260L)
-            launch { textAlpha.animateTo(1f, tween(380, easing = FastOutSlowInEasing)) }
-            textTranslationY.animateTo(0f, tween(420, easing = FastOutSlowInEasing))
+            delay(280L)
+            launch { textAlpha.animateTo(1f, tween(360, easing = FastOutSlowInEasing)) }
+            textTranslationY.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
         }
 
-        // Phase 4: One subtle heartbeat ripple (~1.45s deliberate pacing)
-        delay(640L)
-        barScales.forEachIndexed { idx, scaleAnim ->
+        // 6. Subtle pulse beat before reveal
+        delay(820L)
+        barScales.forEachIndexed { idx, anim ->
             launch {
-                delay(idx * 65L)
-                scaleAnim.animateTo(1.16f, tween(170, easing = FastOutSlowInEasing))
-                scaleAnim.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
+                delay(idx * 55L)
+                anim.animateTo(1.18f, tween(150, easing = FastOutSlowInEasing))
+                anim.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
             }
         }
 
-        delay(440L)
+        delay(420L)
 
-        // Phase 5: Smooth GPU-accelerated exit reveal straight into Home
-        launch { exitScale.animateTo(1.05f, tween(320, easing = FastOutSlowInEasing)) }
-        exitAlpha.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+        // 7. Smooth exit straight into app
+        launch { exitScale.animateTo(1.04f, tween(300, easing = FastOutSlowInEasing)) }
+        exitAlpha.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
         onFinished()
     }
 
@@ -139,42 +175,105 @@ fun PixelSplashOverlay(
             .pointerInput(Unit) { /* Consume touches during splash */ },
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(260.dp)
-                .graphicsLayer {
-                    scaleX = glowScale.value
-                    scaleY = glowScale.value
-                    alpha = glowAlpha.value
-                }
-                .background(glowBrush, shape = CircleShape)
-        )
-
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.height(100.dp)
+            // Locked 200x200dp hero stage — ripples, orbit & orb share exact center
+            Box(
+                modifier = Modifier.size(200.dp),
+                contentAlignment = Alignment.Center
             ) {
-                barHeights.forEachIndexed { idx, targetHeight ->
+                Box(
+                    modifier = Modifier
+                        .size(196.dp)
+                        .background(glowBrush, shape = CircleShape)
+                )
+
+                // 3 concentric adaptive ripples
+                rippleProgress.forEach { anim ->
+                    val p = anim.value
+                    val rippleScale = 0.44f + p * 0.56f
+                    val rippleAlpha = ((1f - p) * 0.42f).coerceIn(0f, 1f)
                     Box(
                         modifier = Modifier
-                            .width(16.dp)
-                            .height(targetHeight)
+                            .size(192.dp)
                             .graphicsLayer {
-                                scaleY = barScales[idx].value
-                                alpha = barAlphas[idx].value
+                                scaleX = rippleScale
+                                scaleY = rippleScale
+                                alpha = rippleAlpha
                             }
-                            .clip(CircleShape)
-                            .background(barColors[idx])
+                            .border(1.4.dp, primary, CircleShape)
                     )
+                }
+
+                // Rotating dual-arc orbit ring
+                Canvas(
+                    modifier = Modifier
+                        .size(126.dp)
+                        .graphicsLayer {
+                            rotationZ = orbitRotation.value
+                            alpha = orbitAlpha.value * 0.85f
+                        }
+                ) {
+                    val strokePx = 2.dp.toPx()
+                    val inset = strokePx / 2f
+                    val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                    drawArc(
+                        color = primary.copy(alpha = 0.78f),
+                        startAngle = 0f,
+                        sweepAngle = 78f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = tertiary.copy(alpha = 0.65f),
+                        startAngle = 180f,
+                        sweepAngle = 78f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                }
+
+                // Centered 88dp squircle EQ orb
+                Box(
+                    modifier = Modifier
+                        .size(88.dp)
+                        .graphicsLayer {
+                            scaleX = orbScale.value
+                            scaleY = orbScale.value
+                            alpha = orbAlpha.value
+                        }
+                        .shadow(18.dp, RoundedCornerShape(28.dp), clip = false)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(scheme.surfaceContainerHigh)
+                        .border(1.dp, primary.copy(alpha = 0.28f), RoundedCornerShape(28.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        barHeights.forEachIndexed { idx, targetHeight ->
+                            Box(
+                                modifier = Modifier
+                                    .width(7.dp)
+                                    .height(targetHeight)
+                                    .graphicsLayer { scaleY = barScales[idx].value }
+                                    .clip(CircleShape)
+                                    .background(barColors[idx])
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(26.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Text(
                 text = "Pixel Player",

@@ -487,7 +487,8 @@ fun MinimalPulseAppRoot(
                             favoriteOfflineCount = favoriteOfflineCount,
                             favoriteArtists = favorites.artists,
                             onOpenFavorites = { showFavoritesSheet = true },
-                            onOpenArtist = { name, art -> viewModel.openArtist(name, art) }
+                            onOpenArtist = { name, art -> viewModel.openArtist(name, art) },
+                            onEditFavoriteArtists = { showArtistOnboarding = true }
                         )
 
                         AppTab.SEARCH -> SearchScreen(
@@ -932,7 +933,10 @@ fun MinimalPulseAppRoot(
                     if (target != null) {
                         when (target.downloadStatus) {
                             DownloadStatus.DOWNLOADED -> {
-                                Toast.makeText(context, "Saved offline", Toast.LENGTH_SHORT).show()
+                                com.minimalpulse.music.ui.components.PixelToastManager.show(
+                                    message = "Saved offline",
+                                    kind = com.minimalpulse.music.ui.components.PixelToastKind.OFFLINE
+                                )
                             }
                             else -> viewModel.onDownloadAction(target)
                         }
@@ -1782,6 +1786,10 @@ fun MinimalPulseAppRoot(
                 }
             )
         }
+
+        com.minimalpulse.music.ui.components.PixelMicroPillHost(
+            bottomOffset = if (isPlayerExpanded) 132.dp else 164.dp
+        )
 
         if (showColdSplash && !openOtaRequested) {
             com.minimalpulse.music.ui.components.PixelSplashOverlay(

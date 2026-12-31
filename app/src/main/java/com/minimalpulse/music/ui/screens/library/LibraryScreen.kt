@@ -1659,6 +1659,9 @@ fun LibraryScreen(
                                         allTracks = allTracks,
                                         onPlayList = { list ->
                                             list.firstOrNull()?.let { first -> onPlayTrack(first, list) }
+                                        },
+                                        onPlayTrackFromList = { track, list ->
+                                            onPlayTrack(track, list)
                                         }
                                     )
                                 }

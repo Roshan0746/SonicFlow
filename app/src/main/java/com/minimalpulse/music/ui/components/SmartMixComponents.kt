@@ -27,8 +27,24 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -94,15 +110,20 @@ fun buildSmartPlaylists(
 /**
  * Horizontal strip of auto-generated local Smart Playlists (no Room migrations needed).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SmartPlaylistsRow(
     allTracks: List<Track>,
     onPlayList: (List<Track>) -> Unit,
+    onPlayTrackFromList: ((Track, List<Track>) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val history = remember(allTracks.size) { PlayHistoryStore.load(context) }
     val smartLists = remember(history, allTracks) { buildSmartPlaylists(history, allTracks) }
+    val historyMap = remember(history) { history.associateBy { it.track.id } }
+    var activeMix by remember { mutableStateOf<SmartPlaylistUi?>(null) }
+
     if (smartLists.isEmpty()) return
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -134,7 +155,7 @@ fun SmartPlaylistsRow(
                         .weight(1f)
                         .clip(PixelShapes.MediumCard)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable { onPlayList(item.tracks) }
+                        .clickable { activeMix = item }
                         .padding(horizontal = 10.dp, vertical = 11.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
@@ -157,11 +178,13 @@ fun SmartPlaylistsRow(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
+                        // Corner Play button stays instant-play
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable { onPlayList(item.tracks) },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -186,6 +209,217 @@ fun SmartPlaylistsRow(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    val openedMix = activeMix
+    if (openedMix != null) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { activeMix = null },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            val mixIcon = when (openedMix.kind) {
+                SmartPlaylistKind.MOST_PLAYED -> Icons.Rounded.Whatshot
+                SmartPlaylistKind.RECENTLY_ADDED -> Icons.Rounded.AutoAwesome
+                SmartPlaylistKind.FORGOTTEN_GEMS -> Icons.Rounded.History
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 22.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = mixIcon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = openedMix.kind.title,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${openedMix.kind.subtitle} • ${openedMix.tracks.size} songs",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { activeMix = null }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            onPlayList(openedMix.tracks)
+                            activeMix = null
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Play All", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onPlayList(openedMix.tracks.shuffled())
+                            activeMix = null
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp),
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Shuffle", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    itemsIndexed(
+                        items = openedMix.tracks,
+                        key = { idx, t -> "sm_${openedMix.kind.name}_${t.id}_$idx" }
+                    ) { idx, track ->
+                        val entry = historyMap[track.id]
+                        val metaBadge = when (openedMix.kind) {
+                            SmartPlaylistKind.MOST_PLAYED -> entry?.let { "${it.playCount}×" }
+                            SmartPlaylistKind.RECENTLY_ADDED -> if (track.isDownloaded) "Offline" else "Local"
+                            SmartPlaylistKind.FORGOTTEN_GEMS -> entry?.let { PlayHistoryStore.formatRelativeTime(it.lastPlayedAtMs) } ?: "Unplayed"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable {
+                                    if (onPlayTrackFromList != null) {
+                                        onPlayTrackFromList(track, openedMix.tracks)
+                                    } else {
+                                        val ordered = listOf(track) + openedMix.tracks.filter { it.id != track.id }
+                                        onPlayList(ordered)
+                                    }
+                                    activeMix = null
+                                }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(11.dp)
+                        ) {
+                            Text(
+                                text = "${idx + 1}",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.width(20.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (!track.artworkUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = remember(track.artworkUrl) {
+                                            ImageRequest.Builder(context)
+                                                .data(track.artworkUrl)
+                                                .crossfade(180)
+                                                .build()
+                                        },
+                                        contentDescription = track.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(42.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = track.artist.ifBlank { "Unknown Artist" },
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (track.isDownloaded) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DownloadDone,
+                                    contentDescription = "Offline",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            if (!metaBadge.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = metaBadge,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
