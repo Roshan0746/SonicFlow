@@ -1066,6 +1066,7 @@ class MainViewModel @Inject constructor(
         queueManager.onResolveStreamUrl = { track, forceRefresh -> repository.resolveStreamUrl(track, forceRefresh = forceRefresh) }
         queueManager.onTrackCompleted = { track ->
             TasteProfileStore.recordCompletion(appContext, track)
+            com.minimalpulse.music.core.vibe.TimeAwareTasteBrain.recordPlay(appContext, track)
             recordSessionTrack(track)
             val aKey = primaryArtistKey(track.artist)
             if (aKey.isNotEmpty()) {

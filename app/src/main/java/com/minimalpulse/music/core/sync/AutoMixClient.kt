@@ -34,7 +34,9 @@ data class AutoMixPlan(
     val mixStyle: String,
     val fromBpm: Float = 0f,
     val toBpm: Float = 0f,
-    val startSpeedRatio: Float = 1f
+    val startSpeedRatio: Float = 1f,
+    val vocalSafe: Boolean = false,
+    val triggerReason: String = "equal_power"
 )
 
 /**
@@ -164,7 +166,8 @@ object AutoMixClient {
         context: Context,
         fromTrackId: String,
         toTrackId: String,
-        maxFadeSec: Int
+        maxFadeSec: Int,
+        automixMode: String = "AUTO"
     ): AutoMixPlan? {
         ensureLoaded(context)
         val f = trackProfiles[fromTrackId]
@@ -172,18 +175,35 @@ object AutoMixClient {
         if (f == null && t == null) return null
 
         val maxF = maxFadeSec.coerceIn(2, 12)
-        val fadeSec = if (f != null) minOf(maxF, f.recommendedFadeSec) else maxF
-        val mixStyle = when (f?.outroEnergy) {
-            "soft" -> "dreamy_blend"
-            "loud" -> "tight_handoff"
-            else -> if (f != null && t != null) "smooth_mix" else "partial_offline"
+        val mode = automixMode.uppercase()
+        val baseFadeSec = when (mode) {
+            "FAST" -> minOf(maxF, 3)
+            "SMOOTH" -> minOf(maxOf(maxF, 7), 12)
+            else -> if (f != null) minOf(maxF, f.recommendedFadeSec) else maxF
+        }
+        val isVocalSafeDrop = mode == "AUTO" && (f?.outroEnergy == "soft" || f?.outroEnergy == "loud")
+        val mixStyle = when (mode) {
+            "FAST" -> "fast_cut"
+            "SMOOTH" -> "dreamy_blend"
+            else -> when (f?.outroEnergy) {
+                "soft" -> "dreamy_blend"
+                "loud" -> "tight_handoff"
+                else -> if (f != null && t != null) "smooth_mix" else "partial_offline"
+            }
         }
         val fBpm = f?.bpm ?: 0f
         val tBpm = t?.bpm ?: 0f
         val speedRatio = computeStartSpeedRatio(fBpm, tBpm)
+        val trigger = when {
+            mode == "FAST" -> "fast_3s"
+            mode == "SMOOTH" -> "smooth_7s"
+            isVocalSafeDrop -> "vocal_safe_drop"
+            speedRatio != 1f -> "beat_matched"
+            else -> "equal_power"
+        }
         return AutoMixPlan(
             smart = f != null && t != null,
-            fadeDurationMs = maxOf(2, fadeSec) * 1000L,
+            fadeDurationMs = maxOf(2, baseFadeSec) * 1000L,
             nextStartMs = t?.introCueMs ?: 0L,
             outroCueMs = f?.outroCueMs ?: 0L,
             gainOut = f?.recommendedGain ?: 1f,
@@ -191,7 +211,9 @@ object AutoMixClient {
             mixStyle = mixStyle,
             fromBpm = fBpm,
             toBpm = tBpm,
-            startSpeedRatio = speedRatio
+            startSpeedRatio = speedRatio,
+            vocalSafe = isVocalSafeDrop || mode == "SMOOTH",
+            triggerReason = trigger
         )
     }
 

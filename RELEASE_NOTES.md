@@ -1,6 +1,5 @@
-## v1.0.166
-- Added Adaptive Vibe Engine with folder hints (Marathi, EdM, Mood), artist/era matching, and live skip learning
-- Added subtle tip when playing raw local files suggesting in-app downloads for sharper matching
-- Added Duplicate Cleaner chip and sheet in Library Device tab to safely remove extra copies
-- Added Undo Clear Queue via the ultra-short elastic micro-pill toast
-- Added per-song Lyrics sync nudge (-0.5s / +0.5s) saved automatically
+## v1.0.167
+- Fixed v1.0.166 build errors in QueueManager, LyricsOverlaySheet, SuggestionsBottomSheet, and MinimalPulseAppRoot
+- Added Vocal-Safe Automix modes (Auto, Fast 3s, Smooth 7s) in Settings with energy-drop blend protection
+- Added Time-Aware Taste Brain tracking Morning, Work, Drive, and Night habits across Earbuds and Speaker
+- Added compact For Right Now context pill beside Made for you on Home

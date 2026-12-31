@@ -97,6 +97,8 @@ class PlaybackService : MediaSessionService() {
         var crossfadeNextTitle: String? = null
         @Volatile
         var crossfadeNextArtworkUrl: String? = null
+        @Volatile
+        var activeAutomixLabel: String? = null
         const val ACTION_DOWNLOAD_OFFLINE = "com.minimalpulse.music.action.DOWNLOAD_OFFLINE"
     }
 
@@ -653,6 +655,7 @@ class PlaybackService : MediaSessionService() {
         crossfadeProgress = 0f
         crossfadeNextTitle = null
         crossfadeNextArtworkUrl = null
+        activeAutomixLabel = null
         crossfadePlayer?.let { xf ->
             runCatching {
                 xf.pause()
@@ -687,7 +690,12 @@ class PlaybackService : MediaSessionService() {
                 }
                 val gaplessOn = PlayerSettingsPreferences.isGaplessEnabled(this@PlaybackService)
                 val xfSec = PlayerSettingsPreferences.getCrossfadeSec(this@PlaybackService)
-                val xfMs = xfSec * 1000L
+                val automixMode = PlayerSettingsPreferences.getAutomixMode(this@PlaybackService)
+                val xfMs = when (automixMode) {
+                    "FAST" -> minOf(xfSec, 3) * 1000L
+                    "SMOOTH" -> maxOf(xfSec, 7).coerceAtMost(12) * 1000L
+                    else -> xfSec * 1000L
+                }
                 val duration = player.duration
                 val pos = player.currentPosition
                 val remaining = if (duration > 0L) (duration - pos).coerceAtLeast(0L) else Long.MAX_VALUE
@@ -725,7 +733,7 @@ class PlaybackService : MediaSessionService() {
                     val curId = player.currentMediaItem?.mediaId.orEmpty()
                     val nextId = nextItem.mediaId
                     // Instant 0ms offline disk cache hit (works in flight mode on road trips!)
-                    activeMixPlan = AutoMixClient.buildLocalPlan(this@PlaybackService, curId, nextId, xfSec)
+                    activeMixPlan = AutoMixClient.buildLocalPlan(this@PlaybackService, curId, nextId, xfSec, automixMode)
                     val curUri = player.currentMediaItem?.localConfiguration?.uri?.toString()
                     val nextUri = nextItem.localConfiguration?.uri?.toString()
                     mixPlanFetchJob?.cancel()
@@ -787,6 +795,11 @@ class PlaybackService : MediaSessionService() {
                     crossfadeProgress = t
                     crossfadeNextTitle = nextItem.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() }
                     crossfadeNextArtworkUrl = nextItem.mediaMetadata.artworkUri?.toString()
+                    activeAutomixLabel = when (automixMode) {
+                        "FAST" -> "Fast 3s"
+                        "SMOOTH" -> "Smooth 7s"
+                        else -> if (mixPlan?.vocalSafe == true) "Vocal-Safe" else "Auto"
+                    }
 
                     if (t >= 0.98f || effectiveRemaining <= 140L) {
                         // V88 True Ping-Pong Dual-Player Swap:
@@ -809,6 +822,7 @@ class PlaybackService : MediaSessionService() {
                             crossfadeProgress = 0f
                             crossfadeNextTitle = null
                             crossfadeNextArtworkUrl = null
+                            activeAutomixLabel = null
                             runCatching {
                                 // 1. Finish fading outgoing Song 1 cleanly to silence while Song 2 stays untouched
                                 player.volume = 0f

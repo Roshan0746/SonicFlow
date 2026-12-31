@@ -265,7 +265,7 @@ class QueueManager @Inject constructor(
         pendingPlayNextQueueId = null
         priorityQueueIds.clear()
         val vibeFp = VibeEngine.setAnchor(track)
-        if (contextList.isNullOrEmpty() || contextList.size <= 1) {
+        if (newQueue.isNullOrEmpty() || newQueue.size <= 1) {
             com.minimalpulse.music.ui.components.PixelToastManager.show(
                 message = vibeFp.pillLabel,
                 kind = com.minimalpulse.music.ui.components.PixelToastKind.INFO,

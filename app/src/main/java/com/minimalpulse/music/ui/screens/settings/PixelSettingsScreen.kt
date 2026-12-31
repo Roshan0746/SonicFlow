@@ -218,6 +218,7 @@ fun PixelSettingsScreen(
     var autoWifiOnly by remember { mutableStateOf(PlayerSettingsPreferences.isAutoOfflineWifiOnly(context)) }
     var smartAutoplay by remember { mutableStateOf(PlayerSettingsPreferences.isSmartAutoplayEnabled(context)) }
     var crossfadeSec by remember { mutableIntStateOf(PlayerSettingsPreferences.getCrossfadeSec(context)) }
+    var automixMode by remember { mutableStateOf(PlayerSettingsPreferences.getAutomixMode(context)) }
     var backendUrl by remember { mutableStateOf(PlayerSettingsPreferences.getBackendUrl(context)) }
     var pingStatus by remember { mutableStateOf("Checking server…") }
     var pingOk by remember { mutableStateOf<Boolean?>(null) }
@@ -1335,6 +1336,55 @@ fun PixelSettingsScreen(
                             activeTrackColor = MaterialTheme.colorScheme.primary
                         )
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Vocal-safe Automix mode",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "AUTO" to "Auto",
+                            "FAST" to "Fast 3s",
+                            "SMOOTH" to "Smooth 7s"
+                        ).forEach { (key, label) ->
+                            val selected = automixMode == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceContainerHighest
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        CircleShape
+                                    )
+                                    .clickable {
+                                        automixMode = key
+                                        PlayerSettingsPreferences.setAutomixMode(context, key)
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

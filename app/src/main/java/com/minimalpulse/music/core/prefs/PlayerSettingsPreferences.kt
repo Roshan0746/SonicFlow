@@ -21,6 +21,7 @@ object PlayerSettingsPreferences {
     private const val KEY_AUTO_MATCH_ART = "auto_match_album_art"
     private const val KEY_GAPLESS = "gapless_enabled"
     private const val KEY_CROSSFADE_SEC = "crossfade_sec"
+    private const val KEY_AUTOMIX_MODE = "automix_mode"
     private const val KEY_APP_TOUR_DONE = "app_tour_done"
     private const val KEY_BACKEND_URL = "backend_url"
     private const val KEY_HIDE_SHORT_CLIPS = "hide_short_clips"
@@ -129,6 +130,24 @@ object PlayerSettingsPreferences {
 
     fun setCrossfadeSec(context: Context, sec: Int) {
         prefs(context).edit().putInt(KEY_CROSSFADE_SEC, sec.coerceIn(0, 12)).apply()
+    }
+
+    fun getAutomixMode(context: Context): String {
+        val raw = prefs(context).getString(KEY_AUTOMIX_MODE, "AUTO") ?: "AUTO"
+        return when (raw.uppercase()) {
+            "FAST" -> "FAST"
+            "SMOOTH" -> "SMOOTH"
+            else -> "AUTO"
+        }
+    }
+
+    fun setAutomixMode(context: Context, mode: String) {
+        val normalized = when (mode.uppercase()) {
+            "FAST" -> "FAST"
+            "SMOOTH" -> "SMOOTH"
+            else -> "AUTO"
+        }
+        prefs(context).edit().putString(KEY_AUTOMIX_MODE, normalized).apply()
     }
 
     fun isAppTourCompleted(context: Context): Boolean =

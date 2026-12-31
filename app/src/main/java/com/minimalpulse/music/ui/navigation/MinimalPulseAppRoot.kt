@@ -978,7 +978,10 @@ fun MinimalPulseAppRoot(
                 onDismiss = { showSuggestionsSheet = false },
                 onRefresh = { viewModel.refreshSuggestions(playerState.currentTrack, excludeCurrentBatch = true) },
                 onPlayTrack = { track -> playTrackWithOfflineGuard(track, null) },
-                onMoreClick = { track -> selectedTrackForMenu = track to null }
+                onMoreClick = { track -> selectedTrackForMenu = track to null },
+                isRawLocalTrack = playerState.currentTrack?.let {
+                    com.minimalpulse.music.core.vibe.VibeEngine.isRawLocalTrack(it)
+                } == true
             )
         }
 
@@ -1005,10 +1008,7 @@ fun MinimalPulseAppRoot(
                         shuffled.firstOrNull()?.let { first -> playTrackWithOfflineGuard(first, shuffled) }
                     },
                     onDownloadAll = { list -> viewModel.downloadAlbumOffline(list) },
-                    onMoreClick = { selectedTrackForMenu = it to null },
-                    isRawLocalTrack = (liveCurrentTrack ?: playerState.currentTrack)?.let {
-                        com.minimalpulse.music.core.vibe.VibeEngine.isRawLocalTrack(it)
-                    } == true
+                    onMoreClick = { selectedTrackForMenu = it to null }
                 )
             }
         }
@@ -1076,7 +1076,7 @@ fun MinimalPulseAppRoot(
                     onSeekTo = viewModel.queueManager::seekTo,
                     onDismiss = { showLyricsSheet = false },
                     artworkUrl = lyrTrack.artworkUrl,
-                    trackId = (liveCurrentTrack ?: playerState.currentTrack)?.id.orEmpty()
+                    trackId = lyrTrack.id
                 )
             }
         }
