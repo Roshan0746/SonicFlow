@@ -54,7 +54,7 @@ class SearchViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             _query
-                .debounce(220L)
+                .debounce(280L)
                 .distinctUntilChanged()
                 .collectLatest { rawQuery ->
                     val clean = rawQuery.trim()

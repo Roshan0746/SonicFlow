@@ -239,7 +239,7 @@ fun FavoritesSheet(
 
             // Sort / Filter chips
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(FavSortMode.entries) { mode ->
+                items(FavSortMode.entries, key = { it.name }) { mode ->
                     val active = mode == sortMode
                     Box(
                         modifier = Modifier

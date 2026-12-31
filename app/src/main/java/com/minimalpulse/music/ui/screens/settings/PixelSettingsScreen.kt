@@ -1388,14 +1388,13 @@ fun PixelSettingsScreen(
             title = "APP UPDATES",
             trailing = "v${BuildConfig.VERSION_NAME}"
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .clip(PixelShapes.Input)
                         .clickable {
                             devTapCount += 1
@@ -1411,20 +1410,25 @@ fun PixelSettingsScreen(
                         }
                 ) {
                     Text(
-                        text = if (otaChecking) "Checking GitHub..." else "Pixel Player OTA Updater",
+                        text = if (otaChecking) "Checking GitHub..." else "Pixel Player Updater",
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Direct in-place update from GitHub Releases",
+                        text = "Direct updates from GitHub Releases",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                 Box(
                     modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .bouncyPress(
@@ -1446,17 +1450,18 @@ fun PixelSettingsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Changelog",
+                        text = "What's new",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Spacer(modifier = Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .background(MaterialTheme.colorScheme.primary)
                         .bouncyPress(
                             scale = 0.92f,
                             enabled = !otaChecking && !otaDownloading,
@@ -1494,17 +1499,18 @@ fun PixelSettingsScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(14.dp),
                                 strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onPrimary
                             )
                         } else {
                             Text(
-                                text = "Check",
-                                fontSize = 11.sp,
+                                text = "Check update",
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onPrimary
                             )
                         }
                     }
+                }
                 }
             }
         }
