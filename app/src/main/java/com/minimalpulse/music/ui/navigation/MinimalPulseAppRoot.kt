@@ -1788,7 +1788,8 @@ fun MinimalPulseAppRoot(
         }
 
         com.minimalpulse.music.ui.components.PixelMicroPillHost(
-            bottomOffset = if (isPlayerExpanded) 132.dp else 164.dp
+            bottomOffset = if (isPlayerExpanded) 128.dp else 164.dp,
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
 
         if (showColdSplash && !openOtaRequested) {
