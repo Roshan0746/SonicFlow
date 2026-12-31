@@ -54,6 +54,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -191,7 +192,7 @@ fun LibraryScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
 
-    var selectedFilter by remember { mutableIntStateOf(0) } // 0 = Downloads, 1 = Device, 2 = Playlists
+    var selectedFilter by remember { mutableIntStateOf(2) } // 2 = Unified Playlists Hub (default), 0 = Downloads, 1 = Device
     var openedPlaylistId by remember { mutableStateOf<String?>(null) }
     var playlistSort by remember { mutableStateOf(PlaylistSort.MANUAL) }
     var selectedFolder by remember { mutableStateOf("All") }
@@ -328,6 +329,34 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                            shape = CircleShape
+                        )
+                        .bouncyPress(
+                            scale = 0.90f,
+                            haptic = HapticFeedbackType.TextHandleMove,
+                            onClick = {
+                                selectedFilter = 2
+                                openedPlaylistId = null
+                                showCreateDialog = true
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "New playlist",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 AccountSettingsAvatar(
                     userDisplayName = userDisplayName,
                     photoUrl = userPhotoUrl,
@@ -363,9 +392,9 @@ fun LibraryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val filterTabs = listOf(
+                    Triple(2, "Playlists", playlists.size),
                     Triple(0, "Downloads", downloadedTracks.size),
-                    Triple(1, "Device", visibleLocalTracks.size),
-                    Triple(2, "Playlists", playlists.size)
+                    Triple(1, "Device", visibleLocalTracks.size)
                 )
                 filterTabs.forEach { (idx, label, count) ->
                     val isSelected = selectedFilter == idx
@@ -1513,6 +1542,112 @@ fun LibraryScreen(
                                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 178.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                item(key = "unified_library_bento") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(20.dp))
+                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f))
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                                    shape = RoundedCornerShape(20.dp)
+                                                )
+                                                .bouncyPress(
+                                                    scale = 0.96f,
+                                                    haptic = HapticFeedbackType.TextHandleMove,
+                                                    onClick = { selectedFilter = 0 }
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DownloadDone,
+                                                    contentDescription = "Downloads",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Downloads",
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = "${downloadedTracks.size} songs",
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.80f),
+                                                    maxLines = 1,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                                                )
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(20.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
+                                                    shape = RoundedCornerShape(20.dp)
+                                                )
+                                                .bouncyPress(
+                                                    scale = 0.96f,
+                                                    haptic = HapticFeedbackType.TextHandleMove,
+                                                    onClick = { selectedFilter = 1 }
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.MusicNote,
+                                                    contentDescription = "On Device",
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "On Device",
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = "${visibleLocalTracks.size} songs",
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                                 item(key = "listening_stats_card") {
                                     OfflineListeningStatsCard(
                                         allTracks = allTracks,
