@@ -77,6 +77,9 @@ class QueueManager @Inject constructor(
     private var pendingPlayNextQueueId: String?
         get() = PlaybackService.pendingPlayNextQueueId
         set(value) { PlaybackService.pendingPlayNextQueueId = value }
+
+    // FIFO queue IDs for user-queued songs sitting immediately after currentIndex (before the remaining playlist)
+    private val priorityQueueIds = mutableListOf<String>()
     private var lastWidgetPushMs: Long = 0L
     private var lastWidgetPct: Int = -1
     private var lastWidgetPlaying: Boolean? = null
@@ -259,6 +262,7 @@ class QueueManager @Inject constructor(
     fun playTrack(track: Track, newQueue: List<Track>? = null) {
         val player = controller ?: return
         pendingPlayNextQueueId = null
+        priorityQueueIds.clear()
         val sourceList = newQueue?.takeIf { it.isNotEmpty() } ?: listOf(track)
         val reqId = ++playRequestSeq
         resolvePlayJob?.cancel()
@@ -311,6 +315,10 @@ class QueueManager @Inject constructor(
                 item.track
             }
             mediaTrack.toMediaItem(item.queueId)
+        }
+        // Always honor the exact order passed by the caller (sorted playlist or pre-shuffled pool)
+        if (player.shuffleModeEnabled && sourceList.size > 1) {
+            player.shuffleModeEnabled = false
         }
         player.setMediaItems(mediaItems, startIndex, 0L)
         player.prepare()
@@ -392,6 +400,8 @@ class QueueManager @Inject constructor(
             player.addMediaItem(insertIndex, track.toMediaItem(targetItem.queueId))
         }
 
+        priorityQueueIds.remove(targetItem.queueId)
+        priorityQueueIds.add(0, targetItem.queueId)
         pendingPlayNextQueueId = targetItem.queueId
         _state.update {
             it.copy(
@@ -409,19 +419,58 @@ class QueueManager @Inject constructor(
             playTrack(track)
             return
         }
-        if (currentQueue.any { it.track.id == track.id }) {
-            emitQueueNotice("Already in queue")
+        val liveCurrentIdx = player.currentMediaItemIndex.takeIf { it in currentQueue.indices }
+            ?: _state.value.currentIndex.coerceIn(0, currentQueue.lastIndex)
+        if (currentQueue.getOrNull(liveCurrentIdx)?.track?.id == track.id) {
+            emitQueueNotice("Already playing")
             return
         }
-        val item = QueueItem(queueId = UUID.randomUUID().toString(), track = track)
-        _state.update { it.copy(queue = currentQueue + item) }
-        player.addMediaItem(track.toMediaItem(item.queueId))
-        emitQueueNotice("Added to queue")
+
+        // Remove stale priority IDs that are no longer ahead of the current track
+        val aheadIds = currentQueue.drop(liveCurrentIdx + 1).map { it.queueId }.toSet()
+        priorityQueueIds.retainAll(aheadIds)
+
+        val updated = currentQueue.toMutableList()
+        val lastPriorityIdx = priorityQueueIds
+            .mapNotNull { pid -> updated.indexOfFirst { it.queueId == pid }.takeIf { it > liveCurrentIdx } }
+            .maxOrNull()
+        val baseInsertIdx = (lastPriorityIdx?.plus(1) ?: (liveCurrentIdx + 1)).coerceIn(0, updated.size)
+
+        val existingIdx = updated.indexOfFirst { it.track.id == track.id }
+        val targetItem: QueueItem
+        if (existingIdx >= 0 && existingIdx != liveCurrentIdx) {
+            targetItem = updated.removeAt(existingIdx)
+            val adjInsert = (if (existingIdx < baseInsertIdx) baseInsertIdx - 1 else baseInsertIdx)
+                .coerceIn(0, updated.size)
+            updated.add(adjInsert, targetItem)
+            if (existingIdx < player.mediaItemCount) {
+                val safeDest = adjInsert.coerceIn(0, (player.mediaItemCount - 1).coerceAtLeast(0))
+                player.moveMediaItem(existingIdx, safeDest)
+            }
+        } else {
+            targetItem = QueueItem(queueId = UUID.randomUUID().toString(), track = track)
+            updated.add(baseInsertIdx, targetItem)
+            player.addMediaItem(baseInsertIdx, track.toMediaItem(targetItem.queueId))
+        }
+
+        priorityQueueIds.remove(targetItem.queueId)
+        priorityQueueIds.add(targetItem.queueId)
+        _state.update {
+            it.copy(
+                queue = updated,
+                currentIndex = player.currentMediaItemIndex.takeIf { idx -> idx in updated.indices } ?: liveCurrentIdx
+            )
+        }
+        emitQueueNotice("Added to Up Next")
     }
 
     fun playQueueIndex(index: Int) {
         val player = controller ?: return
         pendingPlayNextQueueId = null
+        val targetId = _state.value.queue.getOrNull(index)?.queueId
+        if (targetId != null) {
+            priorityQueueIds.remove(targetId)
+        }
         val queue = _state.value.queue
         if (index !in queue.indices) return
         player.seekToDefaultPosition(index)
@@ -437,7 +486,8 @@ class QueueManager @Inject constructor(
         val currentQueue = _state.value.queue.toMutableList()
         if (index !in currentQueue.indices) return
 
-        currentQueue.removeAt(index)
+        val removed = currentQueue.removeAt(index)
+        priorityQueueIds.remove(removed.queueId)
         player.removeMediaItem(index)
 
         val newIndex = if (currentQueue.isEmpty()) -1 else player.currentMediaItemIndex
@@ -619,6 +669,9 @@ class QueueManager @Inject constructor(
         val player = controller ?: return
         val idx = player.currentMediaItemIndex
         val currentQueueItem = _state.value.queue.getOrNull(idx)
+        if (currentQueueItem != null) {
+            priorityQueueIds.remove(currentQueueItem.queueId)
+        }
         if (currentQueueItem?.queueId == pendingPlayNextQueueId) {
             pendingPlayNextQueueId = null
         }

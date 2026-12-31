@@ -1162,7 +1162,7 @@ fun LibraryScreen(
                                         TrackRowItem(
                                             track = track,
                                             isCurrentTrack = track.id == currentTrackId,
-                                            onPlayClick = { onPlayTrack(track, null) },
+                                            onPlayClick = { onPlayTrack(track, filteredLocal) },
                                             onMoreClick = { onMoreClick(track, null) },
                                             modifier = Modifier.animateItem(
                                                 fadeInSpec = tween(180),
@@ -1480,7 +1480,7 @@ fun LibraryScreen(
                                                         DownloadOrigin.AUTO -> "Auto"
                                                         null -> null
                                                     },
-                                                    onPlayClick = { onPlayTrack(track, null) },
+                                                    onPlayClick = { onPlayTrack(track, dragList.toList()) },
                                                     onMoreClick = { onMoreClick(track, activePl.id) },
                                                     modifier = Modifier.weight(1f)
                                                 )
@@ -1496,7 +1496,7 @@ fun LibraryScreen(
                                                     DownloadOrigin.AUTO -> "Auto"
                                                     null -> null
                                                 },
-                                                onPlayClick = { onPlayTrack(track, null) },
+                                                onPlayClick = { onPlayTrack(track, sortedTracks) },
                                                 onMoreClick = { onMoreClick(track, activePl.id) },
                                                 modifier = Modifier.animateItem(
                                                     fadeInSpec = tween(180),
