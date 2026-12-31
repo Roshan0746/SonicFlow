@@ -104,13 +104,26 @@ fun QueueBottomSheet(
 
     val currentEntry = queue.getOrNull(currentIndex)
 
-    // Always-on smart deduplication (handles re-ordered artist credits within ±8s duration)
-    val computedUpNext = remember(queue, currentIndex) {
+    // Industry-grade playback-order UP NEXT list:
+    // Shows queue[currentIndex + 1 .. lastIndex] FIRST so item #1 matches Next (>>|).
+    // When Repeat All is active, wraps around to queue[0 until currentIndex] at the bottom.
+    val computedUpNext = remember(queue, currentIndex, repeatMode) {
+        val safeCurrent = if (currentIndex in queue.indices) currentIndex else -1
+        val orderedIndices = buildList {
+            if (safeCurrent >= 0) {
+                for (i in (safeCurrent + 1)..queue.lastIndex) add(i)
+                if (repeatMode == RepeatMode.ALL) {
+                    for (i in 0 until safeCurrent) add(i)
+                }
+            } else {
+                for (i in queue.indices) add(i)
+            }
+        }
         val accepted = mutableListOf<Track>()
         currentEntry?.let { accepted.add(it.track) }
         buildList {
-            queue.forEachIndexed { idx, item ->
-                if (idx == currentIndex) return@forEachIndexed
+            orderedIndices.forEach { idx ->
+                val item = queue[idx]
                 val key = dedupKey(item.track)
                 val isDup = accepted.any { existing ->
                     dedupKey(existing) == key && (

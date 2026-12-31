@@ -513,6 +513,9 @@ class QueueManager @Inject constructor(
         val moved = currentQueue.removeAt(fromIndex)
         currentQueue.add(toIndex, moved)
         player.moveMediaItem(fromIndex, toIndex)
+        if (pendingPlayNextQueueId == moved.queueId || fromIndex == _state.value.currentIndex + 1 || toIndex == _state.value.currentIndex + 1) {
+            pendingPlayNextQueueId = null
+        }
 
         _state.update {
             it.copy(
@@ -670,6 +673,36 @@ class QueueManager @Inject constructor(
 
     private fun syncCurrentIndex() {
         val player = controller ?: return
+        val liveCount = player.mediaItemCount
+        if (liveCount > 0 && _state.value.queue.size != liveCount) {
+            // Re-sync UI queue verbatim from ExoPlayer timeline to guarantee zero drift
+            val rebuilt = (0 until liveCount).map { i ->
+                val item = player.getMediaItemAt(i)
+                val rawId = item.mediaId.substringBefore("::")
+                val existing = _state.value.queue.firstOrNull { it.track.id == rawId }
+                val qId = item.mediaId.substringAfter("::", existing?.queueId ?: UUID.randomUUID().toString())
+                val meta = item.mediaMetadata
+                QueueItem(
+                    queueId = qId,
+                    track = existing?.track ?: Track(
+                        id = rawId,
+                        title = meta.title?.toString().orEmpty().ifBlank { "Track" },
+                        artist = meta.artist?.toString().orEmpty(),
+                        album = meta.albumTitle?.toString().orEmpty(),
+                        artworkUrl = meta.artworkUri?.toString(),
+                        streamUrl = item.localConfiguration?.uri?.toString().orEmpty()
+                    )
+                )
+            }
+            val safeIdx = player.currentMediaItemIndex.coerceIn(0, rebuilt.lastIndex)
+            _state.update {
+                it.copy(
+                    queue = rebuilt,
+                    currentIndex = safeIdx,
+                    currentTrack = rebuilt[safeIdx].track
+                )
+            }
+        }
         val idx = player.currentMediaItemIndex
         val currentQueueItem = _state.value.queue.getOrNull(idx)
         if (currentQueueItem != null) {
