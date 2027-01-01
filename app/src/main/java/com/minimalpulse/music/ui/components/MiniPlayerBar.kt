@@ -162,11 +162,13 @@ fun MiniPlayerBar(
         }
 
         val hazeModifier = if (hazeState != null) {
-            Modifier.hazeChild(
-                state = hazeState,
-                shape = cardShape,
-                tint = HazeTint(surfaceColor.copy(alpha = 0.90f))
-            )
+            Modifier.hazeChild(state = hazeState) {
+                backgroundColor = surfaceColor.copy(alpha = 0.78f)
+                tints = listOf(HazeTint(surfaceColor.copy(alpha = 0.86f)))
+                blurRadius = 24.dp
+                noiseFactor = 0.03f
+                fallbackTint = HazeTint(surfaceColor.copy(alpha = 0.94f))
+            }
         } else {
             Modifier
         }
