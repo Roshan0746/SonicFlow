@@ -78,7 +78,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -199,7 +201,11 @@ fun NowPlayingSheet(
             .onSizeChanged { if (it.height > 0) sheetHeightPx = it.height.toFloat() }
             .graphicsLayer {
                 val y = sheetOffsetY.value.coerceAtLeast(0f)
+                val dragFrac = (y / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val s = 1f - dragFrac * 0.04f
                 translationY = y
+                scaleX = s
+                scaleY = s
                 shape = morphShape
                 clip = y > 0.5f
             }
@@ -224,7 +230,6 @@ fun NowPlayingSheet(
                                 ) {
                                     onDragDismissProgress((value / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f))
                                 }
-                                onDragDismissProgress(0f)
                                 onCollapse()
                             } else {
                                 sheetOffsetY.animateTo(
@@ -640,14 +645,15 @@ fun NowPlayingSheet(
                         var vertSum = 0f
                         detectVerticalDragGestures(
                             onDragEnd = {
-                                if (vertSum > 110f) onCollapse()
-                                else if (vertSum < -110f) onOpenQueue()
+                                if (vertSum < -110f) onOpenQueue()
                                 vertSum = 0f
                             },
                             onDragCancel = { vertSum = 0f },
                             onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                vertSum += dragAmount
+                                if (dragAmount < 0f || vertSum < 0f) {
+                                    change.consume()
+                                    vertSum += dragAmount
+                                }
                             }
                         )
                     }
@@ -675,9 +681,23 @@ fun NowPlayingSheet(
                         )
                         .clip(RoundedCornerShape(26.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .drawBehind {
+                            if (isCrossfading) {
+                                val strokeW = 3.dp.toPx()
+                                val pad = strokeW * 1.5f
+                                val r = 28.dp.toPx()
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = (0.12f + smoothXfState.value * 0.55f).coerceIn(0f, 0.7f)),
+                                    topLeft = Offset(-pad, -pad),
+                                    size = androidx.compose.ui.geometry.Size(size.width + pad * 2f, size.height + pad * 2f),
+                                    cornerRadius = CornerRadius(r, r),
+                                    style = Stroke(width = strokeW)
+                                )
+                            }
+                        }
                         .border(
                             width = 1.dp,
-                            color = Color.White.copy(alpha = if (isCrossfading) 0.24f else 0.18f),
+                            color = Color.White.copy(alpha = if (isCrossfading) 0.28f else 0.18f),
                             shape = RoundedCornerShape(26.dp)
                         ),
                     contentAlignment = Alignment.Center

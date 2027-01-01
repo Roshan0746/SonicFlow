@@ -879,7 +879,7 @@ fun MinimalPulseAppRoot(
                 }
             }
             val sheetParallaxScale by animateFloatAsState(
-                targetValue = 1f,
+                targetValue = (1f - npDragDismissProgress.floatValue * 0.06f).coerceIn(0.92f, 1f),
                 animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
                 label = "sheetParallaxScale"
             )
@@ -899,8 +899,8 @@ fun MinimalPulseAppRoot(
                 liveTrack = liveCurrentTrack,
                 autoSave30sEnabled = autoSave30sEnabled,
                 onCollapse = {
-                    npDragDismissProgress.floatValue = 0f
                     isPlayerExpanded = false
+                    npDragDismissProgress.floatValue = 0f
                 },
                 onDragDismissProgress = { frac ->
                     npDragDismissProgress.floatValue = frac

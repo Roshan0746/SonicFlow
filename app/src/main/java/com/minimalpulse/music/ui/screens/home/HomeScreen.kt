@@ -42,6 +42,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
@@ -90,6 +92,7 @@ import com.minimalpulse.music.ui.components.horizontalFadeEdge
 import com.minimalpulse.music.ui.theme.PixelShapes
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun HomeScreen(
     tracks: List<Track>,
     playHistory: List<PlayHistoryEntry>,
@@ -429,19 +432,21 @@ fun HomeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        var showContextSheet by remember { mutableStateOf(false) }
                         val contextLabel = remember {
                             com.minimalpulse.music.core.vibe.TimeAwareTasteBrain.currentPillLabel(context)
                         }
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f))
+                                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f))
                                 .border(
                                     1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f),
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f),
                                     CircleShape
                                 )
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .clickable { showContextSheet = true }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
                             Text(
                                 text = contextLabel,
@@ -450,6 +455,63 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 maxLines = 1
                             )
+                        }
+                        if (showContextSheet) {
+                            val bucket = com.minimalpulse.music.core.vibe.TimeAwareTasteBrain.currentBucket()
+                            val route = com.minimalpulse.music.core.vibe.TimeAwareTasteBrain.detectOutputRoute(context)
+                            val anchorLabel = com.minimalpulse.music.core.vibe.VibeEngine.getAnchor()?.pillLabel ?: "Adaptive Flow"
+                            ModalBottomSheet(
+                                onDismissRequest = { showContextSheet = false },
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Why these songs",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Time: ${bucket.label}  •  Output: ${route.label}",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "Current vibe: $anchorLabel",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 6.dp, bottom = 18.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                            .clickable {
+                                                com.minimalpulse.music.core.vibe.VibeEngine.resetSessionPenalties()
+                                                showContextSheet = false
+                                                com.minimalpulse.music.ui.components.PixelToastManager.show(
+                                                    message = "Vibe reset",
+                                                    kind = com.minimalpulse.music.ui.components.PixelToastKind.INFO
+                                                )
+                                            }
+                                            .padding(vertical = 12.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Reset session vibe",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
