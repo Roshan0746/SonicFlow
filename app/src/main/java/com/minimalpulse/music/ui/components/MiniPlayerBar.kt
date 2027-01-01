@@ -3,23 +3,22 @@ package com.minimalpulse.music.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,38 +29,36 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,13 +66,28 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.minimalpulse.music.core.util.ArtworkHdResolver
 import com.minimalpulse.music.domain.model.PlayerUiState
-import com.minimalpulse.music.ui.theme.PixelShapes
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+private fun formatMiniTime(ms: Long): String {
+    val totalSec = (ms.coerceAtLeast(0L) / 1000L)
+    val min = totalSec / 60L
+    val sec = totalSec % 60L
+    return "$min:${sec.toString().padStart(2, '0')}"
+}
+
+/**
+ * Concept A — Floating Glass Dock Mini-Player:
+ * - Crisp 24dp frosted card with solid backing (zero text bleed-through over Home cards)
+ * - Clean 46dp rounded-square album art (HD cached via ArtworkHdResolver)
+ * - Dedicated slide-only seek row with live left/right tabular timestamps (taps ignored)
+ * - Smooth zero-bounce 120Hz micro-animations
+ */
 @Composable
 fun MiniPlayerBar(
     state: PlayerUiState,
@@ -91,23 +103,25 @@ fun MiniPlayerBar(
 ) {
     val track = state.currentTrack
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
     val rawProgress = if (state.durationMs > 0L) {
         (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    // Smooth linear progress; snap immediately on track change or seek jumps (> 5%)
     val smoothProgress = remember { Animatable(rawProgress) }
     LaunchedEffect(track?.id) {
         smoothProgress.snapTo(rawProgress)
     }
-    LaunchedEffect(rawProgress) {
-        val delta = rawProgress - smoothProgress.value
-        if (delta < 0f || abs(delta) > 0.05f) {
+    LaunchedEffect(rawProgress, state.isPlaying) {
+        val diff = abs(rawProgress - smoothProgress.value)
+        if (diff > 0.05f || !state.isPlaying) {
             smoothProgress.snapTo(rawProgress)
         } else {
             smoothProgress.animateTo(
                 targetValue = rawProgress,
-                animationSpec = tween(durationMillis = 250, easing = LinearEasing)
+                animationSpec = tween(durationMillis = 480, easing = LinearEasing)
             )
         }
     }
@@ -115,144 +129,132 @@ fun MiniPlayerBar(
     AnimatedVisibility(
         visible = visible && track != null,
         enter = slideInVertically(
-            animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
-        ) { it } + fadeIn(tween(180)),
+            initialOffsetY = { it / 2 },
+            animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+        ) + fadeIn(tween(180)),
         exit = slideOutVertically(
-            animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
-        ) { it } + fadeOut(tween(140)),
+            targetOffsetY = { it / 2 },
+            animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+        ) + fadeOut(tween(150)),
         modifier = modifier
     ) {
         if (track == null) return@AnimatedVisibility
 
-        val primaryColor = MaterialTheme.colorScheme.primary
-        val trackBgColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
-        val miniGlassBg = MaterialTheme.colorScheme.surfaceContainerHigh
-        val miniGlassBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
-        val vinylSpinAngle = if (state.isPlaying) {
-            val inf = rememberInfiniteTransition(label = "miniVinylSpin")
-            inf.animateFloat(
-                initialValue = 0f,
-                targetValue = 360f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 12000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "miniVinylAngle"
-            ).value
+        val cardShape = RoundedCornerShape(24.dp)
+        val swipeX = remember { Animatable(0f) }
+        var isMiniSliding by remember { mutableStateOf(false) }
+        var miniSlideFraction by remember { mutableFloatStateOf(rawProgress) }
+        var miniBarWidthPx by remember { mutableFloatStateOf(1f) }
+
+        val activeSeekFrac = if (isMiniSliding) miniSlideFraction else smoothProgress.value.coerceIn(0f, 1f)
+        val displayPositionMs = if (isMiniSliding && state.durationMs > 0L) {
+            (miniSlideFraction * state.durationMs).toLong().coerceIn(0L, state.durationMs)
         } else {
-            0f
+            state.positionMs
         }
 
-        val haptics = LocalHapticFeedback.current
-        val scope = rememberCoroutineScope()
-        val dragOffsetX = remember { Animatable(0f) }
-        val density = LocalDensity.current
-        val swipeThresholdPx = with(density) { 64.dp.toPx() }
-        val expandThresholdPx = with(density) { 40.dp.toPx() }
-        var triggeredHaptic by remember { mutableStateOf(false) }
+        val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val trackBgColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.22f)
+        val hdArtUrl = remember(track.id, track.artworkUrl) {
+            ArtworkHdResolver.getCachedHdUrl(context, track.id)
+                ?: ArtworkHdResolver.upgradeExistingUrl(track.artworkUrl)
+        }
+
+        val hazeModifier = if (hazeState != null) {
+            Modifier.hazeChild(
+                state = hazeState,
+                shape = cardShape,
+                tint = HazeTint(surfaceColor.copy(alpha = 0.90f))
+            )
+        } else {
+            Modifier
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 14.dp)
                 .graphicsLayer {
-                    translationX = dragOffsetX.value
+                    translationX = swipeX.value
                 }
+                .shadow(
+                    elevation = 14.dp,
+                    shape = cardShape,
+                    clip = false,
+                    ambientColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.24f),
+                    spotColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.24f)
+                )
+                .clip(cardShape)
+                .then(hazeModifier)
+                .background(surfaceColor.copy(alpha = if (hazeState != null) 0.92f else 0.97f))
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+                    shape = cardShape
+                )
                 .pointerInput(track.id) {
-                    var totalDx = 0f
-                    var totalDy = 0f
-                    detectDragGestures(
-                        onDragStart = {
-                            totalDx = 0f
-                            totalDy = 0f
-                            triggeredHaptic = false
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            totalDx += dragAmount.x
-                            totalDy += dragAmount.y
-                            if (kotlin.math.abs(totalDx) >= kotlin.math.abs(totalDy)) {
-                                val clamped = (totalDx * 0.65f).coerceIn(-160f, 160f)
-                                scope.launch { dragOffsetX.snapTo(clamped) }
-                                if (!triggeredHaptic && kotlin.math.abs(totalDx) >= swipeThresholdPx) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    triggeredHaptic = true
-                                }
-                            }
-                        },
+                    detectHorizontalDragGestures(
                         onDragEnd = {
-                            when {
-                                totalDy <= -expandThresholdPx && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) -> {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onExpand()
-                                }
-                                totalDx <= -swipeThresholdPx -> {
-                                    onSkipNext()
-                                }
-                                totalDx >= swipeThresholdPx -> {
-                                    onSkipPrevious()
-                                }
+                            val dx = swipeX.value
+                            if (dx < -96f) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSkipNext()
+                            } else if (dx > 96f) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSkipPrevious()
                             }
                             scope.launch {
-                                dragOffsetX.animateTo(
-                                    0f,
-                                    spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
+                                swipeX.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
                                 )
                             }
                         },
                         onDragCancel = {
                             scope.launch {
-                                dragOffsetX.animateTo(
-                                    0f,
-                                    spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
+                                swipeX.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
                                 )
                             }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val next = (swipeX.value + dragAmount * 0.65f).coerceIn(-140f, 140f)
+                            scope.launch { swipeX.snapTo(next) }
                         }
                     )
                 }
-                .clip(CircleShape)
-                .then(
-                    if (hazeState != null) {
-                        Modifier.hazeChild(state = hazeState) {
-                            backgroundColor = miniGlassBg
-                            tints = listOf(HazeTint(miniGlassBg.copy(alpha = 0.94f)))
-                            blurRadius = 14.dp
-                            noiseFactor = 0.02f
-                            fallbackTint = HazeTint(miniGlassBg.copy(alpha = 0.97f))
-                        }
-                    } else {
-                        Modifier.background(miniGlassBg.copy(alpha = 0.97f))
-                    }
-                )
-                .border(
-                    width = 1.dp,
-                    color = miniGlassBorder,
-                    shape = CircleShape
-                )
-                .bouncyPress(scale = 0.98f, onClick = onExpand)
+                .padding(start = 11.dp, end = 11.dp, top = 10.dp, bottom = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            // Top Row: Rounded-square HD Art + Title/Artist + Queue + Play/Pause
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
-                    .padding(start = 9.dp, end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .clickable { onExpand() },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .graphicsLayer { rotationZ = vinylSpinAngle }
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(1.5.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .border(
+                            width = 0.75.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                            shape = RoundedCornerShape(13.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (!track.artworkUrl.isNullOrBlank()) {
+                    if (!hdArtUrl.isNullOrBlank()) {
                         AsyncImage(
-                            model = remember(track.artworkUrl) {
+                            model = remember(hdArtUrl) {
                                 ImageRequest.Builder(context)
-                                    .data(com.minimalpulse.music.core.util.ArtworkHdResolver.getCachedHdUrl(context, track.id) ?: com.minimalpulse.music.core.util.ArtworkHdResolver.upgradeExistingUrl(track.artworkUrl))
-                                    .crossfade(260)
+                                    .data(hdArtUrl)
+                                    .crossfade(180)
                                     .build()
                             },
                             contentDescription = track.title,
@@ -263,157 +265,132 @@ fun MiniPlayerBar(
                         Icon(
                             imageVector = Icons.Rounded.MusicNote,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = primaryColor.copy(alpha = 0.7f),
+                            modifier = Modifier.size(22.dp)
                         )
-                    }
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = state.isPlaying,
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(160))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.42f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ExpressiveEqBars(
-                                isPlaying = state.isPlaying,
-                                color = Color.White,
-                                barWidth = 3.dp,
-                                barSpacing = 2.5.dp,
-                                maxHeight = 16.dp
-                            )
-                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    AnimatedContent(
-                        targetState = track.title,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-                        label = "miniTitleCrossfade"
-                    ) { title ->
+                AnimatedContent(
+                    targetState = track,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { it / 6 })
+                            .togetherWith(fadeOut(tween(120)) + slideOutHorizontally(tween(160)) { -it / 6 })
+                    },
+                    label = "miniTrackInfo",
+                    modifier = Modifier.weight(1f)
+                ) { cur ->
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
-                            text = title,
+                            text = cur.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = if (state.isPlaying) {
-                                Modifier
-                                    .horizontalFadeEdge(10.dp)
-                                    .basicMarquee(
-                                        iterations = Int.MAX_VALUE,
-                                        initialDelayMillis = 1200,
-                                        repeatDelayMillis = 2200,
-                                        velocity = 36.dp
-                                    )
-                            } else {
-                                Modifier
-                            }
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = cur.artist,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = track.artist,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(PixelShapes.MediumCard)
-                        .bouncyPress(
-                            scale = 0.90f,
-                            haptic = HapticFeedbackType.TextHandleMove,
-                            onClick = onOpenQueue
-                        ),
-                    contentAlignment = Alignment.Center
+                IconButton(
+                    onClick = onOpenQueue,
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                         contentDescription = "Queue",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-
-                Spacer(modifier = Modifier.width(4.dp))
 
                 MorphingPlayPauseButton(
                     isPlaying = state.isPlaying,
                     onClick = onTogglePlayPause,
                     size = 42.dp,
                     iconSize = 22.dp,
-                    playingCorner = 14.dp
+                    playingCorner = 13.dp
                 )
             }
 
-            // Dedicated slide-only seek bar (single taps are ignored so opening Now Playing stays safe)
-            var isMiniSliding by remember { mutableStateOf(false) }
-            var miniSlideFraction by remember { mutableFloatStateOf(rawProgress) }
-            var miniBarWidthPx by remember { mutableFloatStateOf(1f) }
-            val activeSeekFrac = if (isMiniSliding) miniSlideFraction else smoothProgress.value.coerceIn(0f, 1f)
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 2.dp)
-                    .height(18.dp)
-                    .onSizeChanged { if (it.width > 0) miniBarWidthPx = it.width.toFloat() }
-                    .pointerInput(state.durationMs) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { offset ->
-                                isMiniSliding = true
-                                miniSlideFraction = (offset.x / miniBarWidthPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            },
-                            onDragEnd = {
-                                if (isMiniSliding && state.durationMs > 0L) {
-                                    onSeekTo((miniSlideFraction * state.durationMs).toLong().coerceIn(0L, state.durationMs))
-                                }
-                                isMiniSliding = false
-                            },
-                            onDragCancel = {
-                                isMiniSliding = false
-                            },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                miniSlideFraction = (change.position.x / miniBarWidthPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            }
-                        )
-                    },
-                contentAlignment = Alignment.Center
+            // Bottom Row: Left Timestamp + Dedicated Slide-Only Seek Track + Right Timestamp
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Canvas(
+                Text(
+                    text = formatMiniTime(displayPositionMs),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isMiniSliding) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.widthIn(min = 28.dp),
+                    maxLines = 1
+                )
+
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (isMiniSliding) 6.dp else 4.dp)
+                        .weight(1f)
+                        .height(18.dp)
+                        .onSizeChanged { if (it.width > 0) miniBarWidthPx = it.width.toFloat() }
+                        .pointerInput(state.durationMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    isMiniSliding = true
+                                    miniSlideFraction = (offset.x / miniBarWidthPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                },
+                                onDragEnd = {
+                                    if (isMiniSliding && state.durationMs > 0L) {
+                                        onSeekTo((miniSlideFraction * state.durationMs).toLong().coerceIn(0L, state.durationMs))
+                                    }
+                                    isMiniSliding = false
+                                },
+                                onDragCancel = {
+                                    isMiniSliding = false
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    miniSlideFraction = (change.position.x / miniBarWidthPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    val cy = size.height / 2f
-                    val w = size.width
-                    val p = activeSeekFrac.coerceIn(0f, 1f)
-                    drawLine(
-                        color = trackBgColor,
-                        start = Offset(0f, cy),
-                        end = Offset(w, cy),
-                        strokeWidth = size.height,
-                        cap = StrokeCap.Round
-                    )
-                    if (p > 0f) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (isMiniSliding) 6.dp else 4.dp)
+                    ) {
+                        val cy = size.height / 2f
+                        val w = size.width
+                        val p = activeSeekFrac.coerceIn(0f, 1f)
                         drawLine(
-                            color = primaryColor,
+                            color = trackBgColor,
                             start = Offset(0f, cy),
-                            end = Offset(w * p, cy),
+                            end = Offset(w, cy),
                             strokeWidth = size.height,
                             cap = StrokeCap.Round
                         )
+                        if (p > 0f) {
+                            drawLine(
+                                color = primaryColor,
+                                start = Offset(0f, cy),
+                                end = Offset(w * p, cy),
+                                strokeWidth = size.height,
+                                cap = StrokeCap.Round
+                            )
+                        }
                         drawCircle(
                             color = primaryColor,
                             radius = if (isMiniSliding) 6.5.dp.toPx() else 4.dp.toPx(),
@@ -421,6 +398,16 @@ fun MiniPlayerBar(
                         )
                     }
                 }
+
+                Text(
+                    text = formatMiniTime(state.durationMs),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.widthIn(min = 28.dp),
+                    maxLines = 1
+                )
             }
         }
     }

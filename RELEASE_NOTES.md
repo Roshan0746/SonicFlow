@@ -1,5 +1,5 @@
-## v1.0.173
-- Added HD album artwork resolver using instant URL upgrades, iTunes (1200x1200), and Deezer (1000x1000)
-- Added strict title and artist matching that skips unwanted remix, lofi, karaoke, and cover art
-- Cached upgraded HD covers locally so offline playback stays sharp
-- Upgraded Now Playing hero cover, ambient backdrop, and Mini-Player art automatically
+## v1.0.174
+- Rebuilt Mini-Player as a clean Floating Glass Dock (24dp card with solid frosted backing and zero edge clipping)
+- Switched Mini-Player artwork to crisp 46dp rounded-square HD covers using ArtworkHdResolver
+- Added live left and right tabular timestamps beside the dedicated slide-only seek track (taps ignored)
+- Kept smooth zero-bounce transitions and horizontal swipe-to-skip gestures
