@@ -56,6 +56,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import android.content.Intent
 import com.minimalpulse.music.core.prefs.PlayerSettingsPreferences
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextAlign
+import com.minimalpulse.music.core.prefs.LyricsOffsetStore
+import com.minimalpulse.music.core.util.LyricsClient
+import com.minimalpulse.music.core.util.TrackLyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
@@ -288,6 +293,41 @@ fun NowPlayingSheet(
             }
         }
         val effectiveArtworkUrl = hdArtworkUrl ?: track.artworkUrl
+        var peekLyrics by remember(track.id) {
+            mutableStateOf<TrackLyrics?>(LyricsClient.getCached(context, track.id))
+        }
+        LaunchedEffect(track.id, track.title, track.artist, state.durationMs) {
+            if (peekLyrics == null) {
+                val fetched = LyricsClient.fetchLyrics(
+                    context = context,
+                    trackId = track.id,
+                    title = track.title,
+                    artist = track.artist,
+                    durationMs = state.durationMs
+                )
+                if (fetched != null && fetched.lines.isNotEmpty()) {
+                    peekLyrics = fetched
+                }
+            }
+        }
+        val peekSyncOffsetMs = remember(track.id) {
+            LyricsOffsetStore.getOffsetMs(context, track.id)
+        }
+        val activeLyricIndex = remember(peekLyrics, state.positionMs, peekSyncOffsetMs) {
+            val lyr = peekLyrics
+            if (lyr == null || lyr.lines.isEmpty()) -1
+            else if (!lyr.isSynced) 0
+            else {
+                val adj = state.positionMs + peekSyncOffsetMs
+                val lines = lyr.lines
+                var idx = 0
+                for (i in lines.indices) {
+                    if (lines[i].timeMs <= adj) idx = i else break
+                }
+                idx
+            }
+        }
+        val hasPeekLyrics = peekLyrics != null && peekLyrics?.lines?.isNotEmpty() == true && activeLyricIndex >= 0
         val nextArtUrl = state.crossfadeNextArtworkUrl
         val localCtx = androidx.compose.ui.platform.LocalContext.current
         var showFineVol by remember { mutableStateOf(false) }
@@ -326,13 +366,12 @@ fun NowPlayingSheet(
             }
         }
 
-        // Full-Screen Blur Zero-Crop Hero (Mode 1: Full-Screen Feathered, Haze source)
+        // Full-Bleed Blurred Album Art Backdrop + Smooth Vignette Scrim (Haze source)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .haze(state = npHazeState)
         ) {
-            // LAYER 1: Deep atmospheric blur backdrop derived from HD album art
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -352,13 +391,13 @@ fun NowPlayingSheet(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                scaleX = 1.28f
-                                scaleY = 1.28f
+                                scaleX = 1.26f
+                                scaleY = 1.26f
                                 val p = smoothXfState.value
                                 val xfE = p * p * (3f - 2f * p)
                                 alpha = (1f - xfE * 0.92f).coerceIn(0f, 1f)
                             }
-                            .blur(70.dp)
+                            .blur(66.dp)
                     )
                 }
                 if (!state.crossfadeNextArtworkUrl.isNullOrBlank() && state.crossfadeProgress > 0.01f) {
@@ -374,170 +413,28 @@ fun NowPlayingSheet(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                scaleX = 1.28f
-                                scaleY = 1.28f
+                                scaleX = 1.26f
+                                scaleY = 1.26f
                                 val p = smoothXfState.value
                                 val xfE = p * p * (3f - 2f * p)
                                 alpha = xfE
                             }
-                            .blur(70.dp)
+                            .blur(66.dp)
                     )
                 }
             }
 
-            // LAYER 2: True Full-Bleed Cinema hero artwork (starts at y=0 under status bar, zero top seam)
+            // Smooth edge-to-edge vignette keeping status bar, art & bottom controls harmonious
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.66f)
-                    .graphicsLayer {
-                        val ox = swipeOffsetX.value
-                        val dragFactor = (abs(ox) / 700f).coerceIn(0f, 1f)
-                        val smoothPlayScale = 0.97f + ((artScaleState.value - 0.93f) / 0.07f).coerceIn(0f, 1f) * 0.03f
-                        val breathe = smoothPlayScale * (1f - dragFactor * 0.04f)
-                        translationX = ox * 0.34f
-                        scaleX = breathe
-                        scaleY = breathe
-                        alpha = 1f - dragFactor * 0.22f
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        // Vertical feather: soft top melt + deep silky bottom melt into blur scrim
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.Black.copy(alpha = 0.86f),
-                                    0.14f to Color.Black,
-                                    0.58f to Color.Black,
-                                    0.78f to Color.Black.copy(alpha = 0.46f),
-                                    0.92f to Color.Black.copy(alpha = 0.14f),
-                                    1.0f to Color.Transparent
-                                )
-                            ),
-                            blendMode = BlendMode.DstIn
-                        )
-                        // Subtle horizontal feather so non-square artwork edges vanish into backdrop
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.Transparent,
-                                    0.05f to Color.Black,
-                                    0.95f to Color.Black,
-                                    1.0f to Color.Transparent
-                                )
-                            ),
-                            blendMode = BlendMode.DstIn
-                        )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                if (!effectiveArtworkUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = remember(effectiveArtworkUrl) {
-                            ImageRequest.Builder(context)
-                                .data(effectiveArtworkUrl)
-                                .crossfade(false)
-                                .build()
-                        },
-                        contentDescription = track.title,
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.TopCenter,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val p = smoothXfState.value
-                                val e = p * p * (3f - 2f * p)
-                                val s = if (isCrossfading) (1f + e * 0.045f) else 1f
-                                scaleX = s
-                                scaleY = s
-                                alpha = if (isCrossfading) (1f - e) else 1f
-                            }
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                        modifier = Modifier.size(92.dp)
-                    )
-                }
-
-                if (isCrossfading) {
-                    AsyncImage(
-                        model = remember(state.crossfadeNextArtworkUrl) {
-                            ImageRequest.Builder(context)
-                                .data(state.crossfadeNextArtworkUrl)
-                                .crossfade(false)
-                                .build()
-                        },
-                        contentDescription = state.crossfadeNextTitle,
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.TopCenter,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val p = smoothXfState.value
-                                val e = p * p * (3f - 2f * p)
-                                val s = 1.06f - e * 0.06f
-                                scaleX = s
-                                scaleY = s
-                                alpha = e
-                            }
-                    )
-
-                    // Constant-radius GPU optical bloom veil during Automix
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val p = smoothXfState.value
-                                val bell = kotlin.math.sin(p * kotlin.math.PI).toFloat().coerceIn(0f, 1f)
-                                alpha = bell * 0.20f
-                            }
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.58f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                    )
-                }
-            }
-
-            // LAYER 3A: Soft adaptive top scrim for status bar & unified glass orbs
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(132.dp)
+                    .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to bgColor.copy(alpha = 0.48f),
-                                0.54f to bgColor.copy(alpha = 0.14f),
-                                1.0f to Color.Transparent
-                            )
-                        )
-                    )
-            )
-
-            // LAYER 3B: Tight multi-stop bottom scrim eliminating empty dead zone
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.52f)
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Transparent,
-                                0.34f to bgColor.copy(alpha = 0.36f),
-                                0.66f to bgColor.copy(alpha = 0.82f),
-                                0.86f to bgColor.copy(alpha = 0.94f),
+                                0.0f to bgColor.copy(alpha = 0.44f),
+                                0.24f to bgColor.copy(alpha = 0.14f),
+                                0.58f to bgColor.copy(alpha = 0.52f),
+                                0.82f to bgColor.copy(alpha = 0.88f),
                                 1.0f to bgColor
                             )
                         )
@@ -836,20 +733,185 @@ fun NowPlayingSheet(
                         )
                     }
             ) {
-                // Subtle Automix shimmer line across the upper zone when blending tracks
-                if (isCrossfading) {
+                val targetCoverFraction = if (hasPeekLyrics) 0.80f else 0.88f
+                val animatedCoverFraction by animateFloatAsState(
+                    targetValue = targetCoverFraction,
+                    animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
+                    label = "npCoverFraction"
+                )
+
+                // Clean Floating HD Square Artwork + Live 2-Line Synced Lyric Peek
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .padding(bottom = 56.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 60.dp)
-                            .size(width = 48.dp, height = 3.dp)
-                            .clip(CircleShape)
-                            .background(
-                                MaterialTheme.colorScheme.primary.copy(
-                                    alpha = (0.35f + smoothXfState.value * 0.55f).coerceIn(0f, 0.9f)
-                                )
+                            .fillMaxWidth(animatedCoverFraction)
+                            .aspectRatio(1f)
+                            .graphicsLayer {
+                                val ox = swipeOffsetX.value
+                                val dragFactor = (abs(ox) / 700f).coerceIn(0f, 1f)
+                                val breathe = artScaleState.value * (1f - dragFactor * 0.05f)
+                                translationX = ox * 0.36f
+                                scaleX = breathe
+                                scaleY = breathe
+                                alpha = 1f - dragFactor * 0.18f
+                            }
+                            .shadow(
+                                elevation = 24.dp,
+                                shape = RoundedCornerShape(28.dp),
+                                clip = false
                             )
-                    )
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .drawBehind {
+                                if (isCrossfading) {
+                                    val strokeW = 3.dp.toPx()
+                                    val pad = strokeW * 1.5f
+                                    val r = 30.dp.toPx()
+                                    drawRoundRect(
+                                        color = Color.White.copy(alpha = (0.14f + smoothXfState.value * 0.55f).coerceIn(0f, 0.7f)),
+                                        topLeft = Offset(-pad, -pad),
+                                        size = androidx.compose.ui.geometry.Size(size.width + pad * 2f, size.height + pad * 2f),
+                                        cornerRadius = CornerRadius(r, r),
+                                        style = Stroke(width = strokeW)
+                                    )
+                                }
+                            }
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isCrossfading) 0.28f else 0.14f),
+                                shape = RoundedCornerShape(28.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!effectiveArtworkUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = remember(effectiveArtworkUrl) {
+                                    ImageRequest.Builder(context)
+                                        .data(effectiveArtworkUrl)
+                                        .crossfade(false)
+                                        .build()
+                                },
+                                contentDescription = track.title,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val p = smoothXfState.value
+                                        val e = p * p * (3f - 2f * p)
+                                        val s = if (isCrossfading) (1f + e * 0.055f) else 1f
+                                        scaleX = s
+                                        scaleY = s
+                                        alpha = if (isCrossfading) (1f - e) else 1f
+                                    }
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                modifier = Modifier.size(84.dp)
+                            )
+                        }
+
+                        if (isCrossfading) {
+                            AsyncImage(
+                                model = remember(state.crossfadeNextArtworkUrl) {
+                                    ImageRequest.Builder(context)
+                                        .data(state.crossfadeNextArtworkUrl)
+                                        .crossfade(false)
+                                        .build()
+                                },
+                                contentDescription = state.crossfadeNextTitle,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val p = smoothXfState.value
+                                        val e = p * p * (3f - 2f * p)
+                                        val s = 1.08f - e * 0.08f
+                                        scaleX = s
+                                        scaleY = s
+                                        alpha = e
+                                    }
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val p = smoothXfState.value
+                                        val bell = kotlin.math.sin(p * kotlin.math.PI).toFloat().coerceIn(0f, 1f)
+                                        alpha = bell * 0.22f
+                                    }
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.62f),
+                                                Color.Transparent
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                    }
+
+                    // Live 2-Line Synced Lyric Peek (tap to open full lyrics)
+                    if (hasPeekLyrics) {
+                        val lines = peekLyrics?.lines.orEmpty()
+                        val curLine = lines.getOrNull(activeLyricIndex)?.text.orEmpty()
+                        val nextLine = lines.getOrNull(activeLyricIndex + 1)?.text.orEmpty()
+                        if (curLine.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenLyrics()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                AnimatedContent(
+                                    targetState = curLine,
+                                    transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
+                                    label = "npLyricPeekCurrent"
+                                ) { lineText ->
+                                    Text(
+                                        text = lineText,
+                                        fontSize = 14.sp,
+                                        lineHeight = 19.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.94f),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (nextLine.isNotBlank()) {
+                                    Text(
+                                        text = nextLine,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 17.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.50f),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Symmetrical Glassy 4-Pill Dock (Mix, Queue, Lyrics, Vol%) — uniform 36dp height, zero clipping
