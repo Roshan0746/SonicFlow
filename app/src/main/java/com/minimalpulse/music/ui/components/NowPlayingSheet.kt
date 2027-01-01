@@ -195,6 +195,36 @@ fun NowPlayingSheet(
     val prevKick = remember { Animatable(0f) }
     val nextKick = remember { Animatable(0f) }
 
+    val finishSheetDrag: (Float) -> Unit = { velY ->
+        val shouldDismiss = sheetOffsetY.value > sheetHeightPx * 0.16f || velY > 900f
+        scope.launch {
+            if (shouldDismiss) {
+                sheetOffsetY.animateTo(
+                    targetValue = sheetHeightPx,
+                    initialVelocity = velY.coerceAtLeast(0f),
+                    animationSpec = spring(
+                        dampingRatio = 0.90f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ) {
+                    onDragDismissProgress((value / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f))
+                }
+                onCollapse()
+            } else {
+                sheetOffsetY.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = 0.80f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) {
+                    onDragDismissProgress((value / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f))
+                }
+                onDragDismissProgress(0f)
+            }
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -217,33 +247,7 @@ fun NowPlayingSheet(
                         velocityTracker.resetTracking()
                     },
                     onDragEnd = {
-                        val velY = velocityTracker.calculateVelocity().y
-                        val shouldDismiss = sheetOffsetY.value > sheetHeightPx * 0.22f || velY > 1200f
-                        scope.launch {
-                            if (shouldDismiss) {
-                                sheetOffsetY.animateTo(
-                                    targetValue = sheetHeightPx,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.90f,
-                                        stiffness = Spring.StiffnessMedium
-                                    )
-                                ) {
-                                    onDragDismissProgress((value / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f))
-                                }
-                                onCollapse()
-                            } else {
-                                sheetOffsetY.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.82f,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                ) {
-                                    onDragDismissProgress((value / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f))
-                                }
-                                onDragDismissProgress(0f)
-                            }
-                        }
+                        finishSheetDrag(velocityTracker.calculateVelocity().y)
                     },
                     onDragCancel = {
                         scope.launch {
@@ -643,14 +647,41 @@ fun NowPlayingSheet(
                     }
                     .pointerInput(track.id + "_vert") {
                         var vertSum = 0f
+                        var draggingSheet = false
+                        val artVelocityTracker = VelocityTracker()
                         detectVerticalDragGestures(
-                            onDragEnd = {
-                                if (vertSum < -110f) onOpenQueue()
+                            onDragStart = {
                                 vertSum = 0f
+                                draggingSheet = false
+                                artVelocityTracker.resetTracking()
                             },
-                            onDragCancel = { vertSum = 0f },
+                            onDragEnd = {
+                                if (draggingSheet || sheetOffsetY.value > 0f) {
+                                    finishSheetDrag(artVelocityTracker.calculateVelocity().y)
+                                } else if (vertSum < -110f) {
+                                    onOpenQueue()
+                                }
+                                vertSum = 0f
+                                draggingSheet = false
+                            },
+                            onDragCancel = {
+                                if (draggingSheet || sheetOffsetY.value > 0f) {
+                                    finishSheetDrag(0f)
+                                }
+                                vertSum = 0f
+                                draggingSheet = false
+                            },
                             onVerticalDrag = { change, dragAmount ->
-                                if (dragAmount < 0f || vertSum < 0f) {
+                                artVelocityTracker.addPosition(change.uptimeMillis, change.position)
+                                if (draggingSheet || dragAmount > 0f || sheetOffsetY.value > 0f) {
+                                    draggingSheet = true
+                                    change.consume()
+                                    val nextY = (sheetOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                    onDragDismissProgress((nextY / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f))
+                                    scope.launch {
+                                        sheetOffsetY.snapTo(nextY)
+                                    }
+                                } else {
                                     change.consume()
                                     vertSum += dragAmount
                                 }
