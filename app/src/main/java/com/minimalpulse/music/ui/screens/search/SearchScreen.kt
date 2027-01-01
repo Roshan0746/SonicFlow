@@ -203,7 +203,7 @@ fun SearchScreen(
                     transitionSpec = {
                         (fadeIn(tween(130)) + scaleIn(
                             initialScale = 0.72f,
-                            animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
+                            animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
                         )) togetherWith (fadeOut(tween(100)) + scaleOut(targetScale = 0.72f))
                     },
                     label = "searchTrailingIcon"

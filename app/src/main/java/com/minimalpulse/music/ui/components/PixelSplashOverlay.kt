@@ -123,7 +123,7 @@ fun PixelSplashOverlay(
         launch {
             orbScale.animateTo(
                 1f,
-                spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMediumLow)
+                spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
             )
         }
 
@@ -133,7 +133,7 @@ fun PixelSplashOverlay(
                 delay(70L + idx * 65L)
                 anim.animateTo(
                     1f,
-                    spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMedium)
+                    spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
                 )
             }
         }

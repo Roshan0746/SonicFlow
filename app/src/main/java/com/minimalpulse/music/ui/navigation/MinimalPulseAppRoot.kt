@@ -16,6 +16,7 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -417,7 +418,7 @@ fun MinimalPulseAppRoot(
     // Subtle background parallax & dim when PixelSettingsScreen slides in
     val settingsParallaxState = animateFloatAsState(
         targetValue = if (showSettingsScreen) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
         label = "settingsParallax"
     )
 
@@ -604,7 +605,7 @@ fun MinimalPulseAppRoot(
                 val searchScale by animateFloatAsState(
                     targetValue = if (searchSelected) 1.08f else 1f,
                     animationSpec = spring(
-                        dampingRatio = 0.65f,
+                        dampingRatio = 1.0f,
                         stiffness = Spring.StiffnessMedium
                     ),
                     label = "detachedSearchPop"
@@ -633,7 +634,7 @@ fun MinimalPulseAppRoot(
                             )
                             .animateContentSize(
                                 animationSpec = spring(
-                                    dampingRatio = 0.80f,
+                                    dampingRatio = 1.0f,
                                     stiffness = Spring.StiffnessMediumLow
                                 )
                             )
@@ -657,7 +658,7 @@ fun MinimalPulseAppRoot(
                             val iconPop by animateFloatAsState(
                                 targetValue = if (selected) 1.07f else 1f,
                                 animationSpec = spring(
-                                    dampingRatio = 0.65f,
+                                    dampingRatio = 1.0f,
                                     stiffness = Spring.StiffnessMedium
                                 ),
                                 label = "expTabIconPop"
@@ -698,7 +699,7 @@ fun MinimalPulseAppRoot(
                                     visible = selected,
                                     enter = expandHorizontally(
                                         animationSpec = spring(
-                                            dampingRatio = 0.80f,
+                                            dampingRatio = 1.0f,
                                             stiffness = Spring.StiffnessMediumLow
                                         )
                                     ) + fadeIn(tween(180)),
@@ -779,10 +780,10 @@ fun MinimalPulseAppRoot(
         AnimatedVisibility(
             visible = showSettingsScreen,
             enter = slideInHorizontally(
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
+                animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
             ) { it } + fadeIn(tween(180)),
             exit = slideOutHorizontally(
-                animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium)
+                animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
             ) { it } + fadeOut(tween(140))
         ) {
             PixelSettingsScreen(
@@ -827,7 +828,7 @@ fun MinimalPulseAppRoot(
         // V62: Unified Persistent Frosted MiniPlayerBar across Home, Search, Library & Settings
         val miniBottomPadding by animateDpAsState(
             targetValue = if (showSettingsScreen) 14.dp else 74.dp,
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+            animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
             label = "unifiedMiniBottomPad"
         )
         MiniPlayerBar(
@@ -866,11 +867,11 @@ fun MinimalPulseAppRoot(
             visible = isPlayerExpanded && playerState.currentTrack != null,
             enter = slideInVertically(
                 initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-            ) + fadeIn(tween(180)),
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+            ) + fadeIn(tween(200)),
             exit = slideOutVertically(
                 targetOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.92f, stiffness = Spring.StiffnessMedium)
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
             ) + fadeOut(tween(180))
         ) {
             val liveCurrentTrack = remember(playerState.currentTrack, allTracks) {
@@ -878,11 +879,7 @@ fun MinimalPulseAppRoot(
                     allTracks.firstOrNull { it.id == cur.id } ?: cur
                 }
             }
-            val sheetParallaxScale by animateFloatAsState(
-                targetValue = (1f - npDragDismissProgress.floatValue * 0.06f).coerceIn(0.92f, 1f),
-                animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
-                label = "sheetParallaxScale"
-            )
+            val sheetParallaxScale = 1f
             Box(
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -987,8 +984,8 @@ fun MinimalPulseAppRoot(
 
         AnimatedVisibility(
             visible = albumSheet != null,
-            enter = slideInHorizontally(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(180)),
-            exit = slideOutHorizontally(spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium)) { it } + fadeOut(tween(140))
+            enter = slideInHorizontally(spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(180)),
+            exit = slideOutHorizontally(spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)) { it } + fadeOut(tween(140))
         ) {
             albumSheet?.let { album ->
                 val albumLiveMap = remember(allTracks) { allTracks.associateBy { it.id } }

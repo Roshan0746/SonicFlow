@@ -604,7 +604,7 @@ fun LibraryScreen(
                     }
                     val dlRatioState = animateFloatAsState(
                         targetValue = targetDlRatio,
-                        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow),
+                        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessLow),
                         label = "storageBarRatio"
                     )
                     val barPrimary = MaterialTheme.colorScheme.primary
@@ -1456,7 +1456,7 @@ fun LibraryScreen(
                                             val isDragging = draggedTrackId == track.id
                                             val liftScaleState = animateFloatAsState(
                                                 targetValue = if (isDragging) 1.03f else 1f,
-                                                animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                                                animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium),
                                                 label = "plDragLift"
                                             )
                                             Row(

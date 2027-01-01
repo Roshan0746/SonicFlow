@@ -282,7 +282,7 @@ fun PixelSettingsScreen(
     )
     val chevronRotationState = animateFloatAsState(
         targetValue = if (advancedExpanded) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
         label = "advancedChevronRot"
     )
 
@@ -441,7 +441,7 @@ fun PixelSettingsScreen(
                     val googlePressed by googleInteraction.collectIsPressedAsState()
                     val googleScale by animateFloatAsState(
                         targetValue = if (googlePressed) 0.96f else 1f,
-                        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+                        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium),
                         label = "googleBtnScale"
                     )
                     Text(
@@ -1296,8 +1296,8 @@ fun PixelSettingsScreen(
             )
             AnimatedVisibility(
                 visible = gaplessEnabled,
-                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
-                exit = shrinkVertically(spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium)) + fadeOut(tween(120))
+                enter = expandVertically(spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                exit = shrinkVertically(spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)) + fadeOut(tween(120))
             ) {
                 Column {
                     Row(
@@ -1700,8 +1700,8 @@ fun PixelSettingsScreen(
 
             AnimatedVisibility(
                 visible = advancedExpanded,
-                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
-                exit = shrinkVertically(spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium)) + fadeOut(tween(120))
+                enter = expandVertically(spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                exit = shrinkVertically(spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)) + fadeOut(tween(120))
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -1994,7 +1994,7 @@ private fun SlidingPillSelector(
     val clampedIdx = selectedIndex.coerceIn(0, labels.lastIndex)
     val thumbProgressState = animateFloatAsState(
         targetValue = clampedIdx.toFloat(),
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
         label = "slidingPillIndex"
     )
 

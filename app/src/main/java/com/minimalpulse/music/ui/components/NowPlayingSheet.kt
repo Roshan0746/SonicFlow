@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -182,7 +183,7 @@ fun NowPlayingSheet(
 
     val artScaleState = animateFloatAsState(
         targetValue = if (state.isPlaying) 1.0f else 0.93f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
         label = "pixelArtScale"
     )
     val swipeOffsetX = remember { Animatable(0f) }
@@ -201,11 +202,7 @@ fun NowPlayingSheet(
             if (shouldDismiss) {
                 sheetOffsetY.animateTo(
                     targetValue = sheetHeightPx,
-                    initialVelocity = velY.coerceAtLeast(0f),
-                    animationSpec = spring(
-                        dampingRatio = 0.90f,
-                        stiffness = Spring.StiffnessMedium
-                    )
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
                 ) {
                     onDragDismissProgress((value / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f))
                 }
@@ -213,10 +210,7 @@ fun NowPlayingSheet(
             } else {
                 sheetOffsetY.animateTo(
                     targetValue = 0f,
-                    animationSpec = spring(
-                        dampingRatio = 0.80f,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
+                    animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
                 ) {
                     onDragDismissProgress((value / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f))
                 }
@@ -231,11 +225,7 @@ fun NowPlayingSheet(
             .onSizeChanged { if (it.height > 0) sheetHeightPx = it.height.toFloat() }
             .graphicsLayer {
                 val y = sheetOffsetY.value.coerceAtLeast(0f)
-                val dragFrac = (y / sheetHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-                val s = 1f - dragFrac * 0.04f
                 translationY = y
-                scaleX = s
-                scaleY = s
                 shape = morphShape
                 clip = y > 0.5f
             }
@@ -254,7 +244,7 @@ fun NowPlayingSheet(
                             sheetOffsetY.animateTo(
                                 targetValue = 0f,
                                 animationSpec = spring(
-                                    dampingRatio = 0.82f,
+                                    dampingRatio = 1.0f,
                                     stiffness = Spring.StiffnessMediumLow
                                 )
                             ) {
@@ -592,7 +582,7 @@ fun NowPlayingSheet(
                                         swipeOffsetX.animateTo(
                                             targetValue = 0f,
                                             animationSpec = spring(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
                                                 stiffness = Spring.StiffnessMediumLow
                                             )
                                         )
@@ -609,7 +599,7 @@ fun NowPlayingSheet(
                                         swipeOffsetX.animateTo(
                                             targetValue = 0f,
                                             animationSpec = spring(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
                                                 stiffness = Spring.StiffnessMediumLow
                                             )
                                         )
@@ -619,7 +609,7 @@ fun NowPlayingSheet(
                                         swipeOffsetX.animateTo(
                                             targetValue = 0f,
                                             animationSpec = spring(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
                                                 stiffness = Spring.StiffnessMediumLow
                                             )
                                         )
@@ -631,7 +621,7 @@ fun NowPlayingSheet(
                                     swipeOffsetX.animateTo(
                                         targetValue = 0f,
                                         animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
                                             stiffness = Spring.StiffnessMediumLow
                                         )
                                     )
@@ -846,7 +836,7 @@ fun NowPlayingSheet(
                     )
                     val volIconScale by animateFloatAsState(
                         targetValue = if (showFineVol) 1.14f else 1f,
-                        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMedium),
+                        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium),
                         label = "npVolIconScale"
                     )
 
@@ -1336,7 +1326,7 @@ fun NowPlayingSheet(
                                     prevKick.animateTo(
                                         0f,
                                         spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
                                             stiffness = Spring.StiffnessMedium
                                         )
                                     )
@@ -1379,7 +1369,7 @@ fun NowPlayingSheet(
                                     nextKick.animateTo(
                                         0f,
                                         spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
                                             stiffness = Spring.StiffnessMedium
                                         )
                                     )
@@ -1427,7 +1417,7 @@ fun NowPlayingSheet(
                         transitionSpec = {
                             (fadeIn(tween(120)) + scaleIn(
                                 initialScale = 0.65f,
-                                animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMedium)
+                                animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
                             )) togetherWith (fadeOut(tween(90)) + scaleOut(targetScale = 0.65f))
                         },
                         label = "likeIconMorph"
@@ -1499,7 +1489,7 @@ private fun NowPlayingOfflineCircle(
                 (fadeIn(tween(180)) + scaleIn(
                     initialScale = 0.72f,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        dampingRatio = Spring.DampingRatioNoBouncy,
                         stiffness = Spring.StiffnessMediumLow
                     )
                 )) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = 0.72f))

@@ -414,7 +414,7 @@ fun QueueBottomSheet(
                         val isDragging = draggingQueueId == entry.item.queueId
                         val liftScaleState = animateFloatAsState(
                             targetValue = if (isDragging) 1.03f else 1f,
-                            animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                            animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium),
                             label = "queueDragScale"
                         )
 

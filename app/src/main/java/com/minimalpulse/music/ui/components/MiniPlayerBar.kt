@@ -111,10 +111,10 @@ fun MiniPlayerBar(
     AnimatedVisibility(
         visible = visible && track != null,
         enter = slideInVertically(
-            animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+            animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
         ) { it } + fadeIn(tween(180)),
         exit = slideOutVertically(
-            animationSpec = spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMedium)
+            animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
         ) { it } + fadeOut(tween(140)),
         modifier = modifier
     ) {
@@ -192,7 +192,7 @@ fun MiniPlayerBar(
                             scope.launch {
                                 dragOffsetX.animateTo(
                                     0f,
-                                    spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+                                    spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
                                 )
                             }
                         },
@@ -200,7 +200,7 @@ fun MiniPlayerBar(
                             scope.launch {
                                 dragOffsetX.animateTo(
                                     0f,
-                                    spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium)
+                                    spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
                                 )
                             }
                         }

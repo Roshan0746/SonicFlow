@@ -105,7 +105,7 @@ fun rememberBouncyScale(
     return animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
         animationSpec = spring(
-            dampingRatio = 0.72f,
+            dampingRatio = 1.0f,
             stiffness = 2200f
         ),
         label = "bouncyPressScale"
@@ -206,7 +206,7 @@ fun ExpressiveEqBars(
     )
     val activeFactor = animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
         label = "eqActive"
     )
 
@@ -268,7 +268,7 @@ fun WavySeekbar(
 
     val thumbMorphState = animateFloatAsState(
         targetValue = if (isDragging) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium),
         label = "thumbMorph"
     )
 
@@ -282,7 +282,7 @@ fun WavySeekbar(
                 visible = isDragging,
                 enter = fadeIn(tween(110)) + scaleIn(
                     initialScale = 0.8f,
-                    animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium)
+                    animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
                 ),
                 exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.85f),
                 modifier = Modifier
@@ -453,7 +453,7 @@ fun MorphingPlayPauseButton(
     val morphState = animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
         animationSpec = spring(
-            dampingRatio = 0.68f,
+            dampingRatio = 1.0f,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "morphCornerFraction"
@@ -461,7 +461,7 @@ fun MorphingPlayPauseButton(
     val animatedWidth by androidx.compose.animation.core.animateDpAsState(
         targetValue = if (isPlaying) size + playingWidthBonus else size,
         animationSpec = spring(
-            dampingRatio = 0.72f,
+            dampingRatio = 1.0f,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "morphPlayWidth"
@@ -528,7 +528,7 @@ fun MorphingPlayPauseButton(
                 (fadeIn(tween(120)) + scaleIn(
                     initialScale = 0.7f,
                     animationSpec = spring(
-                        dampingRatio = 0.6f,
+                        dampingRatio = 1.0f,
                         stiffness = Spring.StiffnessMedium
                     )
                 )) togetherWith (fadeOut(tween(90)) + scaleOut(targetScale = 0.7f))
@@ -581,7 +581,7 @@ fun InWindowBottomSheet(
         progress.animateTo(
             targetValue = 0f,
             animationSpec = spring(
-                dampingRatio = 0.86f,
+                dampingRatio = 1.0f,
                 stiffness = Spring.StiffnessMediumLow
             )
         )
@@ -651,7 +651,7 @@ fun InWindowBottomSheet(
                                         progress.animateTo(
                                             targetValue = 0f,
                                             animationSpec = spring(
-                                                dampingRatio = 0.86f,
+                                                dampingRatio = 1.0f,
                                                 stiffness = Spring.StiffnessMediumLow
                                             )
                                         )
@@ -663,7 +663,7 @@ fun InWindowBottomSheet(
                                     progress.animateTo(
                                         targetValue = 0f,
                                         animationSpec = spring(
-                                            dampingRatio = 0.86f,
+                                            dampingRatio = 1.0f,
                                             stiffness = Spring.StiffnessMediumLow
                                         )
                                     )

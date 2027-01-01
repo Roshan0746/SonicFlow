@@ -146,19 +146,19 @@ fun PixelMicroPillHost(
         launch {
             scaleXAnim.animateTo(
                 1f,
-                spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMediumLow)
+                spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
             )
         }
         launch {
             scaleYAnim.animateTo(
                 1f,
-                spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
+                spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
             )
         }
         launch {
             translateYAnim.animateTo(
                 0f,
-                spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMediumLow)
+                spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
             )
         }
         // Staggered icon & label pop-in
@@ -167,7 +167,7 @@ fun PixelMicroPillHost(
             launch { contentAlpha.animateTo(1f, tween(180, easing = FastOutSlowInEasing)) }
             iconScale.animateTo(
                 1f,
-                spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMedium)
+                spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
             )
         }
         // Hairline center-shrinking auto-dismiss timer

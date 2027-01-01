@@ -1,4 +1,4 @@
-## v1.0.169
-- Fixed swipe-down to minimize Now Playing when dragging directly on the album artwork
-- Unified outer sheet and artwork vertical drag gestures onto a single spring physics handler
-- Added velocity-aware initialVelocity spring dismissal and smooth snap-back to mini player
+## v1.0.170
+- Removed bouncy spring overshoot animations across the entire app for smooth, butter transitions
+- Replaced Now Playing expand, minimize, and swipe-down motion with silky zero-bounce easing
+- Kept swipe-down minimize working smoothly across the full Now Playing screen and album artwork

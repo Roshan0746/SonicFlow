@@ -77,7 +77,7 @@ fun TrackRowItem(
     )
     val artScaleState = animateFloatAsState(
         targetValue = if (isCurrentTrack) 1.04f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
         label = "trackArtScale"
     )
     val isDownloading = !track.isLocal && (
@@ -175,7 +175,7 @@ fun TrackRowItem(
                     visible = isDownloaded,
                     enter = scaleIn(
                         initialScale = 0.65f,
-                        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+                        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
                     ) + fadeIn(tween(160)),
                     exit = scaleOut(targetScale = 0.65f) + fadeOut(tween(120))
                 ) {
@@ -254,7 +254,7 @@ fun TrackRowItem(
             visible = isDownloading,
             enter = scaleIn(
                 initialScale = 0.65f,
-                animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+                animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
             ) + fadeIn(tween(160)),
             exit = scaleOut(targetScale = 0.65f) + fadeOut(tween(120))
         ) {

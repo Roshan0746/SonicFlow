@@ -104,7 +104,7 @@ fun OtaUpdateDialog(
         launch {
             enterScale.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
             )
         }
         launch { enterAlpha.animateTo(1f, tween(200)) }

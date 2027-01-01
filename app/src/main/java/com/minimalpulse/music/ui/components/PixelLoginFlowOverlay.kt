@@ -306,10 +306,10 @@ private fun LoginLandingStage(
     val enter4 = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        launch { delay(60L); enter1.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)) }
-        launch { delay(130L); enter2.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)) }
-        launch { delay(200L); enter3.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)) }
-        launch { delay(270L); enter4.animateTo(1f, spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)) }
+        launch { delay(60L); enter1.animateTo(1f, spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)) }
+        launch { delay(130L); enter2.animateTo(1f, spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)) }
+        launch { delay(200L); enter3.animateTo(1f, spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)) }
+        launch { delay(270L); enter4.animateTo(1f, spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)) }
     }
 
     Column(
@@ -1204,7 +1204,7 @@ private fun SuccessBurstStage(
     val openBar = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        launch { badgeScale.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow)) }
+        launch { badgeScale.animateTo(1f, spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)) }
         launch { delay(120L); burst.animateTo(1f, tween(850, easing = FastOutSlowInEasing)) }
         launch { delay(180L); checkDraw.animateTo(1f, tween(450, easing = FastOutSlowInEasing)) }
         launch { countAnim.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }

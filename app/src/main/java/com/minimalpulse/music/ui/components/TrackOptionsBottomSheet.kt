@@ -306,7 +306,7 @@ fun TrackOptionsBottomSheet(
                             transitionSpec = {
                                 (fadeIn(tween(140)) + scaleIn(
                                     initialScale = 0.65f,
-                                    animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium)
+                                    animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMedium)
                                 )) togetherWith (fadeOut(tween(90)) + scaleOut(targetScale = 0.65f))
                             },
                             label = "sheetFavHeart"

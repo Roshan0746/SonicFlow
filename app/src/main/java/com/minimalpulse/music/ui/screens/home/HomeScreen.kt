@@ -151,7 +151,7 @@ fun HomeScreen(
 
     val heroArtScaleState = animateFloatAsState(
         targetValue = if (playerState.isPlaying) 1f else 0.94f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow),
         label = "homeHeroArtScale"
     )
     var isHeroScrubbing by remember { mutableStateOf(false) }
@@ -739,7 +739,7 @@ fun HomeScreen(
                                                 tapSpin.animateTo(
                                                     targetValue = tapSpin.value + 360f,
                                                     animationSpec = spring(
-                                                        dampingRatio = 0.62f,
+                                                        dampingRatio = 1.0f,
                                                         stiffness = Spring.StiffnessMediumLow
                                                     )
                                                 )
@@ -779,7 +779,7 @@ fun HomeScreen(
                             (fadeIn(tween(240)) + scaleIn(
                                 initialScale = 0.97f,
                                 animationSpec = spring(
-                                    dampingRatio = 0.78f,
+                                    dampingRatio = 1.0f,
                                     stiffness = Spring.StiffnessMediumLow
                                 )
                             )) togetherWith fadeOut(tween(140))

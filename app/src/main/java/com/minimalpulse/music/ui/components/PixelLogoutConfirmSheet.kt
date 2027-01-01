@@ -342,7 +342,7 @@ fun PixelLogoutConfirmSheet(
                 LogoutStep.DONE -> {
                     val popScale = remember { Animatable(0.45f) }
                     LaunchedEffect(Unit) {
-                        popScale.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow))
+                        popScale.animateTo(1f, spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow))
                         delay(1150L)
                         onConfirmLogout()
                         onDismiss()
@@ -457,14 +457,14 @@ private fun SlideToLogoutBar(
                                 } else {
                                     dragOffset.animateTo(
                                         0f,
-                                        spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMediumLow)
+                                        spring(dampingRatio = 1.0f, stiffness = Spring.StiffnessMediumLow)
                                     )
                                 }
                             }
                         },
                         onDragCancel = {
                             if (!completed) {
-                                scope.launch { dragOffset.animateTo(0f, spring(dampingRatio = 0.6f)) }
+                                scope.launch { dragOffset.animateTo(0f, spring(dampingRatio = 1.0f)) }
                             }
                         },
                         onHorizontalDrag = { _, delta ->
