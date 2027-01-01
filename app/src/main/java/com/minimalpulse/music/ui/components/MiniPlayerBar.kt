@@ -251,7 +251,7 @@ fun MiniPlayerBar(
                         AsyncImage(
                             model = remember(track.artworkUrl) {
                                 ImageRequest.Builder(context)
-                                    .data(track.artworkUrl)
+                                    .data(com.minimalpulse.music.core.util.ArtworkHdResolver.getCachedHdUrl(context, track.id) ?: com.minimalpulse.music.core.util.ArtworkHdResolver.upgradeExistingUrl(track.artworkUrl))
                                     .crossfade(260)
                                     .build()
                             },

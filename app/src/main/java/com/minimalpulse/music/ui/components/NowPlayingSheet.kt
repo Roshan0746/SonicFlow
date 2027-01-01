@@ -272,6 +272,19 @@ fun NowPlayingSheet(
 
         // V69 Zero-Jump One-Way 120Hz Crossfade Driver
         // Prevents animateFloatAsState from reversing 1.0 -> 0.0 when track.id switches at end of mix!
+        var hdArtworkUrl by remember(track.id) {
+            mutableStateOf(
+                com.minimalpulse.music.core.util.ArtworkHdResolver.getCachedHdUrl(context, track.id)
+                    ?: com.minimalpulse.music.core.util.ArtworkHdResolver.upgradeExistingUrl(track.artworkUrl)
+            )
+        }
+        LaunchedEffect(track.id, track.artworkUrl) {
+            val resolved = com.minimalpulse.music.core.util.ArtworkHdResolver.resolveHdArtwork(context, track)
+            if (!resolved.isNullOrBlank()) {
+                hdArtworkUrl = resolved
+            }
+        }
+        val effectiveArtworkUrl = hdArtworkUrl ?: track.artworkUrl
         val nextArtUrl = state.crossfadeNextArtworkUrl
         val localCtx = androidx.compose.ui.platform.LocalContext.current
         var showFineVol by remember { mutableStateOf(false) }
@@ -324,11 +337,11 @@ fun NowPlayingSheet(
                 .background(bgColor),
             contentAlignment = Alignment.Center
         ) {
-            if (!track.artworkUrl.isNullOrBlank()) {
+            if (!effectiveArtworkUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = remember(track.artworkUrl) {
+                    model = remember(effectiveArtworkUrl) {
                         ImageRequest.Builder(context)
-                            .data(track.artworkUrl)
+                            .data(effectiveArtworkUrl)
                             .crossfade(350)
                             .build()
                     },
@@ -724,11 +737,11 @@ fun NowPlayingSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     // Outgoing Active Artwork (scale + alpha strictly in graphicsLayer)
-                    if (!track.artworkUrl.isNullOrBlank()) {
+                    if (!effectiveArtworkUrl.isNullOrBlank()) {
                         AsyncImage(
-                            model = remember(track.artworkUrl) {
+                            model = remember(effectiveArtworkUrl) {
                                 ImageRequest.Builder(context)
-                                    .data(track.artworkUrl)
+                                    .data(effectiveArtworkUrl)
                                     .crossfade(false)
                                     .build()
                             },
