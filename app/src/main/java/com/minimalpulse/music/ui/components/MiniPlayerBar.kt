@@ -41,6 +41,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
@@ -81,6 +84,7 @@ fun MiniPlayerBar(
     onOpenQueue: () -> Unit,
     onSkipNext: () -> Unit = {},
     onSkipPrevious: () -> Unit = {},
+    onSeekTo: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
     visible: Boolean = state.currentTrack != null,
     hazeState: HazeState? = null
@@ -351,31 +355,71 @@ fun MiniPlayerBar(
                 )
             }
 
-            // Draw-phase linear progress indicator (zero recompositions during playback interpolation)
-            Canvas(
+            // Dedicated slide-only seek bar (single taps are ignored so opening Now Playing stays safe)
+            var isMiniSliding by remember { mutableStateOf(false) }
+            var miniSlideFraction by remember { mutableFloatStateOf(rawProgress) }
+            var miniBarWidthPx by remember { mutableFloatStateOf(1f) }
+            val activeSeekFrac = if (isMiniSliding) miniSlideFraction else smoothProgress.value.coerceIn(0f, 1f)
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .height(2.5.dp)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 2.dp)
+                    .height(18.dp)
+                    .onSizeChanged { if (it.width > 0) miniBarWidthPx = it.width.toFloat() }
+                    .pointerInput(state.durationMs) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                isMiniSliding = true
+                                miniSlideFraction = (offset.x / miniBarWidthPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            },
+                            onDragEnd = {
+                                if (isMiniSliding && state.durationMs > 0L) {
+                                    onSeekTo((miniSlideFraction * state.durationMs).toLong().coerceIn(0L, state.durationMs))
+                                }
+                                isMiniSliding = false
+                            },
+                            onDragCancel = {
+                                isMiniSliding = false
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                miniSlideFraction = (change.position.x / miniBarWidthPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                val cy = size.height / 2f
-                val w = size.width
-                val p = smoothProgress.value.coerceIn(0f, 1f)
-                drawLine(
-                    color = trackBgColor,
-                    start = Offset(0f, cy),
-                    end = Offset(w, cy),
-                    strokeWidth = size.height,
-                    cap = StrokeCap.Butt
-                )
-                if (p > 0f) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (isMiniSliding) 6.dp else 4.dp)
+                ) {
+                    val cy = size.height / 2f
+                    val w = size.width
+                    val p = activeSeekFrac.coerceIn(0f, 1f)
                     drawLine(
-                        color = primaryColor,
+                        color = trackBgColor,
                         start = Offset(0f, cy),
-                        end = Offset(w * p, cy),
+                        end = Offset(w, cy),
                         strokeWidth = size.height,
                         cap = StrokeCap.Round
                     )
+                    if (p > 0f) {
+                        drawLine(
+                            color = primaryColor,
+                            start = Offset(0f, cy),
+                            end = Offset(w * p, cy),
+                            strokeWidth = size.height,
+                            cap = StrokeCap.Round
+                        )
+                        drawCircle(
+                            color = primaryColor,
+                            radius = if (isMiniSliding) 6.5.dp.toPx() else 4.dp.toPx(),
+                            center = Offset(w * p, cy)
+                        )
+                    }
                 }
             }
         }

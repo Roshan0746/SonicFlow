@@ -707,30 +707,40 @@ fun LibraryScreen(
                                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
                                     )
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.padding(top = 2.dp)
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(top = 6.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
+                                                .height(30.dp)
                                                 .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f))
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                                    shape = CircleShape
+                                                )
+                                                .padding(horizontal = 11.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
                                             Text(
                                                 text = "Art ${formatMb(artCacheBytes)}",
-                                                fontSize = 10.sp,
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                maxLines = 1
                                             )
                                         }
                                         if (downloadedTracks.isNotEmpty()) {
                                             Row(
                                                 modifier = Modifier
+                                                    .height(30.dp)
                                                     .clip(CircleShape)
                                                     .background(MaterialTheme.colorScheme.primary)
                                                     .bouncyPress(
-                                                        scale = 0.92f,
+                                                        scale = 0.94f,
                                                         haptic = HapticFeedbackType.TextHandleMove,
                                                         onClick = {
                                                             val shuffled = downloadedTracks.shuffled()
@@ -739,21 +749,22 @@ fun LibraryScreen(
                                                             }
                                                         }
                                                     )
-                                                    .padding(horizontal = 9.dp, vertical = 2.dp),
+                                                    .padding(horizontal = 12.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Shuffle,
                                                     contentDescription = "Shuffle downloads",
                                                     tint = MaterialTheme.colorScheme.onPrimary,
-                                                    modifier = Modifier.size(11.dp)
+                                                    modifier = Modifier.size(13.dp)
                                                 )
                                                 Text(
                                                     text = "Shuffle",
-                                                    fontSize = 10.sp,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onPrimary
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    maxLines = 1
                                                 )
                                             }
                                         }

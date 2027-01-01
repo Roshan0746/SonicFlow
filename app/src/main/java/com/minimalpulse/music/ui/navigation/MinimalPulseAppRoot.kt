@@ -840,6 +840,7 @@ fun MinimalPulseAppRoot(
             onOpenQueue = { showQueueSheet = true },
             onSkipNext = viewModel.queueManager::skipNext,
             onSkipPrevious = viewModel.queueManager::skipPrevious,
+            onSeekTo = viewModel.queueManager::seekTo,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
