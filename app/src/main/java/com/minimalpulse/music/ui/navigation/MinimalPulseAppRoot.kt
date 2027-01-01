@@ -850,8 +850,8 @@ fun MinimalPulseAppRoot(
         // Animated backdrop scrim behind NowPlayingSheet (fades smoothly during drag-to-dismiss)
         AnimatedVisibility(
             visible = isPlayerExpanded && playerState.currentTrack != null,
-            enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(180))
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(160))
         ) {
             Box(
                 modifier = Modifier
@@ -859,7 +859,7 @@ fun MinimalPulseAppRoot(
                     .graphicsLayer {
                         alpha = (1f - npDragDismissProgress.floatValue).coerceIn(0f, 1f)
                     }
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(Color.Black.copy(alpha = 0.42f))
             )
         }
 
@@ -872,7 +872,7 @@ fun MinimalPulseAppRoot(
             exit = slideOutVertically(
                 targetOffsetY = { it },
                 animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(180))
+            )
         ) {
             val liveCurrentTrack = remember(playerState.currentTrack, allTracks) {
                 playerState.currentTrack?.let { cur ->
@@ -897,7 +897,6 @@ fun MinimalPulseAppRoot(
                 autoSave30sEnabled = autoSave30sEnabled,
                 onCollapse = {
                     isPlayerExpanded = false
-                    npDragDismissProgress.floatValue = 0f
                 },
                 onDragDismissProgress = { frac ->
                     npDragDismissProgress.floatValue = frac
