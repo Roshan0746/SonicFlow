@@ -385,14 +385,12 @@ fun NowPlayingSheet(
                 }
             }
 
-            // LAYER 2: Edge-to-edge ZERO-CROP feathered hero artwork (ContentScale.Fit + GPU DstIn mask)
+            // LAYER 2: True Full-Bleed Cinema hero artwork (starts at y=0 under status bar, zero top seam)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .fillMaxHeight(0.60f)
-                    .statusBarsPadding()
-                    .padding(top = 48.dp)
+                    .fillMaxHeight(0.66f)
                     .graphicsLayer {
                         val ox = swipeOffsetX.value
                         val dragFactor = (abs(ox) / 700f).coerceIn(0f, 1f)
@@ -410,10 +408,11 @@ fun NowPlayingSheet(
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to Color.Transparent,
-                                    0.09f to Color.Black,
-                                    0.66f to Color.Black,
-                                    0.86f to Color.Black.copy(alpha = 0.42f),
+                                    0.0f to Color.Black.copy(alpha = 0.86f),
+                                    0.14f to Color.Black,
+                                    0.58f to Color.Black,
+                                    0.78f to Color.Black.copy(alpha = 0.46f),
+                                    0.92f to Color.Black.copy(alpha = 0.14f),
                                     1.0f to Color.Transparent
                                 )
                             ),
@@ -444,6 +443,7 @@ fun NowPlayingSheet(
                         },
                         contentDescription = track.title,
                         contentScale = ContentScale.Fit,
+                        alignment = Alignment.TopCenter,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
@@ -474,6 +474,7 @@ fun NowPlayingSheet(
                         },
                         contentDescription = state.crossfadeNextTitle,
                         contentScale = ContentScale.Fit,
+                        alignment = Alignment.TopCenter,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
@@ -507,36 +508,36 @@ fun NowPlayingSheet(
                 }
             }
 
-            // LAYER 3A: Soft top scrim for status bar, handle, offline pill & orb buttons
+            // LAYER 3A: Soft adaptive top scrim for status bar & unified glass orbs
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(148.dp)
+                    .height(132.dp)
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to bgColor.copy(alpha = 0.56f),
-                                0.52f to bgColor.copy(alpha = 0.20f),
+                                0.0f to bgColor.copy(alpha = 0.48f),
+                                0.54f to bgColor.copy(alpha = 0.14f),
                                 1.0f to Color.Transparent
                             )
                         )
                     )
             )
 
-            // LAYER 3B: Deep multi-stop bottom scrim so frosted pills & controls stay crisp
+            // LAYER 3B: Tight multi-stop bottom scrim eliminating empty dead zone
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .fillMaxHeight(0.56f)
+                    .fillMaxHeight(0.52f)
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.0f to Color.Transparent,
-                                0.30f to bgColor.copy(alpha = 0.42f),
-                                0.62f to bgColor.copy(alpha = 0.84f),
-                                0.84f to bgColor.copy(alpha = 0.95f),
+                                0.34f to bgColor.copy(alpha = 0.36f),
+                                0.66f to bgColor.copy(alpha = 0.82f),
+                                0.86f to bgColor.copy(alpha = 0.94f),
                                 1.0f to bgColor
                             )
                         )
@@ -558,7 +559,7 @@ fun NowPlayingSheet(
                     .padding(bottom = 8.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.55f))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f))
             )
 
             // Top bar with subtle floating frosted glass pills matching M4 dock
@@ -572,15 +573,15 @@ fun NowPlayingSheet(
                         .size(42.dp)
                         .clip(CircleShape)
                         .hazeChild(state = npHazeState) {
-                            backgroundColor = Color.Black.copy(alpha = 0.56f)
-                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.62f)))
+                            backgroundColor = bgColor
+                            tints = listOf(HazeTint(Color.White.copy(alpha = 0.12f)), HazeTint(bgColor.copy(alpha = 0.48f)))
                             blurRadius = 22.dp
                             noiseFactor = 0.04f
-                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.78f))
+                            fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
                         }
                         .border(
                             width = 1.dp,
-                            color = Color.White.copy(alpha = 0.20f),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
                             shape = CircleShape
                         )
                         .bouncyPress(
@@ -593,7 +594,7 @@ fun NowPlayingSheet(
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = "Collapse",
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -618,7 +619,7 @@ fun NowPlayingSheet(
                         isMixingTitle -> Color(0xFFFBBF24)
                         isDownloaded -> Color(0xFF4ADE80)
                         shouldShimmer -> MaterialTheme.colorScheme.primary
-                        else -> Color.White.copy(alpha = 0.72f)
+                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
                     },
                     animationSpec = tween(220),
                     label = "npStatusDotColor"
@@ -628,15 +629,15 @@ fun NowPlayingSheet(
                         .height(34.dp)
                         .clip(CircleShape)
                         .hazeChild(state = npHazeState) {
-                            backgroundColor = Color.Black.copy(alpha = 0.56f)
-                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.62f)))
+                            backgroundColor = bgColor
+                            tints = listOf(HazeTint(Color.White.copy(alpha = 0.12f)), HazeTint(bgColor.copy(alpha = 0.48f)))
                             blurRadius = 22.dp
                             noiseFactor = 0.04f
-                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.78f))
+                            fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
                         }
                         .border(
                             width = 1.dp,
-                            color = Color.White.copy(alpha = 0.19f),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
                             shape = CircleShape
                         )
                         .padding(horizontal = 13.dp),
@@ -662,7 +663,7 @@ fun NowPlayingSheet(
                                     lineHeight = 13.sp,
                                     fontWeight = FontWeight.SemiBold
                                 ),
-                                baseColor = Color.White.copy(alpha = 0.80f),
+                                baseColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                                 highlightColor = MaterialTheme.colorScheme.primary,
                                 durationMillis = 1800
                             )
@@ -672,7 +673,7 @@ fun NowPlayingSheet(
                                 fontSize = 11.5.sp,
                                 lineHeight = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White.copy(alpha = 0.94f),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
                                 maxLines = 1
                             )
                         }
@@ -683,15 +684,15 @@ fun NowPlayingSheet(
                         .size(42.dp)
                         .clip(CircleShape)
                         .hazeChild(state = npHazeState) {
-                            backgroundColor = Color.Black.copy(alpha = 0.56f)
-                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.62f)))
+                            backgroundColor = bgColor
+                            tints = listOf(HazeTint(Color.White.copy(alpha = 0.12f)), HazeTint(bgColor.copy(alpha = 0.48f)))
                             blurRadius = 22.dp
                             noiseFactor = 0.04f
-                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.78f))
+                            fallbackTint = HazeTint(bgColor.copy(alpha = 0.86f))
                         }
                         .border(
                             width = 1.dp,
-                            color = Color.White.copy(alpha = 0.20f),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
                             shape = CircleShape
                         )
                         .bouncyPress(
@@ -710,7 +711,7 @@ fun NowPlayingSheet(
                     Icon(
                         imageVector = Icons.Rounded.Share,
                         contentDescription = "Share",
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -1152,7 +1153,6 @@ fun NowPlayingSheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .horizontalFadeEdge(16.dp)
                                 .basicMarquee(
                                     iterations = Int.MAX_VALUE,
                                     initialDelayMillis = 1200,
@@ -1173,7 +1173,6 @@ fun NowPlayingSheet(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .horizontalFadeEdge(10.dp)
                                     .basicMarquee(
                                         iterations = Int.MAX_VALUE,
                                         initialDelayMillis = 1400,
